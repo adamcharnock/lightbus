@@ -26,7 +26,6 @@
     ]
     packages = [
         { include = "lightbus" },
-        { include = "lightbus_vendored" },
     ]
     include = [
         "CHANGELOG.md",

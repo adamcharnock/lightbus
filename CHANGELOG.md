@@ -3,12 +3,26 @@
 ## 1.3.0
 
 * Enhancement: Python 3.10 & 3.11 now supported
-* Vendored aioredis due to compatibility issues
 * Breaking: Python 3.7 & 3.8 no longer supported
 * Bug: A worker told to stop (SIGTERM or SIGINT) while a plain function was handling an event carried
   on for ever. It now lets the function finish, and stops
 * Bug: Plain (not async) `on_stop` and `after_worker_stopped` hooks did not run, and the worker
   stopped with exit code 1
+* Lightbus now uses the maintained `redis` package (4.6 or later) in place of its own copy of
+  `aioredis`. The configuration stays the same. Some details differ in Python code:
+    * Errors of the connection are now those of `redis`, such as `redis.exceptions.ConnectionError`
+      in place of `ConnectionClosedError`, and `redis.exceptions.ResponseError` in place of
+      `ReplyError`. A refused connection still raises `ConnectionRefusedError`
+    * A `redis_pool` given to a transport must be a `redis.asyncio.Redis` or
+      `redis.asyncio.ConnectionPool`
+    * Of the `connection_parameters`, `minsize` no longer has an effect, and `encoding`, `parser`,
+      `loop`, `pool_cls` and `connection_cls` are gone
+* Bug: A pending event which Redis had already deleted from the stream stopped the worker at its
+  next start
+* Bug: The Redis user name and password were shown in log messages and in errors about the
+  configuration
+* `lightbus inspect --json-path` now uses the `jsonpath-ng` package, and reports an invalid query.
+  Python expressions within a query are no longer supported
 
 ## 1.2.0
 
