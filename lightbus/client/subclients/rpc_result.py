@@ -5,19 +5,18 @@ from typing import List
 
 from lightbus.api import Api
 from lightbus.client.subclients.base import BaseSubClient
-from lightbus.client.utilities import queue_exception_checker, validate_event_or_rpc_name
+from lightbus.client.utilities import start_worker_task, validate_event_or_rpc_name
 from lightbus.client.validator import validate_outgoing, validate_incoming
 from lightbus.exceptions import (
     NoApisToListenOn,
     SuddenDeathException,
     LightbusWorkerError,
     LightbusTimeout,
-    TransportIsClosed,
 )
 from lightbus.log import L, Bold
 from lightbus.message import ResultMessage, RpcMessage
 from lightbus.transports.pool import TransportPool
-from lightbus.utilities.async_tools import cancel, of_this_loop, run_user_provided_callable
+from lightbus.utilities.worker_tasks import finish_before_stop, is_stopping
 from lightbus.utilities.casting import cast_to_signature
 from lightbus.utilities.deforming import deform_to_bus
 from lightbus.utilities.frozendict import frozendict
@@ -28,10 +27,6 @@ logger = logging.getLogger(__name__)
 
 class RpcResultClient(BaseSubClient):
     """Functionality for both RPCs and results"""
-
-    def __init__(self, **kwargs):
-        super().__init__(**kwargs)
-        self._consumer_tasks = set()
 
     async def consume_rpcs(self, apis: List[Api] = None):
         """Start a background task to consume RPCs
@@ -52,20 +47,17 @@ class RpcResultClient(BaseSubClient):
         rpc_transports = self.transport_registry.get_rpc_transports([api.meta.name for api in apis])
         for rpc_transport, api_names in rpc_transports.items():
             transport_apis = [self.api_registry.get(api_name) for api_name in api_names]
-            task = asyncio.ensure_future(
-                queue_exception_checker(
-                    self._consume_rpcs(rpc_transport, transport_apis), self.error_queue
+            self.worker_tasks.append(
+                start_worker_task(
+                    self._consume_rpcs(rpc_transport, transport_apis),
+                    self.error_queue,
+                    name=f"the task which serves the RPCs of {', '.join(api_names)}",
                 )
             )
-            self._consumer_tasks.add(task)
 
     async def _consume_rpcs(self, rpc_transport: TransportPool, apis: List[Api]):
-        while True:
-            try:
-                rpc_messages = await rpc_transport.consume_rpcs(apis)
-            except TransportIsClosed:
-                return
-
+        while not is_stopping():
+            rpc_messages = await rpc_transport.consume_rpcs(apis)
             for rpc_message in rpc_messages:
                 await self._execute_rpc(rpc_message)
 
@@ -162,9 +154,7 @@ class RpcResultClient(BaseSubClient):
             method = getattr(api, name)
             if self.config.api(api_name).cast_values:
                 kwargs = cast_to_signature(kwargs, method)
-            result = await run_user_provided_callable(
-                method, args=[], kwargs=kwargs, type_name="rpc"
-            )
+            result = await self._run_handler(method, args=[], kwargs=kwargs, type_name="rpc")
         except (asyncio.CancelledError, SuddenDeathException):
             raise
         except Exception as e:
@@ -190,7 +180,7 @@ class RpcResultClient(BaseSubClient):
             return result
 
     async def close(self, all_threads: bool = False):
-        await cancel(*of_this_loop(self._consumer_tasks))
+        await self.stop()
         for transport in (
             *self.transport_registry.get_all_rpc_transports(),
             *self.transport_registry.get_all_result_transports(),
@@ -212,13 +202,16 @@ class RpcResultClient(BaseSubClient):
         except SuddenDeathException:
             # Used to simulate message failure for testing
             return
-        except asyncio.CancelledError:
-            raise
         except Exception as e:
             result = e
         else:
             result = deform_to_bus(result)
 
+        # The work is done, so the caller should also get the result
+        with finish_before_stop():
+            await self._send_result(rpc_message, result)
+
+    async def _send_result(self, rpc_message: RpcMessage, result):
         result_message = ResultMessage(
             result=result,
             rpc_message_id=rpc_message.id,

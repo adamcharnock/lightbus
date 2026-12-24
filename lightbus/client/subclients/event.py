@@ -6,7 +6,12 @@ from typing import List, Tuple, Callable, NamedTuple
 from lightbus.schema.schema import Parameter
 from lightbus.message import EventMessage
 from lightbus.client.subclients.base import BaseSubClient
-from lightbus.client.utilities import validate_event_or_rpc_name, queue_exception_checker, OnError
+from lightbus.client.utilities import (
+    validate_event_or_rpc_name,
+    queue_exception_checker,
+    start_worker_task,
+    OnError,
+)
 from lightbus.client.validator import validate_outgoing, validate_incoming
 from lightbus.exceptions import (
     UnknownApi,
@@ -17,14 +22,10 @@ from lightbus.exceptions import (
     DuplicateListenerName,
 )
 from lightbus.log import L, Bold
-from lightbus.utilities.async_tools import (
-    run_user_provided_callable,
-    cancel_and_log_exceptions,
-    of_this_loop,
-)
 from lightbus.transports.pool import TransportPool
 from lightbus.utilities.casting import cast_to_signature
 from lightbus.utilities.deforming import deform_to_bus
+from lightbus.utilities.worker_tasks import finish_before_stop, is_interrupted, is_stopping
 
 logger = logging.getLogger(__name__)
 
@@ -33,7 +34,6 @@ class EventClient(BaseSubClient):
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
         self._event_listeners: List[Listener] = []
-        self._event_listener_tasks = set()
         self._listeners_started = False
 
     async def fire_event(
@@ -200,11 +200,8 @@ class EventClient(BaseSubClient):
             # put any errors into Lightbus' error queue, and therefore
             # cause a shutdown
             await queue_exception_checker(
-                run_user_provided_callable(
-                    listener,
-                    args=[event_message],
-                    kwargs=parameters,
-                    type_name="listener",
+                self._run_handler(
+                    listener, args=[event_message], kwargs=parameters, type_name="listener"
                 ),
                 self.error_queue,
                 help=(
@@ -224,7 +221,7 @@ class EventClient(BaseSubClient):
                 logger.exception(e)
 
     async def close(self, all_threads: bool = False):
-        await cancel_and_log_exceptions(*of_this_loop(self._event_listener_tasks))
+        await self.stop()
         for event_transport in self.transport_registry.get_all_event_transports():
             await event_transport.close(all_threads)
 
@@ -243,13 +240,13 @@ class EventClient(BaseSubClient):
 
         for event_transport, api_names in event_transports.items():
             events = [event for event in listener.events if event[0] in api_names]
-            task = asyncio.ensure_future(
-                queue_exception_checker(
+            self.worker_tasks.append(
+                start_worker_task(
                     self._listen(listener, event_transport, events, one_at_a_time),
                     self.error_queue,
+                    name=f"the listener '{listener.name}'",
                 )
             )
-            self._event_listener_tasks.add(task)
 
     async def _listen(
         self,
@@ -261,23 +258,38 @@ class EventClient(BaseSubClient):
         # The next batch is only fetched once this one is done. That way events are handled in a
         # more orderly fashion if there are several workers, and fewer have to be reclaimed after
         # a crash.
-        async for event_messages in event_transport.consume(
+        batches = event_transport.consume(
             listen_for=events,
             listener_name=listener.name,
             error_queue=self.error_queue,
             **listener.options,
-        ):
-            for event_message in event_messages:
-                async with one_at_a_time:
-                    await self._on_message(
-                        event_message=event_message,
-                        listener=listener.callable,
-                        on_error=listener.on_error,
-                    )
-                    await event_transport.acknowledge(event_message)
-                    await self.hook_registry.execute(
-                        "after_event_execution", event_message=event_message
-                    )
+        )
+        try:
+            async for event_messages in batches:
+                for event_message in event_messages:
+                    async with one_at_a_time:
+                        if is_stopping():
+                            return
+                        await self._handle(event_message, listener, event_transport)
+                if is_stopping():
+                    return
+        finally:
+            await batches.aclose()
+
+    async def _handle(
+        self, event_message: EventMessage, listener: "Listener", event_transport: TransportPool
+    ):
+        await self._on_message(
+            event_message=event_message, listener=listener.callable, on_error=listener.on_error
+        )
+        if is_interrupted():
+            # An async handler which caught the interruption. We cannot know what it has left
+            # undone, so the event has to be handled again.
+            return
+
+        with finish_before_stop():
+            await event_transport.acknowledge(event_message)
+        await self.hook_registry.execute("after_event_execution", event_message=event_message)
 
 
 class Listener(NamedTuple):

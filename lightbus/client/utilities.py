@@ -8,8 +8,9 @@ from traceback import extract_stack, StackSummary, format_exception, format_list
 from types import TracebackType
 from typing import Coroutine, NamedTuple, Type, TYPE_CHECKING, Optional
 
-from lightbus.exceptions import InvalidName
+from lightbus.exceptions import InvalidName, WorkerTaskEnded
 from lightbus.utilities.internal_queue import InternalQueue
+from lightbus.utilities.worker_tasks import WorkerTask
 
 logger = logging.getLogger(__name__)
 
@@ -120,3 +121,18 @@ def queue_exception_checker(coroutine: Coroutine, error_queue: InternalQueue, he
             raise
 
     return coroutine_()
+
+
+def start_worker_task(coroutine: Coroutine, error_queue: InternalQueue, name: str) -> WorkerTask:
+    """Start something which has to run for as long as the worker does
+
+    If it ends for any other reason than a stop, then the worker must not live on without it.
+    """
+
+    def stop_worker():
+        error = WorkerTaskEnded(f"The worker cannot go on, because it lost {name}")
+        error_queue.put_nowait(Error(WorkerTaskEnded, error, None, None))
+
+    return WorkerTask(
+        queue_exception_checker(coroutine, error_queue), on_unexpected_end=stop_worker
+    )

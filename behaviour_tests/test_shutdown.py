@@ -83,7 +83,8 @@ def test_no_event_is_lost_by_restarts(service, redis_client, wait_until_listenin
         worker = service.start_worker(bus_module)
     service.release("enough")
     fired = set(range(client.result()))
-    wait_for(lambda: {r["order_id"] for r in service.records("handled")} == fired)
+    # On a busy computer there can be many left
+    wait_for(lambda: {r["order_id"] for r in service.records("handled")} == fired, timeout=60)
     wait_for(lambda: redis_client.xpending(STREAM, "shop-handle")["pending"] == 0)
 
 

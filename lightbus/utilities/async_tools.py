@@ -8,6 +8,7 @@ from typing import Coroutine, TYPE_CHECKING
 import datetime
 
 from lightbus.exceptions import CannotBlockHere, LightbusShutdownInProgress
+from lightbus.utilities.worker_tasks import finish_before_stop, interrupt_once, is_stopping
 
 if TYPE_CHECKING:
     # pylint: disable=unused-import,cyclic-import,cyclic-import
@@ -108,13 +109,10 @@ async def cancel_and_log_exceptions(*tasks):
 thread_pool_executors: dict[str, ThreadPoolExecutor] = {}
 
 
-def shutdown_thread_pool_executor(type_name: str):
-    """Wait for the threads of this type to finish"""
-    executor = thread_pool_executors.get(type_name)
-    if executor:
-        for thread in list(executor._threads):
-            logger.info(f"Shutdown of {thread.name}")
-        executor.shutdown(wait=True)
+def shutdown_thread_pool_executors():
+    """Wait for the threads to finish"""
+    for type_name in list(thread_pool_executors):
+        thread_pool_executors.pop(type_name).shutdown(wait=True)
 
 
 async def run_user_provided_callable(callable_, args, kwargs, type_name):
@@ -129,41 +127,49 @@ async def run_user_provided_callable(callable_, args, kwargs, type_name):
     If an async function is provided it will be awaited as-is, and no
     child thread will be created.
 
+    An object which can be called, or a decorated function, may turn out to be async only
+    once it has been called. What it returned is then awaited here.
+
+    When a worker stops, it waits for functions in threads, and interrupts async functions.
+
     The callable will be called with the given args and kwargs
     """
-    if asyncio.iscoroutinefunction(callable_):
+
+    def call_in_thread():
         try:
-            return await callable_(*args, **kwargs)
-        except Exception as e:
-            exception = e
-    else:
-        try:
+            return callable_(*args, **kwargs)
+        except StopIteration as e:
+            # Futures do not accept this type of error
+            raise RuntimeError(f"{callable_} raised StopIteration") from e
+
+    try:
+        if asyncio.iscoroutinefunction(callable_):
+            result = callable_(*args, **kwargs)
+        else:
             # Create the ThreadPoolExecutor if we don't have it
             if type_name not in thread_pool_executors:
                 thread_pool_executors[type_name] = ThreadPoolExecutor(
                     thread_name_prefix=f"{type_name}_user_tpe", max_workers=10
                 )
 
-            thread_pool_executor: ThreadPoolExecutor = thread_pool_executors[type_name]
-
             # Hand the callable to the executor and await the result
-            future = asyncio.get_event_loop().run_in_executor(
-                executor=thread_pool_executor, func=lambda: callable_(*args, **kwargs)
-            )
-            result = await future
+            with finish_before_stop():
+                result = await asyncio.get_running_loop().run_in_executor(
+                    thread_pool_executors[type_name], call_in_thread
+                )
 
-            return result
-        except Exception as e:
-            exception = e
-
-    if (
-        isinstance(exception, RuntimeError)
-        and str(exception).lower() == "cannot schedule new futures after shutdown"
-    ):
-        exception = LightbusShutdownInProgress()
-
-    logger.debug(f"Error in user provided callable {callable_.__name__}: {repr(exception)}")
-    raise exception
+        if asyncio.iscoroutine(result):
+            with interrupt_once():
+                result = await result
+        return result
+    except Exception as e:
+        logger.debug(f"Error in user provided callable {callable_}: {repr(e)}")
+        if (
+            isinstance(e, RuntimeError)
+            and str(e).lower() == "cannot schedule new futures after shutdown"
+        ):
+            raise LightbusShutdownInProgress()
+        raise
 
 
 async def call_every(*, callback, timedelta: datetime.timedelta, also_run_immediately: bool):
@@ -177,7 +183,7 @@ async def call_every(*, callback, timedelta: datetime.timedelta, also_run_immedi
     before the subsequent execution.
     """
     first_run = True
-    while True:
+    while not is_stopping():
         start_time = time()
         if not first_run or also_run_immediately:
             try:
@@ -186,6 +192,8 @@ async def call_every(*, callback, timedelta: datetime.timedelta, also_run_immedi
                 )
             except LightbusShutdownInProgress:
                 return
+        if is_stopping():
+            return
         total_execution_time = time() - start_time
         sleep_time = max(0.0, timedelta.total_seconds() - total_execution_time)
         await asyncio.sleep(sleep_time)
@@ -194,18 +202,15 @@ async def call_every(*, callback, timedelta: datetime.timedelta, also_run_immedi
 
 async def call_on_schedule(callback, schedule: "Job", also_run_immediately: bool):
     first_run = True
-    while True:
+    while not is_stopping():
         schedule._schedule_next_run()
 
         if not first_run or also_run_immediately:
             schedule.last_run = datetime.datetime.now()
             await run_user_provided_callable(callback, args=[], kwargs={}, type_name="background")
 
+        if is_stopping():
+            return
         td = schedule.next_run - datetime.datetime.now()
         await asyncio.sleep(td.total_seconds())
         first_run = False
-
-
-async def delayed_startup(coroutine: Coroutine, delay: float):
-    # await asyncio.sleep(delay)
-    return await coroutine

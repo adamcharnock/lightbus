@@ -203,6 +203,35 @@ def on_start():
     in the same thread as Lightbus, whereas synchronous handlers will be executed in 
     their own thread.
 
+## Event handlers when a worker stops
+
+When you stop a worker with a signal, it takes no new events, and then:
+
+* It **waits for a synchronous handler** to finish, and acknowledges its event.
+* It **interrupts an asynchronous handler** at the next `await`, which raises an `asyncio.CancelledError`.
+  The event is not acknowledged, whatever the handler has done by then. **It will be handled again.**
+
+If your asynchronous handler contains a step which must not be cut off half way, then shield it
+from the interruption, and wait for it:
+
+```python3
+async def handle_order(event, order_id):
+    step = asyncio.ensure_future(charge_and_record(order_id))
+    try:
+        await asyncio.shield(step)
+    except asyncio.CancelledError:
+        # The worker is stopping. Finish this step first.
+        await step
+        raise
+```
+
+The event will still be handled again, so your handler should be [idempotent].
+
+A handler should not take longer than the time which your supervisor allows for a stop (30 seconds with
+Kubernetes, for example), because the supervisor will then kill the worker.
+
+If a worker stops because of an error, then it exits within a minute, even if a handler is still running.
+
 ## Type hints
 
 See the [typing reference](typing.md).

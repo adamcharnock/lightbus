@@ -56,6 +56,22 @@
     * `rpc_timeout` limits the whole call, including the sending
     * `EventDock`, `RpcResultDock`, the commands, `BusClient.raise_errors()`, and the tools to mock
       internal queues in `lightbus.utilities.testing` are gone. `BusMocker` stays
+* Starting and stopping a worker. This is what you may notice:
+    * When a worker stops, it first ends the work in hand and takes no more, and only then runs the
+      `on_stop` hooks. Previously, events and RPCs were still handled while the hooks ran. A hook can
+      therefore no longer call an RPC of its own worker
+    * An async handler which is interrupted because the worker stops cannot keep the worker from
+      stopping, even if it catches the `CancelledError`. Its event is handled again
+    * After an error, the worker exits within a minute. Previously, a function which hung kept the
+      process alive, although it did no more work
+    * A signal during the start stops the worker at once, with the exit code 0. The `on_stop` hooks
+      only run if the start was completed
+    * If `on_stop` or a handler fails while the worker stops, the connections are still closed
+* Bug: A listener ended in silence, while its worker lived on, if an async handler raised a
+  `CancelledError`, or on Python 3.11 and before, if a handler raised a `StopIteration`. These are now
+  errors like any other. More generally, a worker now exits if any part of it ends without reason
+* Bug: An async handler behind a decorator, or an object with an async `__call__()`, never ran, and its
+  events were acknowledged
 * All threads now use the same bus client, in place of one for each thread. Each thread still has its
   own connections. This is what you may notice:
     * `bus.client.close()` closes the connections of the current thread, as before
