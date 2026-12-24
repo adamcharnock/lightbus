@@ -128,6 +128,8 @@
 * Bug: The bus can be used with `asyncio.run()` more than once, and after a process was forked. Each
   event loop now has its own connections
 * Bug: `lightbus run --schema` stored the schemas of the file in Redis, over those of other services
+* Bug: A listener for events of several APIs also received events of the same name which it had asked for
+  only in another of its APIs
 * A listener for `*` with `stream_use: per_event`, which receives nothing, now logs a warning
 * Bug: An invalid item in a list gave a `TypeError` in place of a `ValidationError`
 * Bug: `Dict[str, int]` and similar type hints no longer log a warning with the whole value each time

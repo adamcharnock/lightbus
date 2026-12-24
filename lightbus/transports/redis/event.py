@@ -10,6 +10,7 @@ from typing import (
     Tuple,
     Union,
     Sequence,
+    Set,
     AsyncGenerator,
     Iterable,
     TYPE_CHECKING,
@@ -221,7 +222,7 @@ class RedisEventTransport(RedisTransportMixin, EventTransport):
         stream_names = self._get_stream_names(listen_for)
         # Keys are stream names, values as the latest ID consumed from that stream
         streams = OrderedDict(zip(stream_names, since))
-        expected_events = {event_name for _, event_name in listen_for}
+        expected_events = {tuple(event) for event in listen_for}
 
         logger.debug(
             LBullets(
@@ -254,7 +255,7 @@ class RedisEventTransport(RedisTransportMixin, EventTransport):
         self,
         streams: Mapping[str, str],
         consumer_group: str,
-        expected_events: set,
+        expected_events: Set[Tuple[str, str]],
         forever: bool,
         reconnect: Reconnect,
     ) -> AsyncGenerator[List[RedisEventMessage], None]:
@@ -324,7 +325,7 @@ class RedisEventTransport(RedisTransportMixin, EventTransport):
         self,
         received: Iterable[Tuple[bytes, bytes, dict]],
         consumer_group: str,
-        expected_events: set,
+        expected_events: Set[Tuple[str, str]],
         origin: str,
     ) -> List[RedisEventMessage]:
         """Turn what Redis sent us into events, and acknowledge what this listener does not need"""
@@ -360,7 +361,7 @@ class RedisEventTransport(RedisTransportMixin, EventTransport):
         return messages
 
     async def _reclaim_lost_messages(
-        self, stream_names: List[str], consumer_group: str, expected_events: set
+        self, stream_names: List[str], consumer_group: str, expected_events: Set[Tuple[str, str]]
     ) -> AsyncGenerator[List[EventMessage], None]:
         """Reclaim batches of messages that consumers in the group failed to acknowledge within a timeout.
 
@@ -476,7 +477,7 @@ class RedisEventTransport(RedisTransportMixin, EventTransport):
                 try:
                     event_message = self._fields_to_message(
                         fields,
-                        expected_event_names={event_name},
+                        expected_events={(api_name, event_name)},
                         stream=stream_name,
                         native_id=message_id,
                         consumer_group=None,
@@ -658,7 +659,7 @@ class RedisEventTransport(RedisTransportMixin, EventTransport):
     def _fields_to_message(
         self,
         fields: dict,
-        expected_event_names: Iterable[str],
+        expected_events: Set[Tuple[str, str]],
         stream: str,
         native_id: str,
         consumer_group: Optional[str],
@@ -677,13 +678,15 @@ class RedisEventTransport(RedisTransportMixin, EventTransport):
             fields, stream=stream, native_id=native_id, consumer_group=consumer_group
         )
 
-        want_message = ("*" in expected_event_names) or (message.event_name in expected_event_names)
+        want_message = not expected_events.isdisjoint(
+            {(message.api_name, message.event_name), (message.api_name, "*")}
+        )
         if self.stream_use == StreamUse.PER_API and not want_message:
             # Only care about events we are listening for. If we have one stream
             # per API then we're probably going to receive some events we don't care about.
             logger.debug(
                 f"Ignoring message for unneeded event: {message}. "
-                f"Only listening for {', '.join(expected_event_names)}"
+                f"Only listening for {', '.join(map('.'.join, expected_events))}"
             )
             raise IgnoreMessage()
         return message

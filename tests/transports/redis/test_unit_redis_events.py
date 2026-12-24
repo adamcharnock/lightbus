@@ -460,7 +460,7 @@ async def test_reclaim_lost_messages_one(redis_client: Redis, redis_pool):
     reclaimer = event_transport._reclaim_lost_messages(
         stream_names=["my.dummy.my_event:stream"],
         consumer_group="test_service",
-        expected_events={"my_event"},
+        expected_events={("my.dummy", "my_event")},
     )
 
     reclaimed_messages = []
@@ -525,7 +525,9 @@ async def test_reclaim_lost_messages_different_event(redis_client: Redis, redis_
     reclaimer = event_transport._reclaim_lost_messages(
         stream_names=["my.dummy.*:stream"],
         consumer_group="test_service",
-        expected_events={"another_event"},  # NOTE: We this is NOT the event we created above
+        expected_events={
+            ("my.dummy", "another_event")
+        },  # NOTE: We this is NOT the event we created above
     )
 
     reclaimed_messages = []
@@ -590,7 +592,7 @@ async def test_reclaim_lost_messages_many(redis_client, redis_pool):
     reclaimer = event_transport._reclaim_lost_messages(
         stream_names=["my.dummy.my_event:stream"],
         consumer_group="test_service",
-        expected_events={"my_event"},
+        expected_events={("my.dummy", "my_event")},
     )
 
     # We should get 20 unique IDs back (i.e. no duplicates, nothing missed)
@@ -639,7 +641,7 @@ async def test_reclaim_lost_messages_ignores_non_timed_out_messages(redis_client
     reclaimer = event_transport._reclaim_lost_messages(
         stream_names=["my.dummy.my_event:stream"],
         consumer_group="test_service",
-        expected_events={"my_event"},
+        expected_events={("my.dummy", "my_event")},
     )
     reclaimed_messages = [m async for m in reclaimer]
     assert len(reclaimed_messages) == 0

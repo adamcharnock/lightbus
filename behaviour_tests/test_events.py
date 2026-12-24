@@ -319,6 +319,38 @@ def test_listen_for_several_events(service, wait_until_listening, events):
 
 
 @pytest.mark.fixed_after_1_3_0a6
+def test_listen_for_events_of_several_apis(service, wait_until_listening):
+    """An event which has the same name in both APIs is only handled for the API which was asked for"""
+    service.start_worker("""
+        bus = lightbus.create()
+
+        @bus.client.on_start()
+        async def on_start(client):
+            events = [("my.shop", "order_placed"), ("my.other", "thing")]
+            client.listen_for_events(events, handle, listener_name="all")
+
+        def handle(event_message, **kwargs):
+            record("handled", event=event_message.canonical_name)
+        """)
+    wait_until_listening(events=1)
+    service.run_client("""
+        class OtherApi(lightbus.Api):
+            order_placed = lightbus.Event()
+            thing = lightbus.Event()
+
+            class Meta:
+                name = "my.other"
+
+        bus.client.register_api(OtherApi())
+        bus.my.other.order_placed.fire()
+        bus.my.other.thing.fire()
+        bus.my.shop.order_placed.fire(order_id=1)
+        """)
+    handled = service.wait_for_records("handled", 2)
+    assert sorted(r["event"] for r in handled) == ["my.other.thing", "my.shop.order_placed"]
+
+
+@pytest.mark.fixed_after_1_3_0a6
 def test_wildcard_with_one_stream_per_event(service, wait_until_listening):
     """This never worked, but at least it is in the log"""
     worker = service.start_worker(
