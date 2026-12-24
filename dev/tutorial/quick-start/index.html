@@ -38,7 +38,7 @@
         <meta name="lang:search.tokenizer" content="[\s\-]+">
       
       <link rel="shortcut icon" href="../..">
-      <meta name="generator" content="mkdocs-1.5.2, mkdocs-material-4.6.3">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-4.6.3">
     
     
       
@@ -1324,7 +1324,7 @@ you can include the better (problem description, screenshots, and code are all u
 <p>Before continuing, ensure you have completed the following steps detailed in
 the <a href="../installation/">installation section</a>:</p>
 <ul>
-<li>Installed Python 3.7 or above</li>
+<li>Installed Python 3.9 or above</li>
 <li>Installed Lightbus</li>
 <li>Running Redis locally on the default port (6379)</li>
 </ul>
@@ -1337,20 +1337,20 @@ authentication service.</p>
 <p>Create an <code>auth_service</code> directory and within there create 
 the following in a <code>bus.py</code> file:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># File: auth_service/bus.py</span>
-<span class="kn">import</span> <span class="nn">lightbus</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">lightbus</span>
 
-<span class="c1"># Create your service&#39;s bus client. You can import this elsewere</span>
-<span class="c1"># in your service&#39;s codebase in order to access the bus</span>
+<span class="c1"># Create your service's bus client. You can import this elsewere</span>
+<span class="c1"># in your service's codebase in order to access the bus</span>
 <span class="n">bus</span> <span class="o">=</span> <span class="n">lightbus</span><span class="o">.</span><span class="n">create</span><span class="p">()</span>
 
-<span class="k">class</span> <span class="nc">AuthApi</span><span class="p">(</span><span class="n">lightbus</span><span class="o">.</span><span class="n">Api</span><span class="p">):</span>
-    <span class="n">user_registered</span> <span class="o">=</span> <span class="n">lightbus</span><span class="o">.</span><span class="n">Event</span><span class="p">(</span><span class="n">parameters</span><span class="o">=</span><span class="p">(</span><span class="s1">&#39;username&#39;</span><span class="p">,</span> <span class="s1">&#39;email&#39;</span><span class="p">))</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">AuthApi</span><span class="p">(</span><span class="n">lightbus</span><span class="o">.</span><span class="n">Api</span><span class="p">):</span>
+    <span class="n">user_registered</span> <span class="o">=</span> <span class="n">lightbus</span><span class="o">.</span><span class="n">Event</span><span class="p">(</span><span class="n">parameters</span><span class="o">=</span><span class="p">(</span><span class="s1">'username'</span><span class="p">,</span> <span class="s1">'email'</span><span class="p">))</span>
 
-    <span class="k">class</span> <span class="nc">Meta</span><span class="p">:</span>
-        <span class="n">name</span> <span class="o">=</span> <span class="s1">&#39;auth&#39;</span>
+    <span class="k">class</span><span class="w"> </span><span class="nc">Meta</span><span class="p">:</span>
+        <span class="n">name</span> <span class="o">=</span> <span class="s1">'auth'</span>
 
-    <span class="k">def</span> <span class="nf">check_password</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">username</span><span class="p">,</span> <span class="n">password</span><span class="p">):</span>
-        <span class="k">return</span> <span class="n">username</span> <span class="o">==</span> <span class="s1">&#39;admin&#39;</span> <span class="ow">and</span> <span class="n">password</span> <span class="o">==</span> <span class="s1">&#39;secret&#39;</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">check_password</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">username</span><span class="p">,</span> <span class="n">password</span><span class="p">):</span>
+        <span class="k">return</span> <span class="n">username</span> <span class="o">==</span> <span class="s1">'admin'</span> <span class="ow">and</span> <span class="n">password</span> <span class="o">==</span> <span class="s1">'secret'</span>
 
 <span class="c1"># Register this API with Lightbus. Lightbus will respond to </span>
 <span class="c1"># remote procedure calls for registered APIs, as well as allow you </span>
@@ -1380,7 +1380,7 @@ interact with the auth service. </p>
 <p>We always define a service's <code>bus</code> client within a <code>bus.py</code> file.
 Therefore, create <code>./another_service/bus.py</code> containing the following:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># File: ./another_service/bus.py</span>
-<span class="kn">import</span> <span class="nn">lightbus</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">lightbus</span>
 
 <span class="n">bus</span> <span class="o">=</span> <span class="n">lightbus</span><span class="o">.</span><span class="n">create</span><span class="p">()</span>
 </code></pre></div>
@@ -1388,20 +1388,20 @@ Therefore, create <code>./another_service/bus.py</code> containing the following
 to experiment with making RPC calls:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># File: ./another_service/check_password.py</span>
 
-<span class="c1"># Import our service&#39;s bus client</span>
-<span class="kn">from</span> <span class="nn">.bus</span> <span class="kn">import</span> <span class="n">bus</span>
+<span class="c1"># Import our service's bus client</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">bus</span><span class="w"> </span><span class="kn">import</span> <span class="n">bus</span>
 
 <span class="c1"># Call the check_password() procedure on our auth API</span>
 <span class="n">valid</span> <span class="o">=</span> <span class="n">bus</span><span class="o">.</span><span class="n">auth</span><span class="o">.</span><span class="n">check_password</span><span class="p">(</span>
-    <span class="n">username</span><span class="o">=</span><span class="s1">&#39;admin&#39;</span><span class="p">,</span>
-    <span class="n">password</span><span class="o">=</span><span class="s1">&#39;secret&#39;</span>
+    <span class="n">username</span><span class="o">=</span><span class="s1">'admin'</span><span class="p">,</span>
+    <span class="n">password</span><span class="o">=</span><span class="s1">'secret'</span>
 <span class="p">)</span>
 
 <span class="c1"># Show the result</span>
 <span class="k">if</span> <span class="n">valid</span><span class="p">:</span>
-    <span class="nb">print</span><span class="p">(</span><span class="s1">&#39;Password valid!&#39;</span><span class="p">)</span>
+    <span class="nb">print</span><span class="p">(</span><span class="s1">'Password valid!'</span><span class="p">)</span>
 <span class="k">else</span><span class="p">:</span>
-    <span class="nb">print</span><span class="p">(</span><span class="s1">&#39;Oops, bad username or password&#39;</span><span class="p">)</span>
+    <span class="nb">print</span><span class="p">(</span><span class="s1">'Oops, bad username or password'</span><span class="p">)</span>
 </code></pre></div>
 <p>Running this script should show you the following:</p>
 <div class="codehilite"><pre><span></span><code>cd ./another_service/
@@ -1424,15 +1424,15 @@ within <code>another_service</code> as this service does not include the <code>A
 register it.</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># ./auth_service/manually_register_user.py</span>
 
-<span class="c1"># Import the service&#39;s bus client from bus.py</span>
-<span class="kn">from</span> <span class="nn">bus</span> <span class="kn">import</span> <span class="n">bus</span>
+<span class="c1"># Import the service's bus client from bus.py</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">bus</span><span class="w"> </span><span class="kn">import</span> <span class="n">bus</span>
 
-<span class="nb">print</span><span class="p">(</span><span class="s2">&quot;New user creation&quot;</span><span class="p">)</span>
-<span class="n">new_username</span> <span class="o">=</span> <span class="nb">input</span><span class="p">(</span><span class="s2">&quot;Enter a username: &quot;</span><span class="p">)</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span>
-<span class="n">new_email</span> <span class="o">=</span> <span class="nb">input</span><span class="p">(</span><span class="s2">&quot;Enter the user&#39;s email address: &quot;</span><span class="p">)</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">"New user creation"</span><span class="p">)</span>
+<span class="n">new_username</span> <span class="o">=</span> <span class="nb">input</span><span class="p">(</span><span class="s2">"Enter a username: "</span><span class="p">)</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span>
+<span class="n">new_email</span> <span class="o">=</span> <span class="nb">input</span><span class="p">(</span><span class="s2">"Enter the user's email address: "</span><span class="p">)</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span>
 
 <span class="c1"># You would normally store the new user in your database</span>
-<span class="c1"># at this point. We don&#39;t show this here for simplicity.</span>
+<span class="c1"># at this point. We don't show this here for simplicity.</span>
 
 <span class="c1"># Let the bus know a user has been registered by firing the event</span>
 <span class="n">bus</span><span class="o">.</span><span class="n">auth</span><span class="o">.</span><span class="n">user_registered</span><span class="o">.</span><span class="n">fire</span><span class="p">(</span>
@@ -1440,7 +1440,7 @@ register it.</p>
     <span class="n">email</span><span class="o">=</span><span class="n">new_email</span>
 <span class="p">)</span>
 
-<span class="nb">print</span><span class="p">(</span><span class="s2">&quot;Done&quot;</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">"Done"</span><span class="p">)</span>
 </code></pre></div>
 <p>Run this script using:</p>
 <div class="highlight"><pre><span></span><code><span class="nb">cd</span><span class="w"> </span>./auth_service/
@@ -1452,21 +1452,21 @@ fired onto the bus. We will make use of this event in the next section.</p>
 <p>Perhaps <code>another_service</code> needs to be notified when a user is created. To achieve this 
 we can setup an event listener by modifying <code>./another_service/bus.py</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># File: ./another_service/bus.py</span>
-<span class="kn">import</span> <span class="nn">lightbus</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">lightbus</span>
 
 <span class="n">bus</span> <span class="o">=</span> <span class="n">lightbus</span><span class="o">.</span><span class="n">create</span><span class="p">()</span>
 
-<span class="k">def</span> <span class="nf">handle_new_user</span><span class="p">(</span><span class="n">event</span><span class="p">,</span> <span class="n">username</span><span class="p">,</span> <span class="n">email</span><span class="p">):</span>
-    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;A new user was created in the authentication service:&quot;</span><span class="p">)</span>
-    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;    Username: </span><span class="si">{</span><span class="n">username</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
-    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;    Email: </span><span class="si">{</span><span class="n">email</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">handle_new_user</span><span class="p">(</span><span class="n">event</span><span class="p">,</span> <span class="n">username</span><span class="p">,</span> <span class="n">email</span><span class="p">):</span>
+    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"A new user was created in the authentication service:"</span><span class="p">)</span>
+    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"    Username: </span><span class="si">{</span><span class="n">username</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"    Email: </span><span class="si">{</span><span class="n">email</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
 
 
 <span class="nd">@bus</span><span class="o">.</span><span class="n">client</span><span class="o">.</span><span class="n">on_start</span><span class="p">()</span>
-<span class="k">def</span> <span class="nf">bus_start</span><span class="p">(</span><span class="n">client</span><span class="p">):</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">bus_start</span><span class="p">(</span><span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>
     <span class="n">bus</span><span class="o">.</span><span class="n">auth</span><span class="o">.</span><span class="n">user_registered</span><span class="o">.</span><span class="n">listen</span><span class="p">(</span>
         <span class="n">handle_new_user</span><span class="p">,</span>
-        <span class="n">listener_name</span><span class="o">=</span><span class="s2">&quot;print_on_new_registration&quot;</span>
+        <span class="n">listener_name</span><span class="o">=</span><span class="s2">"print_on_new_registration"</span>
     <span class="p">)</span>
 </code></pre></div>
 <p>Listening for events requires your service to sit waiting for something to 
@@ -1493,8 +1493,10 @@ and we set it to an arbitrary value of <code>"print_on_new_registration"</code>.
 which listeners have received which events. It is this listener name which is used to 
 uniquely identify each listener. You don't need to worry about this often, just follow the rule:</p>
 <p><strong>Ensure you specify a unique <code>listener_name</code> every time you setup a new listener</strong>.</p>
-<p>The listener name should be unique within the service. Two listeners with the same name 
-will only receive a partial set of events each.</p>
+<p>If you use a name twice for the same API, you will get a <code>DuplicateListenerName</code> error. Do not change
+the name later without need, because Lightbus will then see it as a new listener.</p>
+<p>In production you should also set a <a href="../../explanation/events/#service-names-listener-names">service name</a>. The default is random, so after a restart
+your service would not get the events it missed in the meantime.</p>
 <h2 id="25-next">2.5 Next<a class="headerlink" href="#25-next" title="Permanent link">&para;</a></h2>
 <p>This was a simple example to get you started. The <a href="../worked-example/">worked example</a> considers
 a more realistic scenario involving multiple services.</p>
@@ -1570,7 +1572,7 @@ a more realistic scenario involving multiple services.</p>
     
       <script src="../../assets/javascripts/application.c33a9706.js"></script>
       
-      <script>app.initialize({version:"1.5.2",url:{base:"../.."}})</script>
+      <script>app.initialize({version:"1.6.1",url:{base:"../.."}})</script>
       
         <script src="../../static/js/version-select.js"></script>
       

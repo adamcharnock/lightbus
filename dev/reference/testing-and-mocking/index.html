@@ -38,7 +38,7 @@
         <meta name="lang:search.tokenizer" content="[\s\-]+">
       
       <link rel="shortcut icon" href="../..">
-      <meta name="generator" content="mkdocs-1.5.2, mkdocs-material-4.6.3">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-4.6.3">
     
     
       
@@ -1268,114 +1268,114 @@ These utilities allow you to:</p>
 <li>Mock RPC responses</li>
 </ul>
 <h2 id="mocking-with-events">Mocking with events<a class="headerlink" href="#mocking-with-events" title="Permanent link">&para;</a></h2>
-<div class="highlight"><pre><span></span><code><span class="kn">from</span> <span class="nn">lightbus.utilities.testing</span> <span class="kn">import</span> <span class="n">BusMocker</span>
+<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">lightbus.utilities.testing</span><span class="w"> </span><span class="kn">import</span> <span class="n">BusMocker</span>
 
-<span class="kn">from</span> <span class="nn">bus</span> <span class="kn">import</span> <span class="n">bus</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">bus</span><span class="w"> </span><span class="kn">import</span> <span class="n">bus</span>
 
-<span class="k">def</span> <span class="nf">test_firing_event</span><span class="p">():</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">test_firing_event</span><span class="p">():</span>
     <span class="k">with</span> <span class="n">BusMocker</span><span class="p">(</span><span class="n">bus</span><span class="p">)</span> <span class="k">as</span> <span class="n">bus_mock</span><span class="p">:</span>
-        <span class="c1"># Setup the mocker to expect the auth.user_created was fired.</span>
+        <span class="c1"># Setup the mocker to expect auth.user_created to be fired.</span>
         <span class="c1"># An error will be raised if the tested code fires any other events</span>
-        <span class="n">bus_mock</span><span class="o">.</span><span class="n">mock_event_firing</span><span class="p">(</span><span class="s2">&quot;auth.user_created&quot;</span><span class="p">)</span>
+        <span class="n">bus_mock</span><span class="o">.</span><span class="n">mock_event_firing</span><span class="p">(</span><span class="s2">"auth.user_created"</span><span class="p">)</span>
 
         <span class="c1"># Run the code to be tested</span>
-        <span class="n">bus</span><span class="o">.</span><span class="n">auth</span><span class="o">.</span><span class="n">user_created</span><span class="o">.</span><span class="n">fire</span><span class="p">(</span><span class="n">field</span><span class="o">=</span><span class="s2">&quot;x&quot;</span><span class="p">)</span>
+        <span class="n">bus</span><span class="o">.</span><span class="n">auth</span><span class="o">.</span><span class="n">user_created</span><span class="o">.</span><span class="n">fire</span><span class="p">(</span><span class="n">username</span><span class="o">=</span><span class="s2">"sarahjane"</span><span class="p">,</span> <span class="n">email</span><span class="o">=</span><span class="s2">"sarah@example.com"</span><span class="p">)</span>
 
         <span class="c1"># Check the event was fired once</span>
-        <span class="n">bus_mock</span><span class="o">.</span><span class="n">assert_events_fired</span><span class="p">(</span><span class="s2">&quot;auth.user_created&quot;</span><span class="p">,</span> <span class="n">times</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+        <span class="n">bus_mock</span><span class="o">.</span><span class="n">assert_events_fired</span><span class="p">(</span><span class="s2">"auth.user_created"</span><span class="p">,</span> <span class="n">times</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
 
         <span class="c1"># Get the fired event message</span>
-        <span class="n">message</span> <span class="o">=</span> <span class="n">bus_mock</span><span class="o">.</span><span class="n">get_event_messages</span><span class="p">(</span><span class="s2">&quot;auth.user_created&quot;</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span>
-        <span class="k">assert</span> <span class="n">message</span><span class="o">.</span><span class="n">kwargs</span> <span class="o">==</span> <span class="p">{</span><span class="s2">&quot;username&quot;</span><span class="p">:</span> <span class="s2">&quot;sarahjane&quot;</span><span class="p">}</span>
+        <span class="n">message</span> <span class="o">=</span> <span class="n">bus_mock</span><span class="o">.</span><span class="n">get_event_messages</span><span class="p">(</span><span class="s2">"auth.user_created"</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span>
+        <span class="k">assert</span> <span class="n">message</span><span class="o">.</span><span class="n">kwargs</span> <span class="o">==</span> <span class="p">{</span><span class="s2">"username"</span><span class="p">:</span> <span class="s2">"sarahjane"</span><span class="p">,</span> <span class="s2">"email"</span><span class="p">:</span> <span class="s2">"sarah@example.com"</span><span class="p">}</span>
 </code></pre></div>
 <h2 id="mocking-with-rpcs">Mocking with RPCs<a class="headerlink" href="#mocking-with-rpcs" title="Permanent link">&para;</a></h2>
-<div class="highlight"><pre><span></span><code><span class="kn">from</span> <span class="nn">lightbus.utilities.testing</span> <span class="kn">import</span> <span class="n">BusMocker</span>
+<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">lightbus.utilities.testing</span><span class="w"> </span><span class="kn">import</span> <span class="n">BusMocker</span>
 
-<span class="kn">from</span> <span class="nn">bus</span> <span class="kn">import</span> <span class="n">bus</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">bus</span><span class="w"> </span><span class="kn">import</span> <span class="n">bus</span>
 
-<span class="k">def</span> <span class="nf">test_calling_rpc</span><span class="p">():</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">test_calling_rpc</span><span class="p">():</span>
     <span class="k">with</span> <span class="n">BusMocker</span><span class="p">(</span><span class="n">bus</span><span class="p">)</span> <span class="k">as</span> <span class="n">bus_mock</span><span class="p">:</span>
-        <span class="c1"># Setup the mocker to expect the auth.user_created was fired.</span>
+        <span class="c1"># Setup the mocker to expect a call of auth.check_password.</span>
         <span class="c1"># An error will be raised if the tested code calls any other RPCs</span>
-        <span class="n">bus_mock</span><span class="o">.</span><span class="n">mock_rpc_call</span><span class="p">(</span><span class="s2">&quot;auth.check_password&quot;</span><span class="p">,</span> <span class="n">result</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+        <span class="n">bus_mock</span><span class="o">.</span><span class="n">mock_rpc_call</span><span class="p">(</span><span class="s2">"auth.check_password"</span><span class="p">,</span> <span class="n">result</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
 
         <span class="c1"># Run the code to be tested</span>
-        <span class="n">bus</span><span class="o">.</span><span class="n">auth</span><span class="o">.</span><span class="n">check_password</span><span class="p">(</span><span class="n">username</span><span class="o">=</span><span class="s2">&quot;sarahjane&quot;</span><span class="p">,</span> <span class="n">password</span><span class="o">=</span><span class="s2">&quot;secret&quot;</span><span class="p">)</span>
+        <span class="n">bus</span><span class="o">.</span><span class="n">auth</span><span class="o">.</span><span class="n">check_password</span><span class="p">(</span><span class="n">username</span><span class="o">=</span><span class="s2">"sarahjane"</span><span class="p">,</span> <span class="n">password</span><span class="o">=</span><span class="s2">"secret"</span><span class="p">)</span>
 
-        <span class="c1"># Check the event was fired once</span>
-        <span class="n">bus_mock</span><span class="o">.</span><span class="n">assert_rpc_called</span><span class="p">(</span><span class="s2">&quot;auth.check_password&quot;</span><span class="p">,</span> <span class="n">times</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+        <span class="c1"># Check the RPC was called once</span>
+        <span class="n">bus_mock</span><span class="o">.</span><span class="n">assert_rpc_called</span><span class="p">(</span><span class="s2">"auth.check_password"</span><span class="p">,</span> <span class="n">times</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
 
-        <span class="c1"># Get the fired RPC</span>
-        <span class="n">message</span> <span class="o">=</span> <span class="n">bus_mock</span><span class="o">.</span><span class="n">get_rpc_messages</span><span class="p">(</span><span class="s2">&quot;auth.check_password&quot;</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span>
-        <span class="k">assert</span> <span class="n">message</span><span class="o">.</span><span class="n">kwargs</span> <span class="o">==</span> <span class="p">{</span><span class="s2">&quot;username&quot;</span><span class="p">:</span> <span class="s2">&quot;sarahjane&quot;</span><span class="p">,</span> <span class="s2">&quot;password&quot;</span><span class="p">:</span> <span class="s2">&quot;secret&quot;</span><span class="p">}</span>
+        <span class="c1"># Get the RPC message</span>
+        <span class="n">message</span> <span class="o">=</span> <span class="n">bus_mock</span><span class="o">.</span><span class="n">get_rpc_messages</span><span class="p">(</span><span class="s2">"auth.check_password"</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span>
+        <span class="k">assert</span> <span class="n">message</span><span class="o">.</span><span class="n">kwargs</span> <span class="o">==</span> <span class="p">{</span><span class="s2">"username"</span><span class="p">:</span> <span class="s2">"sarahjane"</span><span class="p">,</span> <span class="s2">"password"</span><span class="p">:</span> <span class="s2">"secret"</span><span class="p">}</span>
 </code></pre></div>
 <h2 id="allowing-arbitrary-events-and-rpcs">Allowing arbitrary events and RPCs<a class="headerlink" href="#allowing-arbitrary-events-and-rpcs" title="Permanent link">&para;</a></h2>
 <p>By default the mocker will raise an error if any event or RPC is fired or called which has 
-not be setup using the <code>mock_event_firing</code> / <code>mock_rpc_call</code> methods.</p>
-<p>You can disable this and therefore allow any events or RPCs to the fired/called by using 
+not been setup using the <code>mock_event_firing</code> / <code>mock_rpc_call</code> methods.</p>
+<p>You can disable this and therefore allow any events or RPCs to be fired/called by using 
 <code>BusMocker(bus, require_mocking=False)</code>.</p>
 <p>For example, the following will result in no errors even though we have not 
 setup any mocks:</p>
-<div class="highlight"><pre><span></span><code><span class="kn">from</span> <span class="nn">lightbus.utilities.testing</span> <span class="kn">import</span> <span class="n">BusMocker</span>
+<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">lightbus.utilities.testing</span><span class="w"> </span><span class="kn">import</span> <span class="n">BusMocker</span>
 
-<span class="kn">from</span> <span class="nn">bus</span> <span class="kn">import</span> <span class="n">bus</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">bus</span><span class="w"> </span><span class="kn">import</span> <span class="n">bus</span>
 
-<span class="k">def</span> <span class="nf">test_permissive_mocking</span><span class="p">():</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">test_permissive_mocking</span><span class="p">():</span>
     <span class="k">with</span> <span class="n">BusMocker</span><span class="p">(</span><span class="n">bus</span><span class="p">,</span> <span class="n">require_mocking</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span> <span class="k">as</span> <span class="n">bus_mock</span><span class="p">:</span>
         <span class="c1"># Neither will cause an error despite the lack of mocking setup.</span>
         <span class="c1"># This is because we have set require_mocking=False</span>
-        <span class="n">bus</span><span class="o">.</span><span class="n">auth</span><span class="o">.</span><span class="n">user_created</span><span class="o">.</span><span class="n">fire</span><span class="p">(</span><span class="n">field</span><span class="o">=</span><span class="s2">&quot;x&quot;</span><span class="p">)</span>
-        <span class="n">bus</span><span class="o">.</span><span class="n">auth</span><span class="o">.</span><span class="n">check_password</span><span class="p">(</span><span class="n">username</span><span class="o">=</span><span class="s2">&quot;sarahjane&quot;</span><span class="p">,</span> <span class="n">password</span><span class="o">=</span><span class="s2">&quot;secret&quot;</span><span class="p">)</span>
+        <span class="n">bus</span><span class="o">.</span><span class="n">auth</span><span class="o">.</span><span class="n">user_created</span><span class="o">.</span><span class="n">fire</span><span class="p">(</span><span class="n">username</span><span class="o">=</span><span class="s2">"sarahjane"</span><span class="p">,</span> <span class="n">email</span><span class="o">=</span><span class="s2">"sarah@example.com"</span><span class="p">)</span>
+        <span class="n">bus</span><span class="o">.</span><span class="n">auth</span><span class="o">.</span><span class="n">check_password</span><span class="p">(</span><span class="n">username</span><span class="o">=</span><span class="s2">"sarahjane"</span><span class="p">,</span> <span class="n">password</span><span class="o">=</span><span class="s2">"secret"</span><span class="p">)</span>
 </code></pre></div>
 <h2 id="the-bus_mocker-decorator">The <code>@bus_mocker</code> decorator<a class="headerlink" href="#the-bus_mocker-decorator" title="Permanent link">&para;</a></h2>
 <p>You can also access the bus mocker using the <code>@bus_mocker</code> decorator. We can rewrite 
 our earlier event example (above) as follows:</p>
-<div class="highlight"><pre><span></span><code><span class="kn">from</span> <span class="nn">lightbus.utilities.testing</span> <span class="kn">import</span> <span class="n">bus_mocker</span>
+<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">lightbus.utilities.testing</span><span class="w"> </span><span class="kn">import</span> <span class="n">bus_mocker</span>
 
-<span class="kn">from</span> <span class="nn">bus</span> <span class="kn">import</span> <span class="n">bus</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">bus</span><span class="w"> </span><span class="kn">import</span> <span class="n">bus</span>
 
 <span class="nd">@bus_mocker</span><span class="p">(</span><span class="n">bus</span><span class="p">)</span>
-<span class="k">def</span> <span class="nf">test_firing_event</span><span class="p">(</span><span class="n">bus_mock</span><span class="p">):</span>
-    <span class="c1"># Setup the mocker to expect the auth.user_created was fired.</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">test_firing_event</span><span class="p">(</span><span class="n">bus_mock</span><span class="p">):</span>
+    <span class="c1"># Setup the mocker to expect auth.user_created to be fired.</span>
     <span class="c1"># An error will be raised if the tested code fires any other events</span>
-    <span class="n">bus_mock</span><span class="o">.</span><span class="n">mock_event_firing</span><span class="p">(</span><span class="s2">&quot;auth.user_created&quot;</span><span class="p">)</span>
+    <span class="n">bus_mock</span><span class="o">.</span><span class="n">mock_event_firing</span><span class="p">(</span><span class="s2">"auth.user_created"</span><span class="p">)</span>
 
     <span class="c1"># Run the code to be tested</span>
-    <span class="n">bus</span><span class="o">.</span><span class="n">auth</span><span class="o">.</span><span class="n">user_created</span><span class="o">.</span><span class="n">fire</span><span class="p">(</span><span class="n">field</span><span class="o">=</span><span class="s2">&quot;x&quot;</span><span class="p">)</span>
+    <span class="n">bus</span><span class="o">.</span><span class="n">auth</span><span class="o">.</span><span class="n">user_created</span><span class="o">.</span><span class="n">fire</span><span class="p">(</span><span class="n">username</span><span class="o">=</span><span class="s2">"sarahjane"</span><span class="p">,</span> <span class="n">email</span><span class="o">=</span><span class="s2">"sarah@example.com"</span><span class="p">)</span>
 
     <span class="c1"># Check the event was fired once</span>
-    <span class="n">bus_mock</span><span class="o">.</span><span class="n">assert_events_fired</span><span class="p">(</span><span class="s2">&quot;auth.user_created&quot;</span><span class="p">,</span> <span class="n">times</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+    <span class="n">bus_mock</span><span class="o">.</span><span class="n">assert_events_fired</span><span class="p">(</span><span class="s2">"auth.user_created"</span><span class="p">,</span> <span class="n">times</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
 
     <span class="c1"># Get the fired event message</span>
-    <span class="n">message</span> <span class="o">=</span> <span class="n">bus_mock</span><span class="o">.</span><span class="n">get_event_messages</span><span class="p">(</span><span class="s2">&quot;auth.user_created&quot;</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span>
-    <span class="k">assert</span> <span class="n">message</span><span class="o">.</span><span class="n">kwargs</span> <span class="o">==</span> <span class="p">{</span><span class="s2">&quot;username&quot;</span><span class="p">:</span> <span class="s2">&quot;sarahjane&quot;</span><span class="p">}</span>
+    <span class="n">message</span> <span class="o">=</span> <span class="n">bus_mock</span><span class="o">.</span><span class="n">get_event_messages</span><span class="p">(</span><span class="s2">"auth.user_created"</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span>
+    <span class="k">assert</span> <span class="n">message</span><span class="o">.</span><span class="n">kwargs</span> <span class="o">==</span> <span class="p">{</span><span class="s2">"username"</span><span class="p">:</span> <span class="s2">"sarahjane"</span><span class="p">,</span> <span class="s2">"email"</span><span class="p">:</span> <span class="s2">"sarah@example.com"</span><span class="p">}</span>
 </code></pre></div>
 <h2 id="testing-in-django">Testing in Django<a class="headerlink" href="#testing-in-django" title="Permanent link">&para;</a></h2>
 <p>You can use the mocker in your Django tests just as shown above.
 For example, we can access the mocker using the context manager:</p>
-<div class="highlight"><pre><span></span><code><span class="kn">from</span> <span class="nn">django.test</span> <span class="kn">import</span> <span class="n">TestCase</span>
-<span class="kn">from</span> <span class="nn">lightbus.utilities.testing</span> <span class="kn">import</span> <span class="n">BusMocker</span>
+<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">django.test</span><span class="w"> </span><span class="kn">import</span> <span class="n">TestCase</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">lightbus.utilities.testing</span><span class="w"> </span><span class="kn">import</span> <span class="n">BusMocker</span>
 
-<span class="kn">from</span> <span class="nn">bus</span> <span class="kn">import</span> <span class="n">bus</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">bus</span><span class="w"> </span><span class="kn">import</span> <span class="n">bus</span>
 
 
-<span class="k">class</span> <span class="nc">ExampleTestCase</span><span class="p">(</span><span class="n">TestCase</span><span class="p">):</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">ExampleTestCase</span><span class="p">(</span><span class="n">TestCase</span><span class="p">):</span>
 
-    <span class="k">def</span> <span class="nf">test_something</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">test_something</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
         <span class="k">with</span> <span class="n">BusMocker</span><span class="p">(</span><span class="n">bus</span><span class="p">,</span> <span class="n">require_mocking</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span> <span class="k">as</span> <span class="n">bus_mock</span><span class="p">:</span>
             <span class="o">...</span>
 </code></pre></div>
 <p>Or we can use the <code>@bus_mocker</code> decorator:</p>
-<div class="highlight"><pre><span></span><code><span class="kn">from</span> <span class="nn">django.test</span> <span class="kn">import</span> <span class="n">TestCase</span>
-<span class="kn">from</span> <span class="nn">lightbus.utilities.testing</span> <span class="kn">import</span> <span class="n">bus_mocker</span>
+<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">django.test</span><span class="w"> </span><span class="kn">import</span> <span class="n">TestCase</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">lightbus.utilities.testing</span><span class="w"> </span><span class="kn">import</span> <span class="n">bus_mocker</span>
 
-<span class="kn">from</span> <span class="nn">bus</span> <span class="kn">import</span> <span class="n">bus</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">bus</span><span class="w"> </span><span class="kn">import</span> <span class="n">bus</span>
 
 
-<span class="k">class</span> <span class="nc">ExampleTestCase</span><span class="p">(</span><span class="n">TestCase</span><span class="p">):</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">ExampleTestCase</span><span class="p">(</span><span class="n">TestCase</span><span class="p">):</span>
 
     <span class="nd">@bus_mocker</span><span class="p">(</span><span class="n">bus</span><span class="p">)</span>
-    <span class="k">def</span> <span class="nf">test_something</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">bus_mock</span><span class="p">):</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">test_something</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">bus_mock</span><span class="p">):</span>
         <span class="o">...</span>
 </code></pre></div>
                 
@@ -1450,7 +1450,7 @@ For example, we can access the mocker using the context manager:</p>
     
       <script src="../../assets/javascripts/application.c33a9706.js"></script>
       
-      <script>app.initialize({version:"1.5.2",url:{base:"../.."}})</script>
+      <script>app.initialize({version:"1.6.1",url:{base:"../.."}})</script>
       
         <script src="../../static/js/version-select.js"></script>
       

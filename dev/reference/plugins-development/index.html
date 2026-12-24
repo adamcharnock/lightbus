@@ -38,7 +38,7 @@
         <meta name="lang:search.tokenizer" content="[\s\-]+">
       
       <link rel="shortcut icon" href="../..">
-      <meta name="generator" content="mkdocs-1.5.2, mkdocs-material-4.6.3">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-4.6.3">
     
     
       
@@ -1270,13 +1270,13 @@
                 <p>Plugins provide hooks into Lightbus' inner workings.</p>
 <p>For example, the bundled <a href="https://github.com/adamcharnock/lightbus/blob/master/lightbus/plugins/state.py">StatePlugin</a>
  hooks into the <code>before_worker_start</code> and <code>after_worker_stopped</code> hooks. 
-The plugin uses these hooks to bus events indicating the state of the worker. 
+The plugin uses these hooks to fire events indicating the state of the worker. 
 A <code>internal.state.worker_started</code> event indicates a worker has started, and a 
 <code>internal.state.worker_stopped</code> event indicates a worker has stopped. Consuming 
 these events will provide a picture of the current state of workers on the bus.</p>
 <h2 id="example-plugin">Example plugin<a class="headerlink" href="#example-plugin" title="Permanent link">&para;</a></h2>
 <p>Let's create a simple plugin which will print a configurable message to the 
-console every time a message is sent.</p>
+console every time an event is sent.</p>
 <p>This requires three steps:</p>
 <ol>
 <li>Define the plugin</li>
@@ -1285,24 +1285,24 @@ console every time a message is sent.</p>
 </ol>
 <h3 id="1-define-the-plugin">1. Define the plugin<a class="headerlink" href="#1-define-the-plugin" title="Permanent link">&para;</a></h3>
 <p>Create the following in a python module (we'll assume it is at <code>my_project.greeting_plugin</code>):</p>
-<div class="highlight"><pre><span></span><code><span class="kn">from</span> <span class="nn">lightbus.plugins</span> <span class="kn">import</span> <span class="n">LightbusPlugin</span>
+<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">lightbus.plugins</span><span class="w"> </span><span class="kn">import</span> <span class="n">LightbusPlugin</span>
 
 
-<span class="k">class</span> <span class="nc">GreetingPlugin</span><span class="p">(</span><span class="n">LightbusPlugin</span><span class="p">):</span>
-<span class="w">    </span><span class="sd">&quot;&quot;&quot;Print a greeting after every event it sent&quot;&quot;&quot;</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">GreetingPlugin</span><span class="p">(</span><span class="n">LightbusPlugin</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Print a greeting after every event is sent"""</span>
 
     <span class="n">priority</span> <span class="o">=</span> <span class="mi">200</span>
 
-    <span class="k">def</span> <span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">greeting</span><span class="p">:</span> <span class="nb">str</span><span class="p">):</span>
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">greeting</span><span class="p">:</span> <span class="nb">str</span><span class="p">):</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">greeting</span> <span class="o">=</span> <span class="n">greeting</span>
 
     <span class="nd">@classmethod</span>
-    <span class="k">def</span> <span class="nf">from_config</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">config</span><span class="p">:</span> <span class="s2">&quot;Config&quot;</span><span class="p">,</span> <span class="n">greeting</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">&quot;Hello world!&quot;</span><span class="p">):</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">from_config</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">config</span><span class="p">:</span> <span class="s2">"Config"</span><span class="p">,</span> <span class="n">greeting</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"Hello world!"</span><span class="p">):</span>
         <span class="c1"># The arguments to this method define the configuration options which </span>
-        <span class="c1"># can be set in the bus&#39; yaml configuration (see below)</span>
+        <span class="c1"># can be set in the bus' yaml configuration (see below)</span>
         <span class="k">return</span> <span class="bp">cls</span><span class="p">(</span><span class="n">greeting</span><span class="o">=</span><span class="n">greeting</span><span class="p">)</span>
 
-    <span class="k">async</span> <span class="k">def</span> <span class="nf">after_event_sent</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">event_message</span><span class="p">,</span> <span class="n">client</span><span class="p">):</span>
+    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">after_event_sent</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">event_message</span><span class="p">,</span> <span class="n">client</span><span class="p">):</span>
         <span class="c1"># Print a simple greeting after an event is sent</span>
         <span class="nb">print</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">greeting</span><span class="p">)</span>
 </code></pre></div>
@@ -1314,9 +1314,9 @@ console every time a message is sent.</p>
 
 <span class="k">[tool.poetry.plugins.lightbus_plugins]</span>
 <span class="w">    </span><span class="c1"># `greeting_plugin` defines the plugin name in the config</span>
-<span class="w">    </span><span class="c1"># `my_project.greeting_plugin` is your plugin&#39;s python module</span>
+<span class="w">    </span><span class="c1"># `my_project.greeting_plugin` is your plugin's python module</span>
 <span class="w">    </span><span class="c1"># `GreetingPlugin` is your plugins class name</span>
-<span class="w">    </span><span class="n">greeting_plugin</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">&quot;my_project.greeting_plugin:GreetingPlugin&quot;</span>
+<span class="w">    </span><span class="n">greeting_plugin</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"my_project.greeting_plugin:GreetingPlugin"</span>
 </code></pre></div>
 <p>Once you've made this change (or for subsequent modifications) you will need to run:</p>
 <div class="codehilite"><pre><span></span><code>pip install .
@@ -1326,24 +1326,19 @@ console every time a message is sent.</p>
 <h3 id="3-configure-the-plugin">3. Configure the plugin<a class="headerlink" href="#3-configure-the-plugin" title="Permanent link">&para;</a></h3>
 <p>You can configure your plugin in your bus' configuration YAML file 
 (see the <a href="../configuration/">configuration reference</a>). For example:</p>
-<div class="highlight"><pre><span></span><code><span class="nt">bus</span><span class="p">:</span>
-<span class="w">  </span><span class="l l-Scalar l-Scalar-Plain">...</span>
-
-<span class="nt">apis</span><span class="p">:</span>
-<span class="w">  </span><span class="l l-Scalar l-Scalar-Plain">...</span>
-
-<span class="nt">plugins</span><span class="p">:</span>
+<!-- not run: needs the plugin to be installed -->
+<div class="highlight"><pre><span></span><code><span class="nt">plugins</span><span class="p">:</span>
 <span class="w">  </span><span class="nt">greeting_plugin</span><span class="p">:</span>
 
-<span class="w">    </span><span class="c1"># The &#39;enabled&#39; configuration is available for all plugins, </span>
-<span class="w">    </span><span class="c1"># if set to &#39;false&#39; the plugin will not be loaded.</span>
+<span class="w">    </span><span class="c1"># The 'enabled' configuration is available for all plugins, </span>
+<span class="w">    </span><span class="c1"># if set to 'false' the plugin will not be loaded.</span>
 <span class="w">    </span><span class="c1"># Default is false</span>
 <span class="w">    </span><span class="nt">enabled</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
 
 <span class="w">    </span><span class="c1"># Lightbus is aware of our `greeting` option as it reads it </span>
 <span class="w">    </span><span class="c1"># from our `from_config()` method above.</span>
-<span class="w">    </span><span class="c1"># If we omit this it will have the default value of &quot;Hello world!&quot;</span>
-<span class="w">    </span><span class="nt">greeting</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;Hello</span><span class="nv"> </span><span class="s">world,</span><span class="nv"> </span><span class="s">I</span><span class="nv"> </span><span class="s">sent</span><span class="nv"> </span><span class="s">an</span><span class="nv"> </span><span class="s">event!&quot;</span>
+<span class="w">    </span><span class="c1"># If we omit this it will have the default value of "Hello world!"</span>
+<span class="w">    </span><span class="nt">greeting</span><span class="p">:</span><span class="w"> </span><span class="s">"Hello</span><span class="nv"> </span><span class="s">world,</span><span class="nv"> </span><span class="s">I</span><span class="nv"> </span><span class="s">sent</span><span class="nv"> </span><span class="s">an</span><span class="nv"> </span><span class="s">event!"</span>
 </code></pre></div>
 <h2 id="plugin-hooksmethods">Plugin hooks/methods<a class="headerlink" href="#plugin-hooksmethods" title="Permanent link">&para;</a></h2>
 <p>The following hooks are available. Each of these should be implemented 
@@ -1436,7 +1431,7 @@ as an asynchronous method on your plugin class. </p>
     
       <script src="../../assets/javascripts/application.c33a9706.js"></script>
       
-      <script>app.initialize({version:"1.5.2",url:{base:"../.."}})</script>
+      <script>app.initialize({version:"1.6.1",url:{base:"../.."}})</script>
       
         <script src="../../static/js/version-select.js"></script>
       

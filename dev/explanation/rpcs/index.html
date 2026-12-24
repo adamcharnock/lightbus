@@ -38,7 +38,7 @@
         <meta name="lang:search.tokenizer" content="[\s\-]+">
       
       <link rel="shortcut icon" href="../..">
-      <meta name="generator" content="mkdocs-1.5.2, mkdocs-material-4.6.3">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-4.6.3">
     
     
       
@@ -1222,7 +1222,7 @@
 The sequence of events is:</p>
 <ul>
 <li>You call the RPC, <code>bus.auth.check_password()</code></li>
-<li>An autoratitive process for the <code>auth</code> API handles the request and sends the response.</li>
+<li>An authoritative process for the <code>auth</code> API handles the request and sends the response.</li>
 <li>You receive the result</li>
 </ul>
 <hr />
@@ -1232,13 +1232,17 @@ The sequence of events is:</p>
 <li>You wish to wait until a remote procedure has completed an action</li>
 </ol>
 <p>You can perform an RPC as follows:</p>
-<div class="highlight"><pre><span></span><code><span class="n">support_case</span> <span class="o">=</span> <span class="n">bus</span><span class="o">.</span><span class="n">support</span><span class="o">.</span><span class="n">case</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">pk</span><span class="o">=</span><span class="mi">123</span><span class="p">)</span>
+<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">bus</span><span class="w"> </span><span class="kn">import</span> <span class="n">bus</span>
+
+<span class="n">support_case</span> <span class="o">=</span> <span class="n">bus</span><span class="o">.</span><span class="n">support</span><span class="o">.</span><span class="n">case</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="nb">id</span><span class="o">=</span><span class="mi">123</span><span class="p">)</span>
 </code></pre></div>
 <p>RPCs do not provide a <em>fire and forget</em> mode of operation.
 Consider using <a href="../events/">events</a> if you need this feature.</p>
 <h2 id="at-most-once-semantics">At most once semantics<a class="headerlink" href="#at-most-once-semantics" title="Permanent link">&para;</a></h2>
-<p>Remote procedure calls will be processed at most once. In some situations the call will 
-never be processed, in which case the client will raise a <code>LigutbusTimeout</code> exception. </p>
+<p>Remote procedure calls will be processed at most once. Lightbus sends each call once, and does not repeat it.</p>
+<p>If no result arrives in time, the client will raise a <code>LightbusTimeout</code> exception. The call may have been
+processed even so, for example if the worker took too long, or if the result was lost. Keep this in mind
+before you call again.</p>
 <h2 id="considerations">Considerations<a class="headerlink" href="#considerations" title="Permanent link">&para;</a></h2>
 <p>Whether to use RPCs or events for communication will depend upon your project's particular needs.
 Some considerations are:</p>
@@ -1334,7 +1338,7 @@ Some considerations are:</p>
     
       <script src="../../assets/javascripts/application.c33a9706.js"></script>
       
-      <script>app.initialize({version:"1.5.2",url:{base:"../.."}})</script>
+      <script>app.initialize({version:"1.6.1",url:{base:"../.."}})</script>
       
         <script src="../../static/js/version-select.js"></script>
       

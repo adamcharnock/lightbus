@@ -38,7 +38,7 @@
         <meta name="lang:search.tokenizer" content="[\s\-]+">
       
       <link rel="shortcut icon" href="../..">
-      <meta name="generator" content="mkdocs-1.5.2, mkdocs-material-4.6.3">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-4.6.3">
     
     
       
@@ -1283,8 +1283,8 @@ whereby they can be applied multiple times without changing the result beyond th
 This is in comparison to RPCs which are called <a href="../../explanation/rpcs/#at-most-once-semantics">at most once</a>.
 This is not Lightbus trying to be awkward, rather it is because it is theoretically impossible to ensure exactly-once 
 delivery.</p>
-<p>Lightbus therefore guarantees you that events will always arrive, but with the trade-off that sometimes the event 
-may arrive multiple times. <strong>In the wost case, your event handlers will be executed multiple times.</strong></p>
+<p>Lightbus therefore delivers events again if it is not sure that they were handled, with the trade-off that sometimes
+an event may arrive multiple times. <strong>In the worst case, your event handlers will be executed multiple times.</strong></p>
 <p>In some cases this will not cause a problem. For example, an event handler which performs a 
 simple <strong>update</strong> to a record with a specific ID. Executing this update a second time will leave the 
 record in the same state it was in after the first execution.</p>
@@ -1296,40 +1296,42 @@ then two records will be created, even though the event was identical in both ca
 an 'update' and an 'insert' which says: *'Insert this record, but if you find a duplicate then update it instead'. </p>
 <p>Take the following event handler as an example:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># BAD, not idempotent</span>
-<span class="k">def</span> <span class="nf">handle_page_view</span><span class="p">(</span><span class="n">event</span><span class="p">,</span> <span class="n">url</span><span class="p">):</span>
-    <span class="n">db</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span><span class="s2">&quot;INSERT INTO views (url)&quot;</span><span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">handle_page_view</span><span class="p">(</span><span class="n">event</span><span class="p">,</span> <span class="n">url</span><span class="p">):</span>
+    <span class="n">db</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span><span class="s2">"INSERT INTO views (url) VALUES (</span><span class="si">%s</span><span class="s2">)"</span><span class="p">,</span> <span class="p">[</span><span class="n">url</span><span class="p">])</span>
 </code></pre></div>
 <p>This is not an idempotent event handler because multiple invocations for the same event will 
 result in multiple records being created.</p>
 <p>An idempotent version of the above can be rewritten as:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># GOOD, idempotent</span>
-<span class="k">def</span> <span class="nf">handle_page_view</span><span class="p">(</span><span class="n">event</span><span class="p">,</span> <span class="n">uuid</span><span class="p">,</span> <span class="n">url</span><span class="p">):</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">handle_page_view</span><span class="p">(</span><span class="n">event</span><span class="p">,</span> <span class="n">uuid</span><span class="p">,</span> <span class="n">url</span><span class="p">):</span>
     <span class="k">try</span><span class="p">:</span>
         <span class="c1"># Try to perform an insert first (this should normally work fine)</span>
-        <span class="n">db</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span><span class="s2">&quot;INSERT INTO views (</span><span class="si">%s</span><span class="s2">, </span><span class="si">%s</span><span class="s2">)&quot;</span><span class="p">,</span> <span class="p">[</span><span class="n">uuid</span><span class="p">,</span> <span class="n">url</span><span class="p">])</span>
+        <span class="n">db</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span><span class="s2">"INSERT INTO views (view_uuid, url) VALUES (</span><span class="si">%s</span><span class="s2">, </span><span class="si">%s</span><span class="s2">)"</span><span class="p">,</span> <span class="p">[</span><span class="n">uuid</span><span class="p">,</span> <span class="n">url</span><span class="p">])</span>
     <span class="k">except</span> <span class="n">IntegrityError</span><span class="p">:</span>
         <span class="c1"># UUID already exists, so do an update</span>
-        <span class="n">db</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span><span class="s2">&quot;UPDATE views SET url = </span><span class="si">%s</span><span class="s2"> WHERE view_uuid = </span><span class="si">%s</span><span class="s2">&quot;</span><span class="p">,</span> <span class="p">[</span><span class="n">url</span><span class="p">,</span> <span class="n">uuid</span><span class="p">])</span>
+        <span class="n">db</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span><span class="s2">"UPDATE views SET url = </span><span class="si">%s</span><span class="s2"> WHERE view_uuid = </span><span class="si">%s</span><span class="s2">"</span><span class="p">,</span> <span class="p">[</span><span class="n">url</span><span class="p">,</span> <span class="n">uuid</span><span class="p">])</span>
 </code></pre></div>
 <p>This handler can be executed any number of times for the same parameters without ever 
 creating duplicate records. It is idempotent.</p>
-<p>Note that the <code>views</code> table must include a <code>UUID</code> column which is <code>UNIQUE</code>, otherwise an error 
+<p>Note that the <code>views</code> table must include a <code>view_uuid</code> column which is <code>UNIQUE</code>, otherwise an error 
 would not be raised. Additionally, the code which fires the event must now provide a value 
 for the UUID parameter.</p>
+<p>You can also use the ID which Lightbus gives to each event, <code>event.id</code>. It is the same each time the event is delivered. 
+But if the sender fires twice, then these are two events with different IDs.</p>
 <p>Many databases and frameworks provide direct support for performing upsert operations 
 which will make the above simpler (and therefore less error prone).</p>
 <h3 id="upserts-in-django">Upserts in Django<a class="headerlink" href="#upserts-in-django" title="Permanent link">&para;</a></h3>
 <p>Django provides the <a href="https://docs.djangoproject.com/en/dev/ref/models/querysets/#update-or-create">update_or_create()</a>
 method which serves exactly this purpose:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># Idempotent</span>
-<span class="k">def</span> <span class="nf">handle_page_view</span><span class="p">(</span><span class="n">event</span><span class="p">,</span> <span class="n">uuid</span><span class="p">,</span> <span class="n">url</span><span class="p">):</span>
-    <span class="n">Views</span><span class="o">.</span><span class="n">objects</span><span class="o">.</span><span class="n">update_or_create</span><span class="p">(</span><span class="n">uuid</span><span class="o">=</span><span class="n">uuid</span><span class="p">,</span> <span class="n">defaults</span><span class="o">=</span><span class="p">{</span><span class="s1">&#39;url&#39;</span><span class="p">:</span> <span class="n">url</span><span class="p">})</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">handle_page_view</span><span class="p">(</span><span class="n">event</span><span class="p">,</span> <span class="n">uuid</span><span class="p">,</span> <span class="n">url</span><span class="p">):</span>
+    <span class="n">Views</span><span class="o">.</span><span class="n">objects</span><span class="o">.</span><span class="n">update_or_create</span><span class="p">(</span><span class="n">uuid</span><span class="o">=</span><span class="n">uuid</span><span class="p">,</span> <span class="n">defaults</span><span class="o">=</span><span class="p">{</span><span class="s1">'url'</span><span class="p">:</span> <span class="n">url</span><span class="p">})</span>
 </code></pre></div>
 <h3 id="upserts-in-sql">Upserts in SQL<a class="headerlink" href="#upserts-in-sql" title="Permanent link">&para;</a></h3>
 <p>Many relational databases can also perform upsert in a single SQL query:</p>
-<div class="highlight"><pre><span></span><code><span class="k">INSERT</span><span class="w"> </span><span class="k">INTO</span><span class="w"> </span><span class="k">views</span><span class="w"> </span><span class="p">(</span><span class="nb">uuid</span><span class="p">,</span><span class="w"> </span><span class="n">url</span><span class="p">)</span><span class="w"> </span><span class="k">VALUES</span><span class="w"> </span><span class="p">(</span><span class="s1">&#39;uuid-here&#39;</span><span class="p">,</span><span class="w"> </span><span class="s1">&#39;http://lightbus.org&#39;</span><span class="p">)</span><span class="w"> </span>
+<div class="highlight"><pre><span></span><code><span class="k">INSERT</span><span class="w"> </span><span class="k">INTO</span><span class="w"> </span><span class="k">views</span><span class="w"> </span><span class="p">(</span><span class="nb">uuid</span><span class="p">,</span><span class="w"> </span><span class="n">url</span><span class="p">)</span><span class="w"> </span><span class="k">VALUES</span><span class="w"> </span><span class="p">(</span><span class="s1">'uuid-here'</span><span class="p">,</span><span class="w"> </span><span class="s1">'http://lightbus.org'</span><span class="p">)</span><span class="w"> </span>
 <span class="k">ON</span><span class="w"> </span><span class="k">CONFLICT</span><span class="w"> </span><span class="p">(</span><span class="nb">uuid</span><span class="p">)</span><span class="w"> </span>
-<span class="k">DO</span><span class="w"> </span><span class="k">UPDATE</span><span class="w"> </span><span class="k">SET</span><span class="w"> </span><span class="n">url</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">&#39;http://lightbus.org&#39;</span><span class="p">;</span>
+<span class="k">DO</span><span class="w"> </span><span class="k">UPDATE</span><span class="w"> </span><span class="k">SET</span><span class="w"> </span><span class="n">url</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">'http://lightbus.org'</span><span class="p">;</span>
 </code></pre></div>
 <h2 id="ensuring-idempotency-in-other-cases">Ensuring idempotency in other cases<a class="headerlink" href="#ensuring-idempotency-in-other-cases" title="Permanent link">&para;</a></h2>
 <p>There are additional areas where idempotency can become relevant:</p>
@@ -1421,7 +1423,7 @@ as long as they are sufficiently rare (for example, sending emails).</p>
     
       <script src="../../assets/javascripts/application.c33a9706.js"></script>
       
-      <script>app.initialize({version:"1.5.2",url:{base:"../.."}})</script>
+      <script>app.initialize({version:"1.6.1",url:{base:"../.."}})</script>
       
         <script src="../../static/js/version-select.js"></script>
       

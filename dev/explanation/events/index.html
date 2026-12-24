@@ -38,7 +38,7 @@
         <meta name="lang:search.tokenizer" content="[\s\-]+">
       
       <link rel="shortcut icon" href="../..">
-      <meta name="generator" content="mkdocs-1.5.2, mkdocs-material-4.6.3">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-4.6.3">
     
     
       
@@ -1315,15 +1315,25 @@ other service at all. No return value is provided when firing an event.</p>
 Delivering a message at-most-once, or at-least-once is
 much more practical. <strong>Lightbus therefore provides
 at-least-once delivery for events</strong>.</p>
-<p>As a result you can assume your event listeners will
-always receive an event, but sometimes a listener may
-be called multiple times for the same event.</p>
+<p><strong>A listener can therefore get the same event more than once.</strong> For example:</p>
+<ul>
+<li>The worker crashes, or loses its connection to Redis, before it has acknowledged the event</li>
+<li>The worker is stopped while an asynchronous handler is running</li>
+<li>The handler takes longer than the <a href="../../reference/transport-configuration/#acknowledgement_timeout">acknowledgement_timeout</a>, so another worker takes over the event</li>
+</ul>
 <p>You can handle this by ensuring your event listeners
 are idempotent. That is, implement your event listeners in such a
 way that it doesn't matter how many times they are executed.</p>
 <p>See <a href="../../howto/write-idempotent-event-handlers/">how to write idempotent event handlers</a>.</p>
+<p>A listener can only catch up on the events it missed if:</p>
+<ul>
+<li><strong>It keeps its name.</strong> Set a fixed service name and listener name (see below). The default service name is
+  random, so after a restart the listener would count as a new one, and new listeners only get new events.</li>
+<li><strong>The events are still there.</strong> Lightbus removes the oldest events once there are more than
+  <a href="../../reference/transport-configuration/#max_stream_length">max_stream_length</a>, even if a listener has not received them yet.</li>
+</ul>
 <h2 id="service-names-listener-names">Service names &amp; listener names<a class="headerlink" href="#service-names-listener-names" title="Permanent link">&para;</a></h2>
-<p>An event will be delivered once to each <em>consumer group</em>. A consumer
+<p>Each <em>consumer group</em> gets every event. A consumer
 group is identified by a name in the form:</p>
 <div class="codehilite"><pre><span></span><code># Consumer group naming format
 {service_name}-{listener_name}
@@ -1335,22 +1345,23 @@ The <em>listener name</em> is setup when you create your event listener (see bel
 given a <code>listener_name</code>, thereby ensuring each listener receives a
 copy of every <code>competitor_prices.changed</code> event.</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># Example of setting service and listener names</span>
-<span class="kn">from</span> <span class="nn">my_handlers</span> <span class="kn">import</span> <span class="n">send_price_alerts</span><span class="p">,</span> <span class="n">update_db</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">lightbus</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">my_handlers</span><span class="w"> </span><span class="kn">import</span> <span class="n">send_price_alerts</span><span class="p">,</span> <span class="n">update_db</span>
 
 <span class="n">bus</span> <span class="o">=</span> <span class="n">lightbus</span><span class="o">.</span><span class="n">create</span><span class="p">(</span>
-    <span class="n">service_name</span><span class="o">=</span><span class="s1">&#39;price-monitor&#39;</span><span class="p">,</span>
+    <span class="n">service_name</span><span class="o">=</span><span class="s1">'price-monitor'</span><span class="p">,</span>
 <span class="p">)</span>
 
-<span class="c1"># Consumer group name will be: price-monitor-send-price-alerts</span>
+<span class="c1"># Consumer group name will be: price-monitor-send_price_alerts</span>
 <span class="n">bus</span><span class="o">.</span><span class="n">competitor_prices</span><span class="o">.</span><span class="n">changed</span><span class="o">.</span><span class="n">listen</span><span class="p">(</span>
     <span class="n">send_price_alerts</span><span class="p">,</span>
-    <span class="n">listener_name</span><span class="o">=</span><span class="s2">&quot;send_price_alerts&quot;</span><span class="p">,</span>
+    <span class="n">listener_name</span><span class="o">=</span><span class="s2">"send_price_alerts"</span><span class="p">,</span>
 <span class="p">)</span>
 
-<span class="c1"># Consumer group name will be: price-monitor-update-db</span>
+<span class="c1"># Consumer group name will be: price-monitor-update_db</span>
 <span class="n">bus</span><span class="o">.</span><span class="n">competitor_prices</span><span class="o">.</span><span class="n">changed</span><span class="o">.</span><span class="n">listen</span><span class="p">(</span>
     <span class="n">update_db</span><span class="p">,</span>
-    <span class="n">listener_name</span><span class="o">=</span><span class="s2">&quot;update_db&quot;</span><span class="p">,</span>
+    <span class="n">listener_name</span><span class="o">=</span><span class="s2">"update_db"</span><span class="p">,</span>
 <span class="p">)</span>
 </code></pre></div>
 <h2 id="process-names">Process names<a class="headerlink" href="#process-names" title="Permanent link">&para;</a></h2>
@@ -1371,13 +1382,13 @@ The purpose of a <em>process name</em> is twofold:</p>
    will process these messages first. This can happen if the process was
    killed prior to acknowledging messages it was processing.</li>
 </ol>
-<p>Providing there is no timeout, <strong>an event will only be delivered
-to one process per listener within a service</strong>.</p>
+<p>Normally, <strong>only one process per listener within a service gets an event</strong>. Another
+one gets it too if the first did not acknowledge it in time.</p>
 <p>The default process name is a random 4 character string. If left unchanged,
 then clause 2 (above) will never be triggered (as a process name will not
 persist between process restarts). Any outstanding messages
 will always have to wait for the timeout period to expire, at which point
-the will be picked up by another process.</p>
+they will be picked up by another process.</p>
 <h2 id="considerations">Considerations<a class="headerlink" href="#considerations" title="Permanent link">&para;</a></h2>
 <ul>
 <li>Events are more complex, you may need maintain state as events are received. 
@@ -1485,7 +1496,7 @@ remember that there can be exceptions to every rule.</p>
     
       <script src="../../assets/javascripts/application.c33a9706.js"></script>
       
-      <script>app.initialize({version:"1.5.2",url:{base:"../.."}})</script>
+      <script>app.initialize({version:"1.6.1",url:{base:"../.."}})</script>
       
         <script src="../../static/js/version-select.js"></script>
       

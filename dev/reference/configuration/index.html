@@ -38,7 +38,7 @@
         <meta name="lang:search.tokenizer" content="[\s\-]+">
       
       <link rel="shortcut icon" href="../..">
-      <meta name="generator" content="mkdocs-1.5.2, mkdocs-material-4.6.3">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-4.6.3">
     
     
       
@@ -1497,6 +1497,8 @@ distinction between processes.</p>
 <p>The <code>bus</code> module discovered in the module loading stage (<a href="#1-module-loading">above</a>)
 must define a Lightbus client as follows:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># Must be in your bus.py file</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">lightbus</span>
+
 <span class="n">bus</span> <span class="o">=</span> <span class="n">lightbus</span><span class="o">.</span><span class="n">create</span><span class="p">()</span>
 </code></pre></div>
 <p>The above statement serves several purposes:</p>
@@ -1512,21 +1514,23 @@ must define a Lightbus client as follows:</p>
 because the values will vary between services.</p>
 <p>The following service-level options are available:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># Available service-level configuration options</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">lightbus</span>
 
 <span class="n">bus</span> <span class="o">=</span> <span class="n">lightbus</span><span class="o">.</span><span class="n">create</span><span class="p">(</span>
-    <span class="c1"># Relevant to event consumption</span>
-    <span class="n">service_name</span><span class="o">=</span><span class="s1">&#39;my_service&#39;</span><span class="p">,</span>
+    <span class="c1"># Relevant to event consumption. The default is a random name,</span>
+    <span class="c1"># so you should set this if your service listens for events</span>
+    <span class="n">service_name</span><span class="o">=</span><span class="s1">'my_service'</span><span class="p">,</span>
 
-    <span class="c1"># Will be replaced 4 random characters. Default</span>
-    <span class="n">process_name</span><span class="o">=</span><span class="s1">&#39;</span><span class="si">{random4}</span><span class="s1">&#39;</span><span class="p">,</span>
+    <span class="c1"># Will be replaced by 4 random characters. Default</span>
+    <span class="n">process_name</span><span class="o">=</span><span class="s1">'</span><span class="si">{random4}</span><span class="s1">'</span><span class="p">,</span>
 
     <span class="c1"># Path to the global bus config. </span>
     <span class="c1"># Can be .yaml or .json, and http(s) URLs are supported.</span>
-    <span class="n">config</span><span class="o">=</span><span class="s1">&#39;/path/to/lightbus.yaml&#39;</span><span class="p">,</span>
+    <span class="n">config_file</span><span class="o">=</span><span class="s1">'/path/to/lightbus.yaml'</span><span class="p">,</span>
 
     <span class="c1"># Features to enable. Default is to enable all features.</span>
     <span class="c1"># Can be configured using the --skip and --only arguments </span>
-    <span class="n">features</span><span class="o">=</span><span class="p">[</span><span class="s1">&#39;rpcs&#39;</span><span class="p">,</span> <span class="s1">&#39;events&#39;</span><span class="p">,</span> <span class="s1">&#39;tasks&#39;</span><span class="p">],</span>
+    <span class="n">features</span><span class="o">=</span><span class="p">[</span><span class="s1">'rpcs'</span><span class="p">,</span> <span class="s1">'events'</span><span class="p">,</span> <span class="s1">'tasks'</span><span class="p">],</span>
 <span class="p">)</span>
 </code></pre></div>
 <p>The above configuration options can also be set using the following
@@ -1567,13 +1571,21 @@ environment variables or command line arguments:</p>
 </tr>
 </tbody>
 </table>
+<p>If you set an option in several places, then the first of these counts:</p>
+<ol>
+<li>The command line argument</li>
+<li>The argument of <code>lightbus.create()</code></li>
+<li>The <a href="#3-global-bus-configuration">global bus configuration</a> (service name and process name only)</li>
+<li>The environment variable</li>
+</ol>
+<p>For the features, the environment variable counts before the argument of <code>lightbus.create()</code>.</p>
 <h3 id="service-process-name-placeholders">Service &amp; process name placeholders<a class="headerlink" href="#service-process-name-placeholders" title="Permanent link">&para;</a></h3>
 <p>The following placeholders may be used within your service and
 process name values:</p>
 <table>
 <thead>
 <tr>
-<th>Paceholder</th>
+<th>Placeholder</th>
 <th>Example value</th>
 <th>Notes</th>
 </tr>
@@ -1633,7 +1645,7 @@ disk, or as a HTTP(S) URL (<a href="../../explanation/configuration/#3-global-bu
 <span class="w">      </span><span class="c1"># Transport selector config</span>
 
 <span class="w">      </span><span class="nt">redis</span><span class="p">:</span>
-<span class="w">        </span><span class="nt">url</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;redis://redis.svc.cluster.local:6379/0&quot;</span>
+<span class="w">        </span><span class="nt">url</span><span class="p">:</span><span class="w"> </span><span class="s">"redis://redis.svc.cluster.local:6379/0"</span>
 
 <span class="nt">apis</span><span class="p">:</span>
 <span class="w">  </span><span class="c1"># API configuration listing</span>
@@ -1644,17 +1656,17 @@ disk, or as a HTTP(S) URL (<a href="../../explanation/configuration/#3-global-bu
 <span class="w">    </span><span class="nt">event_transport</span><span class="p">:</span>
 <span class="w">      </span><span class="c1"># Transport selector configuration</span>
 <span class="w">      </span><span class="nt">redis</span><span class="p">:</span>
-<span class="w">        </span><span class="nt">url</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;redis://redis.svc.cluster.local:6379/0&quot;</span>
+<span class="w">        </span><span class="nt">url</span><span class="p">:</span><span class="w"> </span><span class="s">"redis://redis.svc.cluster.local:6379/0"</span>
 
 <span class="w">    </span><span class="nt">rpc_transport</span><span class="p">:</span>
 <span class="w">      </span><span class="c1"># Transport selector configuration</span>
 <span class="w">      </span><span class="nt">redis</span><span class="p">:</span>
-<span class="w">        </span><span class="nt">url</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;redis://redis.svc.cluster.local:6379/0&quot;</span>
+<span class="w">        </span><span class="nt">url</span><span class="p">:</span><span class="w"> </span><span class="s">"redis://redis.svc.cluster.local:6379/0"</span>
 
 <span class="w">    </span><span class="nt">result_transport</span><span class="p">:</span>
 <span class="w">      </span><span class="c1"># Transport selector configuration</span>
 <span class="w">      </span><span class="nt">redis</span><span class="p">:</span>
-<span class="w">        </span><span class="nt">url</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;redis://redis.svc.cluster.local:6379/0&quot;</span>
+<span class="w">        </span><span class="nt">url</span><span class="p">:</span><span class="w"> </span><span class="s">"redis://redis.svc.cluster.local:6379/0"</span>
 
 <span class="nt">plugins</span><span class="p">:</span>
 <span class="w">  </span><span class="c1"># Plugin configuring listing</span>
@@ -1664,7 +1676,7 @@ disk, or as a HTTP(S) URL (<a href="../../explanation/configuration/#3-global-bu
 <span class="w">    </span><span class="c1"># Plugin configuration</span>
 
 <span class="w">    </span><span class="c1"># Note that plugins are disabled by default, and must be enabled here </span>
-<span class="w">    </span><span class="c1"># in your bus&#39; global configuration</span>
+<span class="w">    </span><span class="c1"># in your bus' global configuration</span>
 <span class="w">    </span><span class="nt">enabled</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
 
 <span class="w">  </span><span class="nt">internal_state</span><span class="p">:</span>
@@ -1700,8 +1712,8 @@ following keys:</p>
 <h4 id="schema-config">Schema config<a class="headerlink" href="#schema-config" title="Permanent link">&para;</a></h4>
 <p>The schema config resides under the <a href="#bus-config">bus config</a>.</p>
 <ul>
-<li><code>human_readable</code> (default: <code>True</code>) – Should the schema JSON be transmitted
-  with human-friendly indentation and spacing?</li>
+<li><code>human_readable</code> (default: <code>True</code>) – Should <a href="../command-line-use/dumpschema/"><code>lightbus dumpschema</code></a>
+  write JSON with human-friendly indentation and spacing?</li>
 <li><code>ttl</code> (default: <code>60</code>) – Integer number of seconds that an API schema should
   live on the bus. Each schema will be pinged every <code>ttl * 0.8</code> seconds
   in order to keep it alive. The bus will also check for new remote schemas
@@ -1713,51 +1725,51 @@ following keys:</p>
 <p>This is a key/value association between APIs and their configurations.
 The reserved API name of <code>default</code> provides a catch-all configuration
 for any APIs without specific configurations. Specifically configured
-APIs do not inherit from the default configuration.</p>
+APIs do not inherit options from the default configuration. Only a transport which
+is missing altogether is taken from there.</p>
 <p>For example:</p>
-<div class="highlight"><pre><span></span><code><span class="nn">...</span>
-<span class="nt">apis</span><span class="p">:</span>
+<div class="highlight"><pre><span></span><code><span class="nt">apis</span><span class="p">:</span>
 
 <span class="w">  </span><span class="c1"># Catch-all api config</span>
 <span class="w">  </span><span class="nt">default</span><span class="p">:</span>
-<span class="w">    </span><span class="c1"># See &#39;API config&#39;</span>
-<span class="w">    </span><span class="l l-Scalar l-Scalar-Plain">... default config as above ...</span>
+<span class="w">    </span><span class="c1"># See 'API config'</span>
+<span class="w">    </span><span class="c1"># ... default config as above ...</span>
+<span class="w">    </span><span class="nt">validate</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
 
-<span class="w">  </span><span class="c1"># Specific config for the &#39;marketing.analytics&#39; API.</span>
+<span class="w">  </span><span class="c1"># Specific config for the 'marketing.analytics' API.</span>
 <span class="w">  </span><span class="c1"># Use a different Redis instance for the high</span>
 <span class="w">  </span><span class="c1"># volume marketing analytics</span>
 <span class="w">  </span><span class="nt">marketing.analytics</span><span class="p">:</span>
-<span class="w">    </span><span class="c1"># See &#39;API config&#39;</span>
+<span class="w">    </span><span class="c1"># See 'API config'</span>
 <span class="w">    </span><span class="nt">validate</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">false</span>
 <span class="w">    </span><span class="nt">cast_values</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">false</span>
 
 <span class="w">    </span><span class="nt">event_transport</span><span class="p">:</span>
 <span class="w">      </span><span class="nt">redis</span><span class="p">:</span>
-<span class="w">        </span><span class="nt">url</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;redis://redis-marketing.svc.cluster.local:6379/0&quot;</span>
+<span class="w">        </span><span class="nt">url</span><span class="p">:</span><span class="w"> </span><span class="s">"redis://redis-marketing.svc.cluster.local:6379/0"</span>
 
 <span class="w">    </span><span class="nt">rpc_transport</span><span class="p">:</span>
 <span class="w">      </span><span class="nt">redis</span><span class="p">:</span>
-<span class="w">        </span><span class="nt">url</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;redis://redis-marketing.svc.cluster.local:6379/0&quot;</span>
+<span class="w">        </span><span class="nt">url</span><span class="p">:</span><span class="w"> </span><span class="s">"redis://redis-marketing.svc.cluster.local:6379/0"</span>
 
 <span class="w">    </span><span class="nt">result_transport</span><span class="p">:</span>
 <span class="w">      </span><span class="nt">redis</span><span class="p">:</span>
-<span class="w">        </span><span class="nt">url</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;redis://redis-marketing.svc.cluster.local:6379/0&quot;</span>
+<span class="w">        </span><span class="nt">url</span><span class="p">:</span><span class="w"> </span><span class="s">"redis://redis-marketing.svc.cluster.local:6379/0"</span>
 </code></pre></div>
 <p>See <a href="#api-config">API config</a> for further details on the API options available.</p>
 <h4 id="api-config">API config<a class="headerlink" href="#api-config" title="Permanent link">&para;</a></h4>
 <p>The API config resides under the <a href="#api-configuration-listing">API configuration listing</a>.</p>
 <p>APIs are configured using the options below:</p>
 <ul>
-<li><code>rpc_timeout</code> (default: <code>5</code>) – Timeout when calling RPCs on this API 
-   (must also be specified on the <a href="../transport-configuration/#rpc_timeout">RPC</a> and <a href="../transport-configuration/#rpc_timeout_1">result</a> transport)</li>
-<li><code>event_listener_setup_timeout</code> (default: <code>1</code>) – Timeout seconds when setting up event listeners
-  (only applies when using the blocking api)</li>
-<li><code>event_fire_timeout</code> (default: <code>1</code>) – Timeout seconds when firing events on the bus
+<li><code>rpc_timeout</code> (default: <code>5</code>) – How many seconds to wait for the result
+  when calling RPCs on this API. You do not have to set the option of the same name of the transports too.</li>
+<li><code>event_listener_setup_timeout</code> (default: <code>1</code>) – Has no effect at present</li>
+<li><code>event_fire_timeout</code> (default: <code>5</code>) – Timeout seconds when firing events on the bus
   (only applies when using the blocking api)</li>
 <li><code>validate</code> – Contains the <a href="#api-validation-config">api validation config</a>. May also be set to
   boolean <code>true</code> or <code>false</code> to blanket enable/disable.</li>
-<li><code>strict_validation</code> (default: <code>false</code>) – Raise an exception if we receive a message
-  from an API for which there is no schema available on the bus. If <code>false</code>
+<li><code>strict_validation</code> (default: <code>false</code>) – Raise an exception if we send or receive a message
+  of an API for which there is no schema available on the bus. If <code>false</code>
   a warning will be emitted instead.</li>
 <li><code>event_transport</code> – Contains the <a href="#transport-selector">transport selector</a>.</li>
 <li><code>rpc_transport</code> – Contains the <a href="#transport-selector">transport selector</a>.</li>
@@ -1772,8 +1784,8 @@ APIs do not inherit from the default configuration.</p>
 <p>Transports are specified as follows:</p>
 <div class="highlight"><pre><span></span><code>... parent yaml ...
     [transport-name]:
-        option: &quot;value&quot;
-        option: &quot;value&quot;
+        option: "value"
+        option: "value"
 </code></pre></div>
 <p>Where <code>[transport-name]</code> can be one of:</p>
 <ul>
@@ -1837,21 +1849,15 @@ configuration options.</p>
 <p>Plugins are made available to Lightbus via the <code>lightbus_plugins</code> entry 
 point (see Lightbus' <a href="https://github.com/adamcharnock/lightbus/blob/master/pyproject.toml">pyproject.toml</a> for an example). As a result, installing a 
 plugin should be sufficient for it to be made available for configuration.</p>
-<p>Plugin developers should see the <a href="../plugins/">plugins reference</a> for further details.</p>
+<p>Plugin developers should see the <a href="../plugins-development/">plugins reference</a> for further details.</p>
 <h4 id="plugin-configuration">Plugin configuration<a class="headerlink" href="#plugin-configuration" title="Permanent link">&para;</a></h4>
 <p>The Plugin configuration resides under the <a href="#plugin-configuration-listing">Plugin configuration listing</a>.</p>
 <p>This section provides the configuration for an individual plugin. The available 
 configuration options will vary from plugin to plugin, so you should read 
 the plugin's documentation for details.</p>
 <p>However, all plugins support the <code>enabled</code> property, which defaults to <code>false</code>. 
-You must there set <code>enabled: true</code> if you wish to use the plugin. For example:</p>
-<div class="highlight"><pre><span></span><code><span class="nt">bus</span><span class="p">:</span>
-<span class="w">  </span><span class="l l-Scalar l-Scalar-Plain">...</span>
-
-<span class="nt">apis</span><span class="p">:</span>
-<span class="w">  </span><span class="l l-Scalar l-Scalar-Plain">...</span>
-
-<span class="nt">plugins</span><span class="p">:</span>
+You must therefore set <code>enabled: true</code> if you wish to use the plugin. For example:</p>
+<div class="highlight"><pre><span></span><code><span class="nt">plugins</span><span class="p">:</span>
 <span class="w">  </span><span class="nt">internal_metrics</span><span class="p">:</span>
 <span class="w">    </span><span class="c1"># Plugin configuration</span>
 <span class="w">    </span><span class="nt">enabled</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
@@ -1928,7 +1934,7 @@ You must there set <code>enabled: true</code> if you wish to use the plugin. For
     
       <script src="../../assets/javascripts/application.c33a9706.js"></script>
       
-      <script>app.initialize({version:"1.5.2",url:{base:"../.."}})</script>
+      <script>app.initialize({version:"1.6.1",url:{base:"../.."}})</script>
       
         <script src="../../static/js/version-select.js"></script>
       

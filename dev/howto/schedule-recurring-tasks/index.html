@@ -38,7 +38,7 @@
         <meta name="lang:search.tokenizer" content="[\s\-]+">
       
       <link rel="shortcut icon" href="../..">
-      <meta name="generator" content="mkdocs-1.5.2, mkdocs-material-4.6.3">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-4.6.3">
     
     
       
@@ -1240,13 +1240,13 @@
 <h2 id="simple-recurring-tasks-using-busclientevery">Simple recurring tasks using <code>@bus.client.every()</code><a class="headerlink" href="#simple-recurring-tasks-using-busclientevery" title="Permanent link">&para;</a></h2>
 <p>Lightbus natively supports simple recurring tasks using the <code>@bus.client.every()</code> decorator:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># bus.py</span>
-<span class="kn">import</span> <span class="nn">lightbus</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">lightbus</span>
 
 <span class="n">bus</span> <span class="o">=</span> <span class="n">lightbus</span><span class="o">.</span><span class="n">create</span><span class="p">()</span>
 
 <span class="nd">@bus</span><span class="o">.</span><span class="n">client</span><span class="o">.</span><span class="n">every</span><span class="p">(</span><span class="n">seconds</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
-<span class="k">def</span> <span class="nf">do_it</span><span class="p">():</span>
-    <span class="nb">print</span><span class="p">(</span><span class="s2">&quot;Hello!&quot;</span><span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">do_it</span><span class="p">():</span>
+    <span class="nb">print</span><span class="p">(</span><span class="s2">"Hello!"</span><span class="p">)</span>
 </code></pre></div>
 <p>The interval can be specified using the <code>seconds</code>, <code>minutes</code>, <code>hours</code>, and <code>days</code> keys.
 Pass <code>also_run_immediately=True</code> to execute the function/coroutine immediately, as well as 
@@ -1256,15 +1256,15 @@ at the given interval.</p>
 the <a href="https://github.com/dbader/schedule">schedule</a> library. This allows for schedules 
 such as 'every Monday at 1am', rather than simple intervals.
 For example:</p>
-<div class="highlight"><pre><span></span><code><span class="kn">import</span> <span class="nn">lightbus</span>
-<span class="kn">import</span> <span class="nn">schedule</span>
+<div class="highlight"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">lightbus</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">schedule</span>
 
 <span class="n">bus</span> <span class="o">=</span> <span class="n">lightbus</span><span class="o">.</span><span class="n">create</span><span class="p">()</span>
 
 <span class="c1"># Run the task every 1-3 seconds, varying randomly</span>
 <span class="nd">@bus</span><span class="o">.</span><span class="n">client</span><span class="o">.</span><span class="n">schedule</span><span class="p">(</span><span class="n">schedule</span><span class="o">.</span><span class="n">every</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span><span class="o">.</span><span class="n">to</span><span class="p">(</span><span class="mi">3</span><span class="p">)</span><span class="o">.</span><span class="n">seconds</span><span class="p">)</span>
-<span class="k">def</span> <span class="nf">do_it</span><span class="p">():</span>
-    <span class="nb">print</span><span class="p">(</span><span class="s2">&quot;Hello using schedule library&quot;</span><span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">do_it</span><span class="p">():</span>
+    <span class="nb">print</span><span class="p">(</span><span class="s2">"Hello using schedule library"</span><span class="p">)</span>
 </code></pre></div>
 <h2 id="long-running-tasks">Long running tasks<a class="headerlink" href="#long-running-tasks" title="Permanent link">&para;</a></h2>
 <p>If your tasks are long running you may prefer to handle these in a separate 
@@ -1350,7 +1350,7 @@ lightbus run --skip tasks
     
       <script src="../../assets/javascripts/application.c33a9706.js"></script>
       
-      <script>app.initialize({version:"1.5.2",url:{base:"../.."}})</script>
+      <script>app.initialize({version:"1.6.1",url:{base:"../.."}})</script>
       
         <script src="../../static/js/version-select.js"></script>
       

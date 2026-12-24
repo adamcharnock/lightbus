@@ -38,7 +38,7 @@
         <meta name="lang:search.tokenizer" content="[\s\-]+">
       
       <link rel="shortcut icon" href="../..">
-      <meta name="generator" content="mkdocs-1.5.2, mkdocs-material-4.6.3">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-4.6.3">
     
     
       
@@ -1334,6 +1334,7 @@ REDIS_URL=redis://127.0.0.1:6379/10
 REDIS_URL_B=redis://127.0.0.1:6379/11
 </code></pre></div>
 
+<p><strong>The tests delete everything in these databases.</strong></p>
 <h2 id="installation">Installation<a class="headerlink" href="#installation" title="Permanent link">&para;</a></h2>
 <p>You will need to install Lightbus' standard dependencies, as well as Lightbus' development 
 dependencies. Note that you may need to <a href="https://poetry.eustace.io/docs/#installation">install poetry</a> 
@@ -1367,6 +1368,11 @@ mkdocs serve
 
 <p>You can now view the documentation <a href="http://127.0.0.1:8000">http://127.0.0.1:8000</a>. 
 The documentation source can be found in <code>docs/</code>.</p>
+<p>The test <code>tests/test_docs.py</code> runs the Python examples and loads the YAML examples. If an example cannot
+work on its own, then put a comment with the reason in the line above it:</p>
+<div class="codehilite"><pre><span></span><code>&lt;!-- not run: needs a web framework --&gt;
+</code></pre></div>
+
 <p>You can also check for broken links within the docs by running the 
 <code>check_links.sh</code> script:</p>
 <div class="codehilite"><pre><span></span><code># Check for broken links
@@ -1460,7 +1466,7 @@ if modifying the Lightbus source</p>
     
       <script src="../../assets/javascripts/application.c33a9706.js"></script>
       
-      <script>app.initialize({version:"1.5.2",url:{base:"../.."}})</script>
+      <script>app.initialize({version:"1.6.1",url:{base:"../.."}})</script>
       
         <script src="../../static/js/version-select.js"></script>
       

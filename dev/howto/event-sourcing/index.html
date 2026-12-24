@@ -38,7 +38,7 @@
         <meta name="lang:search.tokenizer" content="[\s\-]+">
       
       <link rel="shortcut icon" href="../..">
-      <meta name="generator" content="mkdocs-1.5.2, mkdocs-material-4.6.3">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-4.6.3">
     
     
       
@@ -1253,13 +1253,13 @@ something like this:</p>
 <span class="w">  </span><span class="nt">schema</span><span class="p">:</span>
 <span class="w">    </span><span class="nt">transport</span><span class="p">:</span>
 <span class="w">      </span><span class="nt">redis</span><span class="p">:</span>
-<span class="w">        </span><span class="nt">url</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;redis://redis_host:6379/0&quot;</span>
+<span class="w">        </span><span class="nt">url</span><span class="p">:</span><span class="w"> </span><span class="s">"redis://redis_host:6379/0"</span>
 
 <span class="nt">apis</span><span class="p">:</span>
 
 <span class="w">  </span><span class="c1"># Here we specify the default for your entire bus, but you could</span>
-<span class="w">  </span><span class="c1"># also specify the config for a specific API by using the API&#39;s name</span>
-<span class="w">  </span><span class="c1"># instead of &#39;default&#39;.</span>
+<span class="w">  </span><span class="c1"># also specify the config for a specific API by using the API's name</span>
+<span class="w">  </span><span class="c1"># instead of 'default'.</span>
 <span class="w">  </span><span class="nt">default</span><span class="p">:</span>
 
 <span class="w">    </span><span class="nt">validate</span><span class="p">:</span>
@@ -1271,7 +1271,7 @@ something like this:</p>
 
 <span class="w">    </span><span class="nt">event_transport</span><span class="p">:</span>
 <span class="w">      </span><span class="nt">redis</span><span class="p">:</span>
-<span class="w">        </span><span class="nt">url</span><span class="p">:</span><span class="w"> </span><span class="s">&#39;redis://redis_host:6379/0&#39;</span>
+<span class="w">        </span><span class="nt">url</span><span class="p">:</span><span class="w"> </span><span class="s">'redis://redis_host:6379/0'</span>
 
 <span class="w">        </span><span class="c1"># Load few events into order to prioritise consistency</span>
 <span class="w">        </span><span class="nt">batch_size</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">1</span>
@@ -1282,7 +1282,7 @@ something like this:</p>
 
 <span class="w">        </span><span class="c1"># Per-API streams, as we wish to prioritise </span>
 <span class="w">        </span><span class="c1"># ordering (this is the default)</span>
-<span class="w">        </span><span class="nt">stream_use</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;per_api&quot;</span>
+<span class="w">        </span><span class="nt">stream_use</span><span class="p">:</span><span class="w"> </span><span class="s">"per_api"</span>
 </code></pre></div>
 <h2 id="run-a-single-lightbus-worker">Run a single Lightbus worker<a class="headerlink" href="#run-a-single-lightbus-worker" title="Permanent link">&para;</a></h2>
 <p>Running only a single Lightbus worker process 
@@ -1375,7 +1375,7 @@ lightbus run --service-name=example_service --process-name=worker3
     
       <script src="../../assets/javascripts/application.c33a9706.js"></script>
       
-      <script>app.initialize({version:"1.5.2",url:{base:"../.."}})</script>
+      <script>app.initialize({version:"1.6.1",url:{base:"../.."}})</script>
       
         <script src="../../static/js/version-select.js"></script>
       
