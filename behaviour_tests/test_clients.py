@@ -6,8 +6,6 @@ from harness import wait_for
 
 STREAM = "my.shop.*:stream"
 
-rework = pytest.mark.xfail(strict=True, reason="Needs the rework of the internals")
-rework_by_luck = pytest.mark.xfail(reason="Needs the rework. Until then it may pass by luck.")
 pytestmark = pytest.mark.fixed_after_1_3_0a6
 
 SLOW_API = """
@@ -74,7 +72,7 @@ result = [r if isinstance(r, str) else type(r).__name__ for r in block(main())]
     assert result == ["done", "ConnectionRefusedError"]
 
 
-@rework_by_luck
+@pytest.mark.fixed_after_1_3_0a6
 def test_error_after_a_cancelled_call(service, wait_until_listening):
     """The caller gives up waiting for some calls. Later ones fail, and say so."""
     config = service.config_with_other_api_unreachable()
@@ -114,31 +112,45 @@ def test_error_in_early_hook_is_raised_once(service, redis_client):
 # Many at once
 
 
-@rework
+@pytest.mark.fixed_after_1_3_0a6
 def test_connections_after_many_fires(service, redis_client):
-    """As many connections as needed are opened, but only some are kept"""
+    """As many connections as needed are opened. Some are kept, for a minute."""
     client = service.start_client("""
+        from lightbus.transports import pool
         from lightbus.utilities.async_tools import block
 
         async def main():
             await asyncio.gather(
-                *[bus.my.shop.order_placed.fire_async(order_id=i) for i in range(100)]
+                *[bus.my.shop.order_placed.fire_async(order_id=i) for i in range(1, 300)]
             )
 
+        # This one loads the schema
+        bus.my.shop.order_placed.fire(order_id=0)
         block(main())
         record("fired")
+        wait_until_released("a minute")
+        pool.MAX_IDLE_SECONDS = 0.1
+        time.sleep(0.2)
+        bus.my.shop.order_placed.fire(order_id=300)
+        record("fired later")
         wait_until_released("client")
         """)
     service.wait_for_records("fired")
-    # Of the test, and of the schema
-    others = 2
-    wait_for(lambda: redis_client.info("clients")["connected_clients"] <= 10 + others, timeout=3)
+
+    def connections():
+        # All but those of the test, and of the schema
+        return redis_client.info("clients")["connected_clients"] - 2
+
+    wait_for(lambda: connections() <= 100, timeout=3)
+    service.release("a minute")
+    service.wait_for_records("fired later")
+    wait_for(lambda: connections() <= 1, timeout=3)
     service.release("client")
     client.result()
-    assert redis_client.xlen(STREAM) == 100
+    assert redis_client.xlen(STREAM) == 301
 
 
-@rework
+@pytest.mark.fixed_after_1_3_0a6
 def test_timeout_of_one_call(service, wait_until_listening):
     """The timeout given with a call may be longer than the one in the configuration"""
     config = service.config()
@@ -180,29 +192,30 @@ def test_bus_made_within_asyncio_run(service, redis_client):
     assert redis_client.xlen(STREAM) == 1
 
 
-def test_threads_leave_nothing_behind(service, redis_client):
+@pytest.mark.parametrize("threads", [2, 50])
+def test_threads_leave_nothing_behind(service, redis_client, threads):
     client = service.start_client("""
         import gc
 
         def fire(order_id):
             bus.my.shop.order_placed.fire(order_id=order_id)
 
-        for i in range(10):
+        for i in range(THREADS):
             thread = threading.Thread(target=fire, args=[i])
             thread.start()
             thread.join()
         gc.collect()
         record("fired")
         wait_until_released("client")
-        """)
+        """.replace("THREADS", str(threads)))
     service.wait_for_records("fired")
-    # The connections of a thread are closed when the next one fires. So one remains of the last
+    # However many threads there were. The connections of a thread are closed when the next one fires. So one remains of the last
     # thread, and one of the thread which loaded the schema. The third is of this test.
     wait_for(lambda: redis_client.info("clients")["connected_clients"] <= 3)
     service.release("client")
     client.result()
     assert "Task was destroyed" not in client.output
-    assert redis_client.xlen(STREAM) == 10
+    assert redis_client.xlen(STREAM) == threads
 
 
 def test_hook_after_a_thread_has_ended(service, redis_client):
@@ -302,7 +315,7 @@ def test_use_after_close(service, redis_client):
     assert redis_client.xlen(STREAM) == 1
 
 
-@rework_by_luck
+@pytest.mark.fixed_after_1_3_0a6
 def test_close_while_firing(service, redis_client):
     """An event for which fire_async() reports success is stored"""
     result = service.start_client("""

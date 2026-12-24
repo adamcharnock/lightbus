@@ -17,7 +17,7 @@ import sys
 import textwrap
 import time
 from pathlib import Path
-from signal import SIGTERM, SIGUSR1
+from signal import SIGTERM, SIGUSR1, SIGUSR2
 
 import pytest
 import redis
@@ -130,6 +130,10 @@ class Network:
 
     def silence_connections(self):
         self.process.send_signal(SIGUSR1)
+
+    def lose_answer_to_next_call(self):
+        """Redis receives the next RPC call, but the caller only sees that the connection closes"""
+        self.process.send_signal(SIGUSR2)
 
     def stop(self):
         self.process.kill()

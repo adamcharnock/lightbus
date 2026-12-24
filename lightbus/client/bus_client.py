@@ -413,7 +413,11 @@ class BusClient:
         Wraps `listen_for_events()`
         """
         self.listen_for_events(
-            [(api_name, name)], listener, listener_name=listener_name, options=options or {}
+            [(api_name, name)],
+            listener,
+            listener_name=listener_name,
+            options=options or {},
+            on_error=on_error,
         )
 
     def listen_for_events(

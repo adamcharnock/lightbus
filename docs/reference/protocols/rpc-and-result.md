@@ -12,9 +12,12 @@ protocol in order to use Lightbus**.
 
 The following Redis commands will send a remote procedure call:
 
+    SET "rpc_expiry_key:{rpc_call_message_id}" 1 PX {rpc_timeout_milliseconds}
     RPUSH "{api_name}:rpc_queue" "{blob_serialized_message}"
-    SET "rpc_expiry_key:{rpc_call_message_id}"
-    EXPIRE "rpc_expiry_key:{rpc_call_message_id}" {rpc_timeout_seconds:5}
+
+The timeout is the one of this call, or the `rpc_timeout` of the transport if that is longer.
+If the connection is lost after this was sent, then do not send it again. The call would be executed
+twice if it has arrived.
 
 See [message serialisation & encoding](#message-serialisation-encoding) for the format of 
 `{blob_serialized_message}`.

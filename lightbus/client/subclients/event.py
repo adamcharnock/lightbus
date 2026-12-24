@@ -213,7 +213,9 @@ class EventClient(BaseSubClient):
             )
         elif on_error == on_error.ACKNOWLEDGE_AND_LOG:
             try:
-                await listener(event_message, **parameters)
+                await self._run_handler(
+                    listener, args=[event_message], kwargs=parameters, type_name="listener"
+                )
             except asyncio.CancelledError:
                 raise
             except Exception as e:

@@ -3,18 +3,26 @@
     python network.py <port to listen on> <port of Redis>
 
 On SIGUSR1, all present connections go silent: they stay open, but nothing gets through any more.
+On SIGUSR2, the next RPC call gets through to Redis, but in place of the answer its connection closes.
 """
 
 import asyncio
 import sys
-from signal import SIGUSR1
+from signal import SIGUSR1, SIGUSR2
 
 generation = 0
+lose_next_answer = False
 
 
-async def pass_on(reader, writer, my_generation):
+async def pass_on(reader, writer, my_generation, is_from_client, state):
+    global lose_next_answer
     try:
         while data := await reader.read(65536):
+            if is_from_client and lose_next_answer and b"RPUSH" in data:
+                lose_next_answer = False
+                state["lose_answer"] = True
+            elif not is_from_client and state.get("lose_answer"):
+                break
             if my_generation == generation:
                 writer.write(data)
                 await writer.drain()
@@ -31,9 +39,10 @@ async def connect(client_reader, client_writer):
     except ConnectionError:
         client_writer.close()
         return
+    state = {}
     await asyncio.gather(
-        pass_on(client_reader, redis_writer, generation),
-        pass_on(redis_reader, client_writer, generation),
+        pass_on(client_reader, redis_writer, generation, True, state),
+        pass_on(redis_reader, client_writer, generation, False, state),
     )
 
 
@@ -42,8 +51,14 @@ def silence():
     generation += 1
 
 
+def lose_answer():
+    global lose_next_answer
+    lose_next_answer = True
+
+
 async def main():
     asyncio.get_running_loop().add_signal_handler(SIGUSR1, silence)
+    asyncio.get_running_loop().add_signal_handler(SIGUSR2, lose_answer)
     server = await asyncio.start_server(connect, "127.0.0.1", port)
     await server.serve_forever()
 

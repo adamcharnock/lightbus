@@ -1,6 +1,7 @@
 """Calling remote procedures, and serving them from a worker"""
 
 import json
+import time
 
 import pytest
 
@@ -266,3 +267,91 @@ def test_client_in_a_forked_process(service, redis_client, wait_until_listening)
             assert os.waitpid(child, 0)[1] == 0
         """)
     assert sorted(r["total"] for r in service.records("child")) == [1, 2]
+
+
+@pytest.mark.fixed_after_1_3_0a6
+def test_connection_lost_after_the_call_was_sent(service, network, wait_until_listening):
+    """The call is executed once, and the caller gets its result over a new connection"""
+    service.start_worker(SERVER)
+    wait_until_listening(rpcs=1)
+    client = service.start_client("""
+        bus.my.shop.add(a=1, b=1)
+        record("ready")
+        wait_until_released("call")
+        result = bus.my.shop.add(a=1, b=2)
+        """)
+    service.wait_for_records("ready")
+    network.lose_answer_to_next_call()
+    time.sleep(0.2)
+    service.release("call")
+    assert client.result() == 3
+    # A second attempt would come after a second
+    time.sleep(1.5)
+    assert [r["b"] for r in service.records("add")] == [1, 2]
+    assert "Connection lost while calling my.shop.add" in client.output
+
+
+@pytest.mark.fixed_after_1_3_0a6
+@pytest.mark.parametrize("where", ["configuration", "call"])
+def test_call_waits_for_a_busy_worker(service, wait_until_listening, where):
+    """For as long as its own timeout, not only for the shorter one of the transport"""
+    config = with_timeouts(service, api=10 if where == "configuration" else 1, transport=1)
+    service.start_worker(SERVER, config=config)
+    wait_until_listening(rpcs=1)
+    service.start_client(
+        "attempt(bus.my.shop.wait_for.call, name='busy', bus_options={'timeout': 10})"
+    )
+    service.wait_for_records("wait_for")
+    options = "" if where == "configuration" else ", bus_options={'timeout': 10}"
+    client = service.start_client(f"""
+        record("calling")
+        result = bus.my.shop.add.call(a=1, b=2{options})
+        """)
+    service.wait_for_records("calling")
+    time.sleep(2)
+    service.release("busy")
+    assert client.result() == 3
+
+
+@pytest.mark.fixed_after_1_3_0a6
+def test_worker_tells_about_ignored_calls(service, wait_until_listening):
+    worker = service.start_worker(SERVER, config=with_timeouts(service, api=1, transport=1))
+    wait_until_listening(rpcs=1)
+    service.start_client("attempt(bus.my.shop.wait_for, name='busy')")
+    service.wait_for_records("wait_for")
+    assert service.run_client(CALL.format(call="bus.my.shop.add(a=1, b=2)"))[0] == (
+        "LightbusTimeout"
+    )
+    service.release("busy")
+    wait_for(lambda: "Ignored a call of my.shop.add" in worker.output)
+    assert not service.records("add")
+
+
+@pytest.mark.fixed_after_1_3_0a6
+@pytest.mark.parametrize(
+    "procedure,error",
+    [
+        ("def f(self) -> int: return None", "Validation error"),
+        ("def f(self): return object()", "TypeError"),
+        ("def f(self) -> dict: return {date(2020, 1, 1): 5}", "TypeError"),
+    ],
+)
+def test_result_which_cannot_be_sent(service, wait_until_listening, procedure, error):
+    """The caller gets the error, and the worker goes on"""
+    api = f"""
+from datetime import date
+
+class BadApi(lightbus.Api):
+    class Meta:
+        name = "my.bad"
+
+    {procedure}
+
+"""
+    worker = service.start_worker(api + SERVER + "bus.client.register_api(BadApi())\n")
+    wait_until_listening(rpcs=1)
+    [name, text] = service.run_client(CALL.format(call="bus.my.bad.f()"))
+    assert name == "LightbusWorkerError"
+    assert error in text
+    assert service.run_client("result = bus.my.shop.add(a=1, b=2)") == 3
+    assert worker.is_running()

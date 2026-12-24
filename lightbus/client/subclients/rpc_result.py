@@ -80,14 +80,11 @@ class RpcResultClient(BaseSubClient):
 
         await self.hook_registry.execute("before_rpc_call", rpc_message=rpc_message)
 
-        # TODO: rpc_timeout is in three different places in the config!
-        #       Fix this. Really it makes most sense for the use if it goes on the
-        #       ApiConfig rather than having to repeat it on both the result & RPC
-        #       transports.
         timeout = options.get("timeout", self.config.api(api_name).rpc_timeout)
         try:
             result_message = await asyncio.wait_for(
-                self._send_and_receive(rpc_message, options), timeout=timeout
+                self._send_and_receive(rpc_message, {**options, "timeout": timeout}),
+                timeout=timeout,
             )
         except asyncio.TimeoutError:
             call_time = time.monotonic() - start_time
@@ -199,13 +196,12 @@ class RpcResultClient(BaseSubClient):
                 name=rpc_message.procedure_name,
                 kwargs=rpc_message.kwargs,
             )
+            result = deform_to_bus(result)
         except SuddenDeathException:
             # Used to simulate message failure for testing
             return
         except Exception as e:
             result = e
-        else:
-            result = deform_to_bus(result)
 
         # The work is done, so the caller should also get the result
         with finish_before_stop():
@@ -222,8 +218,22 @@ class RpcResultClient(BaseSubClient):
             "after_rpc_execution", rpc_message=rpc_message, result_message=result_message
         )
 
-        if not result_message.error:
-            await self._validate(validate_outgoing, result_message)
-
         result_transport = self.transport_registry.get_result_transport(rpc_message.api_name)
+        if not result_message.error:
+            try:
+                await self._validate(validate_outgoing, result_message)
+                await result_transport.send_result(
+                    rpc_message, result_message, rpc_message.return_path
+                )
+                return
+            except Exception as e:
+                # The result has the wrong type, or cannot be encoded. The caller should know.
+                logger.exception(e)
+                result_message = ResultMessage(
+                    result=e,
+                    rpc_message_id=rpc_message.id,
+                    api_name=rpc_message.api_name,
+                    procedure_name=rpc_message.procedure_name,
+                )
+
         await result_transport.send_result(rpc_message, result_message, rpc_message.return_path)

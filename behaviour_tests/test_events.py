@@ -478,9 +478,9 @@ def test_acknowledge_and_log(service, redis_client, wait_until_listening):
     assert "ValueError: Something is wrong" in worker.output
 
 
-@pytest.mark.questionable
+@pytest.mark.fixed_after_1_3_0a6
 def test_acknowledge_and_log_with_plain_function(service, redis_client, wait_until_listening):
-    """A plain function blocks the event loop, and logs an error even when it succeeds"""
+    """It runs in a thread, as with other values of on_error, and logs no error without need"""
     worker = service.start_worker(
         LISTENER_WHICH_LOGS_ERRORS.format(listen=LISTEN_FOR_EVENTS, define="def")
     )
@@ -488,19 +488,25 @@ def test_acknowledge_and_log_with_plain_function(service, redis_client, wait_unt
     service.run_client(fire(2))
     [handled] = service.wait_for_records("handled")
     wait_for(lambda: pending(redis_client) == 0)
-    assert handled["thread"] == "MainThread"
-    assert "TypeError: " in worker.output
+    assert handled["thread"] != "MainThread"
+    assert "Error" not in worker.output
+
+    service.run_client(fire(1, 3))
+    assert order_ids(service.wait_for_records("handled", 3)) == [2, 1, 3]
+    wait_for(lambda: pending(redis_client) == 0)
+    assert "ValueError: Something is wrong" in worker.output
 
 
-@pytest.mark.questionable
-def test_on_error_is_ignored_by_listen(service, wait_until_listening):
-    """listen() accepts on_error, and drops it. Only listen_for_events() respects it."""
+@pytest.mark.fixed_after_1_3_0a6
+def test_on_error_of_listen(service, wait_until_listening):
+    """listen() respects on_error, as listen_for_events() does"""
     worker = service.start_worker(
         LISTENER_WHICH_LOGS_ERRORS.format(listen=LISTEN, define="async def")
     )
     wait_until_listening(events=1)
-    service.run_client(fire(1))
-    assert worker.wait() == 1
+    service.run_client(fire(1, 2))
+    assert order_ids(service.wait_for_records("handled", 2)) == [1, 2]
+    assert worker.is_running()
 
 
 def test_killed_worker_gets_its_events_back_after_restart(

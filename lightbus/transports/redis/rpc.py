@@ -1,9 +1,10 @@
 import asyncio
 import logging
 import time
-from typing import Mapping, Sequence, TYPE_CHECKING
+from typing import Mapping, Optional, Sequence, TYPE_CHECKING
 
-from redis import RedisError
+from redis import BusyLoadingError, RedisError
+from redis import ConnectionError as RedisConnectionError, TimeoutError as RedisTimeoutError
 
 from lightbus.transports.base import RpcTransport, RpcMessage, Api
 from lightbus.exceptions import TransportIsClosed
@@ -105,7 +106,9 @@ class RedisRpcTransport(RedisTransportMixin, RpcTransport):
         for try_number in range(3, 0, -1):
             last_try = try_number == 1
             try:
-                await self._call_rpc(rpc_message, queue_key, expiry_key)
+                await self._call_rpc(
+                    rpc_message, queue_key, expiry_key, timeout=options.get("timeout")
+                )
                 break
             except (RedisError, ConnectionResetError) as e:
                 if not last_try:
@@ -126,17 +129,29 @@ class RedisRpcTransport(RedisTransportMixin, RpcTransport):
             )
         )
 
-    async def _call_rpc(self, rpc_message: RpcMessage, queue_key, expiry_key):
+    async def _call_rpc(
+        self, rpc_message: RpcMessage, queue_key: str, expiry_key: str, timeout: Optional[float]
+    ):
+        """Send the call. An error means that no worker can have received it."""
         redis = await self.connection_manager()
         p = redis.pipeline(transaction=False)
+        # Workers ignore a call without this key. So it comes first, and lasts for as long as the
+        # caller waits.
+        expires_after = max(self.rpc_timeout, timeout or 0)
+        p.set(expiry_key, 1, px=int(expires_after * 1000))
         p.rpush(queue_key, self.serializer(rpc_message))
-        p.set(expiry_key, 1)
-        # TODO: Ditch this somehow. We kind of need the ApiConfig here, but a transports can be
-        #       used for multiple APIs. So we could pass it in for each use of the transports,
-        #       but even then it doesn't work for the event listening. This is because an event listener
-        #       can span multiple APIs
-        p.pexpire(expiry_key, int(self.rpc_timeout * 1000))
-        await p.execute()
+        # Connect in a separate step, to know whether something may have been sent when it fails
+        p.connection = await redis.connection_pool.get_connection("PIPELINE")
+        try:
+            await p.execute()
+        except BusyLoadingError:
+            raise
+        except (ConnectionError, RedisConnectionError, RedisTimeoutError) as e:
+            # Do not send it again, as it would be executed twice if it has arrived
+            logger.warning(
+                f"Connection lost while calling {rpc_message.canonical_name}. The call may have"
+                f" arrived, so will wait for the result. ({e!r})"
+            )
 
     async def consume_rpcs(self, apis: Sequence[Api]) -> Sequence[RpcMessage]:
         """Consume RPCs for the given APIs"""
@@ -181,6 +196,10 @@ class RedisRpcTransport(RedisTransportMixin, RpcTransport):
         )
 
         if not key_deleted:
+            logger.warning(
+                f"Ignored a call of {rpc_message.canonical_name}, because its caller has given up"
+                " waiting"
+            )
             return []
 
         logger.debug(

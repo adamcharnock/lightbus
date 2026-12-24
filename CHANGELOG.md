@@ -95,6 +95,19 @@
     * If a connection dies without notice, the worker finds out within about 10 seconds. Previously it
       waited for ever
     * The delay between attempts grows, and is random. Each attempt logs a warning
+* Bug: RPCs:
+    * A call could be executed twice if the connection to Redis was lost. It is now sent once, and the
+      caller waits for the result
+    * A worker dropped a call which had waited for longer than the `rpc_timeout` of the transport, even
+      if its caller was still waiting. It now also logs a warning when it drops a call
+    * `bus_options={"timeout": ...}` had no effect beyond 1.5 times the `rpc_timeout` in the
+      configuration, unless the call was async
+    * If the result could not be sent, for example because it had the wrong type, then the worker
+      stopped, and the caller got a timeout. Now the caller gets the error, and the worker goes on
+* Bug: `listen()` ignored its `on_error` parameter, so a listener with `ACKNOWLEDGE_AND_LOG` still
+  stopped the worker. Only `bus.client.listen_for_events()` respected it
+* Bug: With `ACKNOWLEDGE_AND_LOG`, a plain (not async) listener logged a `TypeError` for each event, and
+  held up the whole worker while it ran. It now runs in a thread, as other plain listeners do
 * A worker no longer handles an event a second time because its own handler took longer than
   `acknowledgement_timeout`. Another worker still does
 * Bug: A starting worker removed the consumer group of a living one which had received no event for
