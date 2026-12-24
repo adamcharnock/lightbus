@@ -22,7 +22,11 @@ from lightbus.client.utilities import ErrorQueueType
 from lightbus.transports.base import EventTransport, EventMessage
 from lightbus.log import LBullets, L, Bold
 from lightbus.serializers import ByFieldMessageSerializer, ByFieldMessageDeserializer
-from lightbus.transports.redis.connection import MAX_BLOCK_TIME, RESPONSE_TIMEOUT
+from lightbus.transports.redis.connection import (
+    MAX_BLOCK_TIME,
+    RESPONSE_TIMEOUT,
+    wait_for_answer,
+)
 from lightbus.transports.redis.utilities import (
     MAX_SEQUENCE,
     Reconnect,
@@ -298,7 +302,7 @@ class RedisEventTransport(RedisTransportMixin, EventTransport):
                 # Using ID '>' indicates we only want new messages which have not
                 # been passed to other consumers in this group
                 {stream: ">" for stream in streams},
-                count=self.batch_size,
+                count=self.batch_size if self.batch_size > 0 else None,
                 # Redis would wait for ever if this was 0
                 block=max(1, int(seconds_to_wait * 1000)),
             )
@@ -368,14 +372,16 @@ class RedisEventTransport(RedisTransportMixin, EventTransport):
         The timeout period is specified by the `acknowledgement_timeout` option.
         """
         redis = await self.connection_for_worker()
-        timeout = int(self.acknowledgement_timeout * 1000)
+        # It can be infinite, but Redis needs a number
+        timeout = int(min(self.acknowledgement_timeout * 1000, 2**62))
+        batch_size = self.reclaim_batch_size if self.reclaim_batch_size > 0 else 100
         for stream in stream_names:
             reclaim_from = "-"
             # Keep pulling reclaimable messages from Redis until there are none left
             while True:
                 try:
                     old_messages = await redis.xpending_range(
-                        stream, consumer_group, reclaim_from, "+", count=self.reclaim_batch_size
+                        stream, consumer_group, reclaim_from, "+", count=batch_size
                     )
                 except ResponseError as e:
                     if "NOGROUP" in str(e):
@@ -583,7 +589,8 @@ class RedisEventTransport(RedisTransportMixin, EventTransport):
             p = redis.pipeline(transaction=True)
             p.xgroup_create(stream, consumer_group, id=since)
             p.xreadgroup(consumer_group, self.consumer_name, {stream: AFTER_ALL_EVENTS})
-            for result in await p.execute(raise_on_error=False):
+            results = await wait_for_answer(p.execute(raise_on_error=False), RESPONSE_TIMEOUT)
+            for result in results:
                 if isinstance(result, Exception) and "BUSYGROUP" not in str(result):
                     raise result
 

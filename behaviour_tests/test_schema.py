@@ -264,3 +264,26 @@ def test_service_is_away_for_longer_than_its_schema(service, wait_until_listenin
     time.sleep(1)
     service.start_worker(SERVER, config=config)
     assert client.result() == [2, 3]
+
+
+def test_service_is_away_when_a_call_to_another_one_is_refused(service, redis_client):
+    """The client then loads the schemas again, but still knows those which are gone"""
+    config = service.config()
+    config["apis"]["default"]["strict_validation"] = True
+    service.start_worker(SERVER + "bus.client.register_api(OtherApi())", config=config)
+    wait_for(lambda: redis_client.exists("schema:my.other", "schema:my.shop") == 2)
+    client = service.start_client(
+        """
+        bus = lightbus.create()
+        result = [attempt(bus.my.other.ping)]
+        record("called")
+        wait_until_released("call")
+        result.append(attempt(bus.my.shop.add, a="not a number", b=1))
+        result.append(attempt(bus.my.other.ping))
+        """,
+        config=config,
+    )
+    service.wait_for_records("called")
+    redis_client.delete("schema:my.other")
+    service.release("call")
+    assert client.result() == ["ok", "ValidationError", "ok"]

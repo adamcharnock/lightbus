@@ -1,11 +1,12 @@
 """Workers and clients while Redis restarts, is down, or drops connections"""
 
+import json
 import time
 
 import pytest
 import redis
 
-from harness import wait_for
+from harness import RedisServer, wait_for
 from test_events import LISTENER, METADATA, SLOW_LISTENER, STREAM, fire, order_ids, pending
 
 
@@ -355,3 +356,82 @@ def test_client_recovers_from_silent_connections(service, network, redis_client)
     service.release("silent")
     result = client.result()
     assert result == ["TimeoutError", "ok", "ok"]
+
+
+@pytest.mark.fixed_after_1_3_0a6
+def test_silence_while_joining_the_group(service, network, redis_server, wait_until_listening):
+    network.set_up(redis_server, silent_at="XGROUP")
+    service.start_worker(LISTENER)
+    wait_for(lambda: redis_server.blocked_on("xreadgroup"), timeout=30)
+    assert_works(service, wait_until_listening)
+
+
+def test_events_which_take_long_to_arrive(service, network, redis_server, redis_client):
+    """For longer than a worker waits for a sign of life"""
+    for i in range(10):
+        event = {":order_id": str(i), ":note": json.dumps("x" * 300_000)}
+        redis_client.xadd(STREAM, {**METADATA, "id": str(i), **event})
+    network.set_up(redis_server, bytes_per_second=230_000)
+    worker = service.start_worker("""
+bus = lightbus.create()
+
+@bus.client.on_start()
+def on_start(**kwargs):
+    bus.my.shop.order_placed.listen(handle, listener_name="handle", bus_options={"since": "0"})
+
+def handle(event, order_id, note):
+    record("handled", order_id=order_id)
+""")
+    assert order_ids(service.wait_for_records("handled", 10, timeout=30)) == list(range(10))
+    assert "Redis connection lost" not in worker.output
+
+
+@pytest.fixture
+def replica(tmp_path, redis_server):
+    server = RedisServer(tmp_path / "replica", "--replicaof", "127.0.0.1", str(redis_server.port))
+    server.start()
+    wait_for(lambda: server.client.info("replication")["master_link_status"] == "up")
+    yield server
+    server.stop()
+
+
+def fail_over(network, former, new):
+    """Swap the roles. As with a name in the DNS, only new connections lead to the new primary."""
+    wait_for(
+        lambda: former.client.info("replication")["master_repl_offset"]
+        == new.client.info("replication")["master_repl_offset"]
+    )
+    new.client.replicaof("NO", "ONE")
+    former.client.replicaof("127.0.0.1", new.port)
+    network.set_up(new)
+
+
+@pytest.mark.fixed_after_1_3_0a6
+def test_failover_during_handling(service, network, redis_server, replica, wait_until_listening):
+    """The former primary goes on as a replica, and does not close the connections"""
+    worker = service.start_worker(SLOW_LISTENER)
+    wait_until_listening(events=1)
+    service.run_client(fire(1))
+    service.wait_for_records("started")
+    fail_over(network, redis_server, replica)
+    service.release(1)
+    service.wait_for_records("handled")
+    service.run_client(fire(2))
+    service.release(2)
+    wait_for(lambda: 2 in order_ids(service.records("handled")), timeout=20)
+    assert worker.is_running()
+
+
+@pytest.mark.fixed_after_1_3_0a6
+def test_failover_in_a_client(service, network, redis_server, replica):
+    client = service.start_client("""
+        bus.my.shop.order_placed.fire(order_id=1)
+        record("fired")
+        wait_until_released("failover")
+        result = [attempt(bus.my.shop.order_placed.fire, order_id=i) for i in (2, 3)]
+        """)
+    service.wait_for_records("fired")
+    fail_over(network, redis_server, replica)
+    service.release("failover")
+    assert client.result() == ["ReadOnlyError", "ok"]
+    assert replica.client.xlen(STREAM) >= 2

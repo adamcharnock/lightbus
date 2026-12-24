@@ -117,8 +117,10 @@ class Network:
     def __init__(self, redis_server: RedisServer, directory: Path):
         self.port = free_port()
         self.url = f"redis://127.0.0.1:{self.port}/0"
+        self.settings_file = directory / "network.json"
+        self.set_up(redis_server)
         self.process = subprocess.Popen(
-            [sys.executable, str(HERE / "network.py"), str(self.port), str(redis_server.port)],
+            [sys.executable, str(HERE / "network.py"), str(self.port), str(self.settings_file)],
             stdout=(directory / "network.log").open("w"),
             stderr=subprocess.STDOUT,
         )
@@ -127,6 +129,13 @@ class Network:
     def is_up(self):
         with socket.socket() as s:
             return s.connect_ex(("127.0.0.1", self.port)) == 0
+
+    def set_up(self, redis_server: RedisServer, bytes_per_second=None, silent_at=None):
+        """This is how new connections will work. The present ones stay as they are."""
+        settings = dict(
+            port=redis_server.port, bytes_per_second=bytes_per_second, silent_at=silent_at
+        )
+        self.settings_file.write_text(json.dumps(settings))
 
     def silence_connections(self):
         self.process.send_signal(SIGUSR1)

@@ -295,19 +295,22 @@ class Schema:
         if self._remote_schemas is None:
             await self.load_from_bus()
         elif self.max_age_seconds and time.monotonic() - self._loaded_at > self.max_age_seconds:
-            former_schemas = self._remote_schemas
             await self.refresh()
-            # A service which is away for a moment is still known
-            self._remote_schemas = {**former_schemas, **self._remote_schemas}
 
     async def refresh(self):
-        """Load the schemas again. If that fails then we go on with those we have."""
+        """Load the schemas again. If that fails then we go on with those we have.
+
+        We also keep those which are gone, as a service may just be away for a moment.
+        """
+        former_schemas = self._remote_schemas or {}
         # Others who need a schema in the meantime do not have to load it too
         self._loaded_at = time.monotonic()
         try:
             await asyncio.wait_for(self.load_from_bus(), timeout=REFRESH_TIMEOUT)
         except Exception as e:  # pylint: disable=broad-except
             logger.warning(f"Could not load the schemas again, will use the former ones: {e!r}")
+        else:
+            self._remote_schemas = {**former_schemas, **self._remote_schemas}
 
     @property
     def remote_schemas(self) -> Dict[str, Dict]:

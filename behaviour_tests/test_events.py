@@ -743,3 +743,20 @@ def test_event_is_refused(service, redis_client, code, error):
         """)
     assert result == [error, "lightbus.exceptions"]
     assert not redis_client.exists(STREAM)
+
+
+@pytest.mark.parametrize(
+    "options",
+    [
+        {"batch_size": 0},
+        {"batch_size": -1},
+        {"reclaim_batch_size": -1},
+        {"acknowledgement_timeout": float("inf")},
+    ],
+    ids=str,
+)
+def test_options_without_a_limit(service, wait_until_listening, options):
+    service.start_worker(LISTENER, config=service.config(**options))
+    wait_until_listening(events=1)
+    service.run_client(fire(1))
+    assert order_ids(service.wait_for_records("handled")) == [1]

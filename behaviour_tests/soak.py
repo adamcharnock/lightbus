@@ -315,6 +315,8 @@ class Soak:
                 client_results.append(client.result(timeout=60))
             except AssertionError as e:
                 self.problems.append(f"A client did not finish: {str(e)[-800:]}")
+        # While we waited for the clients, the workers had nothing to do. That does not mean they hang.
+        self.last_output.clear()
         self.calls = sum((Counter(calls) for calls, _ in client_results), Counter())
         self.errors = sum((Counter(errors) for _, errors in client_results), Counter())
 

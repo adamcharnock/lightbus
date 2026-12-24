@@ -95,6 +95,8 @@ If you set an option in several places, then the first of these counts:
 3. The [global bus configuration] (service name and process name only)
 4. The environment variable
 
+For the features, the environment variable counts before the argument of `lightbus.create()`.
+
 ### Service & process name placeholders
 
 The following placeholders may be used within your service and
@@ -227,7 +229,8 @@ The API configuration listing config resides under the [root config].
 This is a key/value association between APIs and their configurations.
 The reserved API name of `default` provides a catch-all configuration
 for any APIs without specific configurations. Specifically configured
-APIs do not inherit from the default configuration.
+APIs do not inherit options from the default configuration. Only a transport which
+is missing altogether is taken from there.
 
 For example:
 

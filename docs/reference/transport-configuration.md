@@ -248,8 +248,9 @@ normally do not need this one.
 
 *Type: `int`, default: `1`, seconds* 
 
-How long to wait before trying again if a call could not be sent, for example because Redis refused the 
-connection. There are up to three attempts. A call which may have arrived is never sent again.
+How long to wait before trying again if Redis did not accept a call, for example because it is still 
+loading its data. There are up to three attempts. If there is no connection to Redis then the call fails at 
+once. A call which may have arrived is never sent again.
 
 ### `consumption_restart_delay`
 

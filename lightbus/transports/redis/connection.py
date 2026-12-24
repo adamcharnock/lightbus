@@ -3,9 +3,11 @@
 import asyncio
 import logging
 import socket
+import time
+from contextvars import ContextVar
 from ssl import SSLContext
 from types import SimpleNamespace
-from typing import Awaitable, Optional, Tuple, Type, Union
+from typing import Awaitable, List, Optional, Tuple, Type, Union
 from urllib.parse import parse_qsl, urlparse
 
 import redis
@@ -33,6 +35,11 @@ KEEPALIVE_OPTIONS = {
     )
     if hasattr(socket, name)
 }
+
+# The connections which are used within wait_for_answer()
+_connections_in_use: ContextVar[Optional[List["ConnectionMixin"]]] = ContextVar(
+    "connections_in_use", default=None
+)
 
 # Either (host, port), or the path of a unix socket
 Address = Union[Tuple[str, int], str]
@@ -71,6 +78,9 @@ class RedisConnectionPool(ConnectionPool):
             self._free.release()
             raise
         self._handed_out.add(connection)
+        in_use = _connections_in_use.get()
+        if in_use is not None:
+            in_use.append(connection)
         return connection
 
     async def _reopen_if_closed(self, connection):
@@ -89,6 +99,9 @@ class RedisConnectionPool(ConnectionPool):
     async def release(self, connection):
         try:
             await super().release(connection)
+            if getattr(connection, "is_read_only", False):
+                # The others probably lead to the former primary too
+                await self.disconnect(inuse_connections=False)
         finally:
             if connection in self._handed_out:
                 self._handed_out.remove(connection)
@@ -96,6 +109,11 @@ class RedisConnectionPool(ConnectionPool):
 
 
 class ConnectionMixin:
+    # Has Redis refused to write? After a failover, the former primary goes on as a replica and may
+    # keep its connections. Only a new connection can lead to the present primary.
+    is_read_only = False
+    last_received_at = 0.0
+
     async def connect(self):
         """Connect, and raise the error of the operating system if that fails
 
@@ -106,6 +124,25 @@ class ConnectionMixin:
         except (redis.ConnectionError, redis.TimeoutError) as e:
             if isinstance(e.__context__, (OSError, asyncio.TimeoutError)):
                 raise e.__context__ from None
+            raise
+        self.is_read_only = False
+        self._note_when_data_arrives()
+
+    def _note_when_data_arrives(self):
+        reader = self._reader
+        feed_data = reader.feed_data
+
+        def feed_data_and_note_time(data):
+            self.last_received_at = time.monotonic()
+            feed_data(data)
+
+        reader.feed_data = feed_data_and_note_time
+
+    async def read_response(self, *args, **kwargs):
+        try:
+            return await super().read_response(*args, **kwargs)
+        except redis.ReadOnlyError:
+            self.is_read_only = True
             raise
 
 
@@ -180,18 +217,32 @@ def create_redis_client(
 
 
 async def wait_for_answer(answer: Awaitable, timeout: Optional[float]):
-    """Like asyncio.wait_for(), but notices an answer which came while this process stood still
+    """Raise a TimeoutError if nothing has arrived for `timeout` seconds
 
-    The time is then over too, but the answer only has to be read. It must not be lost, as it can be
-    a call which Redis has handed out to nobody else.
+    This differs from asyncio.wait_for() in two ways. A large answer may take longer, for as long as
+    more of it arrives. And an answer which came while this process stood still is not lost: the time
+    is over then, but the answer only has to be read. It can be a call which Redis has handed out to
+    nobody else.
     """
     if timeout is None:
         return await answer
 
+    connections = []
+    token = _connections_in_use.set(connections)
     task = asyncio.ensure_future(answer)
+    _connections_in_use.reset(token)
+
+    started_at = time.monotonic()
+
+    def time_left() -> float:
+        last_sign_of_life = max([started_at, *(c.last_received_at for c in connections)])
+        return last_sign_of_life + timeout - time.monotonic()
+
     try:
-        for seconds in (timeout, TIME_TO_READ):
-            await asyncio.wait({task}, timeout=seconds)
+        while time_left() > 0:
+            await asyncio.wait({task}, timeout=time_left())
+            if not task.done() and time_left() <= 0:
+                await asyncio.wait({task}, timeout=TIME_TO_READ)
             if task.done():
                 return task.result()
         raise asyncio.TimeoutError()
@@ -222,6 +273,8 @@ def parse_redis_url(url: str) -> Tuple[Address, dict]:
 
     The user name in a URL is ignored. Anything without a scheme is the path of a unix socket.
     """
+    if dict(parse_qsl(urlparse(url).query)).get("ssl", "true") not in ("true", "false"):
+        raise ValueError("The option 'ssl' of a Redis URL must be true or false")
     try:
         return _parse_redis_url(url)
     except ValueError:
@@ -247,8 +300,6 @@ def _parse_redis_url(url: str) -> Tuple[Address, dict]:
         options["db"] = int(db)
     if parsed.password or query.get("password"):
         options["password"] = parsed.password or query["password"]
-    if query.get("ssl", "true") not in ("true", "false"):
-        raise ValueError("The option 'ssl' must be true or false")
     if parsed.scheme == "rediss" or query.get("ssl") == "true":
         options["ssl"] = True
     if "timeout" in query:

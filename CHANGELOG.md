@@ -55,7 +55,7 @@
       no longer lost
     * If you cancel `fire_async()`, for example with a timeout, the event may or may not be sent
     * The `after_event_sent` hook no longer runs if the event could not be sent
-    * `rpc_timeout` limits the whole call, including the sending
+    * `rpc_timeout` limits the whole call, including the sending. Sending always has at least a second
     * `EventDock`, `RpcResultDock`, the commands, `BusClient.raise_errors()`, and the tools to mock
       internal queues in `lightbus.utilities.testing` are gone. `BusMocker` stays
 * Starting and stopping a worker. This is what you may notice:
@@ -95,8 +95,9 @@
     * The worker no longer stops if Redis is away while it acknowledges an event, reclaims events,
       sends the result of an RPC, or renews its schemas. The same goes for an address which cannot be
       found for a moment, and for a failover. A refused password still stops the worker
+    * After a failover, clients recover too. Only the first attempt to send something may fail
     * If a connection dies without notice, the worker finds out within about 10 seconds. Previously it
-      waited for ever
+      waited for ever. A large batch of events may take longer to arrive
     * The delay between attempts grows, and is random. Each attempt logs a warning
 * Bug: RPCs:
     * A call could be executed twice if the connection to Redis was lost. It is now sent once, and the

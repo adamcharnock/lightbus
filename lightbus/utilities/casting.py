@@ -5,7 +5,7 @@ import logging
 import sys
 from functools import partial
 from itertools import chain, repeat
-from types import SimpleNamespace
+from types import SimpleNamespace, WrapperDescriptorType
 from decimal import Decimal
 from enum import Enum
 from typing import Mapping, Type, get_type_hints, Union, TypeVar, Callable, Any, Literal, Sequence
@@ -55,9 +55,13 @@ def get_parameter_hints(function: Callable, names: Sequence[str]) -> dict:
     A hint may use a name which cannot be resolved, for example because it is only imported
     for type checkers. That makes no difference to the other parameters.
     """
-    while not inspect.isroutine(function) and not inspect.isclass(function):
+    while not inspect.isclass(function):
         if isinstance(function, partial):
             function = function.func
+        elif inspect.isroutine(function) and isinstance(
+            type(function).__call__, WrapperDescriptorType
+        ):
+            break
         elif hasattr(function, "__wrapped__"):
             # From a decorator which is a class
             function = function.__wrapped__
