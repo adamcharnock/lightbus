@@ -2,33 +2,31 @@ name: Test
 
 on:
   push:
-    paths:
-      - '.github/workflows/test.yaml'
-      - 'lightbus/**'
-      - 'tests/**'
-      - 'poetry.lock'
-      - 'pyproject.toml'
-      - 'pytest.ini'
-      - '.coveragerc'
+  pull_request:
+
+permissions:
+  contents: read
 
 jobs:
   test:
-    name: Test
-    runs-on: ubuntu-22.04
+    name: Python ${{ matrix.python }}, ${{ matrix.redis-py }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
 
     strategy:
       fail-fast: false
       matrix:
-        python:
-          - '3.9'
-          - '3.10'
-          - '3.11'
-          # Remove greenlet entry from pyproject.toml when greenlet 3.0 is released
-          - '3.12.0-rc.1'
+        python: ['3.9', '3.10', '3.11', '3.12', '3.13', '3.14']
+        redis-py: ['newest redis-py']
+        include:
+          # The oldest version which pyproject.toml allows
+          - python: '3.9'
+            redis-py: 'redis==4.6.0'
 
     services:
+      # For the tests in tests/. Those in behaviour_tests/ start their own servers.
       redis:
-        image: redis:5
+        image: redis:7.2
         ports:
           - 6379:6379
         options: >-
@@ -38,62 +36,31 @@ jobs:
           --health-retries 5
 
     steps:
-      - name: Checkout
-        uses: actions/checkout@master
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
-      - uses: actions/setup-python@v3
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97  # v7.0.0
         with:
           python-version: ${{ matrix.python }}
 
       - name: Install
         run: |
+          sudo apt-get update && sudo apt-get install --yes redis-server
           pip install poetry
           poetry install
-          mkdir -p .coverage .test-reports
+
+      - name: Install the oldest redis-py
+        if: startsWith(matrix.redis-py, 'redis==')
+        run: poetry run pip install '${{ matrix.redis-py }}'
 
       - name: Test
-        run: |
-          poetry run pytest --cov=lightbus --junit-xml=junit.xml -v -m "not benchmark" --maxfail=10
-          mv .coverage/coverage .coverage/coverage-${{ matrix.python }}
+        run: poetry run pytest --cov=lightbus -m "not benchmark" tests
 
-      - name: Upload code coverage report
-        uses: actions/upload-artifact@v3
-        with:
-          name: code-coverage-reports
-          path: .coverage/*
+      - name: Test the behaviour of real workers and clients
+        run: poetry run pytest --numprocesses=4 behaviour_tests
 
-  code_coverage:
-    name: Code Coverage Reports
-    runs-on: ubuntu-22.04
-    needs: test
-
+  formatting:
+    name: Formatting
+    runs-on: ubuntu-24.04
     steps:
-      - name: Checkout
-        uses: actions/checkout@master
-
-      - uses: actions/setup-python@v3
-        with:
-          python-version: 3.11
-
-      - name: Download coverage reports
-        uses: actions/download-artifact@v3
-        with:
-          name: code-coverage-reports
-
-      - name: Install tools
-        run: |
-          # Coverage
-          pip install coverage
-          
-          # Codacy reporter
-          curl -Ls -o codacy-coverage-reporter "$(curl -Ls https://api.github.com/repos/codacy/codacy-coverage-reporter/releases/latest | jq -r '.assets | map({name, browser_download_url} | select(.name | contains("codacy-coverage-reporter-linux"))) | .[0].browser_download_url')"
-          chmod +x codacy-coverage-reporter
-
-      - name: Combine reports
-        run: |
-          coverage combine coverage*
-          coverage xml -i
-
-      - name: Upload report
-        run: |
-          ./codacy-coverage-reporter report --project-token ${{ secrets.CODACY_PROJECT_TOKEN }} --organization-provider gh --username adamcharnock --project-name lightbus -r coverage.xml
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - run: pipx run 'black==26.12.0' --line-length=100 --check lightbus tests behaviour_tests

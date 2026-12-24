@@ -1,7 +1,13 @@
 """The other commands"""
 
+import fcntl
 import json
+import os
+import pty
+import select
+import struct
 import subprocess
+import termios
 import time
 from signal import SIGINT
 
@@ -310,10 +316,39 @@ def test_bad_bus_module(service, module, error):
 
 
 def test_shell(service, events):
-    result = service.run_command(
-        "shell", "--bus=bus", input="print('result', bus.my.shop.add(a=1, b=2))\n"
+    """In a terminal, as bpython does not offer the bus otherwise"""
+    terminal, end_of_shell = pty.openpty()
+    rows_and_columns = struct.pack("HHHH", 40, 120, 0, 0)
+    fcntl.ioctl(end_of_shell, termios.TIOCSWINSZ, rows_and_columns)
+    shell = subprocess.Popen(
+        [service.lightbus, "shell", "--bus=bus"],
+        cwd=service.directory,
+        env=service.environment(TERM="xterm"),
+        stdin=end_of_shell,
+        stdout=end_of_shell,
+        stderr=end_of_shell,
+        start_new_session=True,
     )
-    assert "result 3" in result.stdout or "bpython" in result.stderr + result.stdout
+    output = b""
+
+    def read_until(*expected):
+        nonlocal output
+        while not any(text in output for text in expected):
+            assert select.select([terminal], [], [], 15)[0], output
+            output += os.read(terminal, 65536)
+            if b"\x1b[6n" in output:
+                # The shell asks where the cursor is
+                output = output.replace(b"\x1b[6n", b"")
+                os.write(terminal, b"\x1b[1;1R")
+
+    try:
+        read_until(b">>> ", b"requires bpython")
+        if b"requires bpython" not in output:
+            os.write(terminal, b"print('result', bus.my.shop.add(a=1, b=2))\r")
+            read_until(b"result 3")
+    finally:
+        shell.kill()
+        shell.wait()
 
 
 @pytest.mark.fixed_after_1_3_0a6

@@ -36,16 +36,14 @@
     python = ">=3.9"
     jsonschema = "^4.19.0"
     jsonschema-specifications = "*"
-    pyyaml = ">=3.12"
-    python-dateutil = "^2.8.1"
+    pyyaml = ">=5.4"
+    python-dateutil = ">=2.8.1"
     redis = ">=4.6,<9"
     jsonpath-ng = "^1.6.1"
 
 [tool.poetry.group.dev.dependencies]
     bpython = "*"
-    colorama = "*"
     coverage = "*"
-    flake8 = "*"
     markdown = "*"
     markdown-include = "*"
     pre-commit = "*"
@@ -55,16 +53,12 @@
     pytest-asyncio = ">=0.12.0"
     pytest-benchmark = "*"
     pytest-cov = "*"
-    pytest-mock = "3.2.0"
-    pytest-repeat = "*"
+    pytest-mock = "*"
     pytest-timeout = "*"
     pytest-xdist = "*"
+    psutil = "*"
     schedule = "*"
-    structlog = "*"
-    tox = "*"
-    codacy-coverage = "^1.3"
     black = "*"
-    greenlet = { version = "^3.0.0a1", python = "3.12", allow-prereleases = true }
 
     mkdocs-material = "<5,>=4"
     mike = "^1.1.2"
@@ -72,8 +66,8 @@
 
 [tool.poetry.scripts]
     lightbus = 'lightbus.commands:lightbus_entry_point'
-    # These are our entry points (which poetry calls 'plugins')
 
+# These are our entry points (which poetry calls 'plugins')
 [tool.poetry.plugins.lightbus_plugins]
     internal_state = "lightbus.plugins.state:StatePlugin"
     internal_metrics = "lightbus.plugins.metrics:MetricsPlugin"
@@ -95,5 +89,5 @@
     debug = "lightbus:DebugSchemaTransport"
 
 [build-system]
-    requires = ["poetry>=1.0.0"]
+    requires = ["poetry-core>=1.0.0"]
     build-backend = "poetry.core.masonry.api"

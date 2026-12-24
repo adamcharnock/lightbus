@@ -22,6 +22,7 @@ from unittest.mock import MagicMock
 from urllib.parse import urlparse
 
 import pytest
+import pytest_asyncio
 import subprocess
 import sys
 import contextlib
@@ -87,11 +88,10 @@ def pytest_sessionstart(session):
 # Public fixtures
 
 
-@pytest.fixture
-def loop(event_loop):
-    # An alias for event_loop as we have a log of tests
-    # which expect the fixtured to be called loop, not event_loop
-    return event_loop
+@pytest_asyncio.fixture
+async def loop():
+    """The event loop of the test. It is also the current one in tests which are not async."""
+    return asyncio.get_running_loop()
 
 
 @pytest.fixture

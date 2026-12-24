@@ -703,7 +703,10 @@ async def test_reclaim_lost_messages_consume(redis_client, redis_pool, error_que
             await event_transport.acknowledge(*messages_)
 
     task = asyncio.ensure_future(consume())
-    await asyncio.sleep(0.1)
+    for _ in range(100):
+        await asyncio.sleep(0.1)
+        if messages:
+            break
     await cancel(task)
 
     assert len(messages) == 1

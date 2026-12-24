@@ -418,7 +418,7 @@ async def test_exception_in_listener_log(
         assert type(log_record.msg) == TestException
 
 
-def test_add_background_task(dummy_bus: lightbus.path.BusPath, event_loop):
+def test_add_background_task(dummy_bus: lightbus.path.BusPath, loop):
     calls = 0
 
     async def test_coroutine():
@@ -438,7 +438,7 @@ def test_add_background_task(dummy_bus: lightbus.path.BusPath, event_loop):
     assert calls == 5
 
 
-def test_every(dummy_bus: lightbus.path.BusPath, event_loop):
+def test_every(dummy_bus: lightbus.path.BusPath, loop):
     calls = 0
 
     @dummy_bus.client.every(seconds=0.001)
