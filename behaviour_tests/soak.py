@@ -215,6 +215,7 @@ class Soak:
             self.keep_log(worker, "did not stop")
         elif worker.process.returncode:
             self.events[f"exit code {worker.process.returncode} after stop"] += 1
+            self.keep_log(worker, f"exit code {worker.process.returncode} after stop")
         self.start_worker(name)
 
     def kill_worker(self):
