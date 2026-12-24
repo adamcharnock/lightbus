@@ -771,9 +771,18 @@ def new_bus(loop, redis_server_url):
 # fmt: on
 
 
+async def wait_until(condition: Callable[[], bool], timeout: float = 5):
+    deadline = time.monotonic() + timeout
+    while not condition():
+        assert time.monotonic() < deadline, f"Still waiting after {timeout} seconds"
+        await asyncio.sleep(0.01)
+
+
 class StandaloneRedisServer:
     def __init__(self):
-        self.port = randint(16384, 65535)
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            self.port = s.getsockname()[1]
         self.p: Optional[subprocess.Popen] = None
         self.args = ["docker", "run", "--rm", "-p", f"{self.port}:6379", "redis:5"]
 

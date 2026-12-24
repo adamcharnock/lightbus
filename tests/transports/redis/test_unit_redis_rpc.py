@@ -8,7 +8,7 @@ from lightbus import RedisRpcTransport
 from lightbus.message import RpcMessage
 from lightbus.serializers import BlobMessageSerializer, BlobMessageDeserializer
 from lightbus.utilities.async_tools import cancel
-from tests.conftest import StandaloneRedisServer
+from tests.conftest import StandaloneRedisServer, wait_until
 
 pytestmark = pytest.mark.unit
 
@@ -255,8 +255,7 @@ async def test_reconnect_consume_rpcs_dead_server(
     enqueue_task = asyncio.ensure_future(co_enqeue())
     consume_task = asyncio.ensure_future(co_consume())
 
-    await asyncio.sleep(0.2)
-    assert total_messages > 0
+    await wait_until(lambda: total_messages > 0)
 
     # Stop enqeuing and stop the server
     await cancel(enqueue_task)
@@ -272,9 +271,8 @@ async def test_reconnect_consume_rpcs_dead_server(
         standalone_redis_server.start()
         enqueue_task = asyncio.ensure_future(co_enqeue())
         total_messages = 0
-        await asyncio.sleep(0.2)
         # ... the consumer has auto-reconnected and received some messages
-        assert total_messages > 0
+        await wait_until(lambda: total_messages > 0)
     finally:
         await cancel(enqueue_task, consume_task)
 
@@ -315,11 +313,9 @@ async def test_reconnect_consume_rpcs_connection_dropped(
     enque_task = asyncio.ensure_future(co_enqeue())
     consume_task = asyncio.ensure_future(co_consume())
 
-    await asyncio.sleep(0.2)
-    assert total_messages > 0
+    await wait_until(lambda: total_messages > 0)
     await redis_client.execute_command("CLIENT", "KILL", "TYPE", "NORMAL")
     total_messages = 0
-    await asyncio.sleep(0.2)
-    assert total_messages > 0
+    await wait_until(lambda: total_messages > 0)
 
     await cancel(enque_task, consume_task)
