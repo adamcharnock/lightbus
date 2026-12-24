@@ -13,7 +13,7 @@ pytestmark = pytest.mark.unit
 
 
 def test_redis_stream_id_subtract_one():
-    assert redis_stream_id_subtract_one("1514028809812-0") == "1514028809811-9999"
+    assert redis_stream_id_subtract_one("1514028809812-0") == "1514028809811-18446744073709551615"
     assert redis_stream_id_subtract_one("1514028809812-10") == "1514028809812-9"
     assert redis_stream_id_subtract_one("0000000000000-0") == "0000000000000-0"
 
@@ -36,6 +36,13 @@ def test_redis_steam_id_to_datetime():
     )
     assert redis_steam_id_to_datetime(b"0000000000000-0") == datetime(
         1970, 1, 1, 0, 0, tzinfo=timezone.utc
+    )
+
+
+def test_redis_steam_id_to_datetime_large_sequence():
+    """Redis counts on within one millisecond after its clock went back"""
+    assert redis_steam_id_to_datetime("0000000000999-18446744073709551615") == datetime(
+        1970, 1, 1, 0, 0, 0, 999_999, tzinfo=timezone.utc
     )
 
 

@@ -15,6 +15,10 @@ from lightbus.utilities.human import without_password
 logger = logging.getLogger("lightbus.transports.redis")
 
 
+# An ID of a Redis stream is "<milliseconds>-<sequence>"
+MAX_SEQUENCE = 2**64 - 1
+
+
 def redis_stream_id_subtract_one(message_id):
     """Subtract one from the message ID
 
@@ -27,7 +31,7 @@ def redis_stream_id_subtract_one(message_id):
         n = n - 1
     elif milliseconds > 0:
         milliseconds = milliseconds - 1
-        n = 9999
+        n = MAX_SEQUENCE
     else:
         # message_id is '0000000000000-0'. Subtracting one
         # from this is neither possible, desirable or useful.
@@ -62,11 +66,10 @@ def redis_steam_id_to_datetime(message_id):
         message_id = message_id.decode("utf8")
     milliseconds, seq = map(int, message_id.split("-"))
     # Treat the sequence value as additional microseconds to ensure correct sequencing
-    microseconds = (milliseconds % 1000 * 1000) + seq
-    dt = datetime.utcfromtimestamp(milliseconds // 1000).replace(
-        microsecond=microseconds, tzinfo=timezone.utc
+    microseconds = (milliseconds % 1000 * 1000) + min(seq, 999)
+    return datetime.fromtimestamp(milliseconds // 1000, tz=timezone.utc).replace(
+        microsecond=microseconds
     )
-    return dt
 
 
 def datetime_to_redis_steam_id(dt: datetime) -> str:

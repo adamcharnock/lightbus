@@ -1,4 +1,5 @@
 """Utility functions relating to bus creation"""
+
 import logging
 import os
 import sys
@@ -95,14 +96,17 @@ def create_client(
     process_name = COMMAND_PARSED_ARGS.get("process_name", None) or process_name
 
     if config is None:
-        config = load_config(
-            from_file=config_file, service_name=service_name, process_name=process_name
-        )
+        config = load_config(from_file=config_file)
 
     if isinstance(config, Mapping):
         config = Config.load_dict(config or {})
     elif isinstance(config, RootConfig):
         config = Config(config)
+
+    if service_name:
+        config._config.set_service_name(service_name)
+    if process_name:
+        config._config.set_process_name(process_name)
 
     transport_registry = kwargs.pop("transport_registry", None) or TransportRegistry().load_config(
         config

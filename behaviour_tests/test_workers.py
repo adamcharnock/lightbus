@@ -178,6 +178,22 @@ def test_names_from_arguments_environment_and_configuration(
         assert names() == (f"{expected}-handle", expected)
 
 
+@pytest.mark.fixed_after_1_3_0a6
+def test_names_with_configuration_in_code(service, redis_client, wait_until_listening):
+    """The names are used, however create() gets its configuration"""
+    service.start_worker(f"""
+bus = lightbus.create({service.config()}, service_name="from_code", process_name="from_code")
+
+@bus.client.on_start()
+def on_start(**kwargs):
+    bus.my.shop.order_placed.listen(lambda event, order_id: None, listener_name="handle")
+""")
+    wait_until_listening(events=1)
+    [group] = redis_client.xinfo_groups("my.shop.*:stream")
+    [consumer] = redis_client.xinfo_consumers("my.shop.*:stream", group["name"])
+    assert (group["name"], consumer["name"]) == (b"from_code-handle", b"from_code")
+
+
 def test_names_with_placeholders(service):
     result = service.run_client("""
         import os, socket
