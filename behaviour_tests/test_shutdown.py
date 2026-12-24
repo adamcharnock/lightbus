@@ -1,4 +1,5 @@
 """How workers and clients stop"""
+
 from signal import SIGINT, SIGTERM
 
 import pytest
@@ -85,8 +86,7 @@ def test_worker_cancels_async_handler(service, redis_client, wait_until_listenin
 
 def test_worker_with_bus_clients_in_threads_stops(service, wait_until_listening):
     """Threads which used the bus have a client of their own, which must be closed too"""
-    worker = service.start_worker(
-        """
+    worker = service.start_worker("""
         bus = lightbus.create()
         bus.client.register_api(ShopApi())
 
@@ -97,8 +97,7 @@ def test_worker_with_bus_clients_in_threads_stops(service, wait_until_listening)
         def handle(event, order_id):
             bus.my.shop.order_shipped.fire(order_id=order_id)
             record("handled")
-        """
-    )
+        """)
     wait_until_listening(events=1, rpcs=1)
     service.run_client("for i in range(20): bus.my.shop.order_placed.fire(order_id=i)")
     service.wait_for_records("handled", 20)
@@ -109,22 +108,19 @@ def test_worker_with_bus_clients_in_threads_stops(service, wait_until_listening)
 @pytest.mark.parametrize("define", ["def", "async def"])
 @pytest.mark.parametrize("hook", ["on_start", "before_worker_start"])
 def test_error_in_start_hook_stops_the_worker(service, define, hook):
-    worker = service.start_worker(
-        f"""
+    worker = service.start_worker(f"""
         bus = lightbus.create()
 
         @bus.client.{hook}()
         {define} on_start(**kwargs):
             raise ValueError("Cannot start")
-        """
-    )
+        """)
     assert worker.wait() == 1
     assert "ValueError: Cannot start" in worker.output
 
 
 def test_client_closes_its_connections(service, redis_client):
-    client = service.start_client(
-        """
+    client = service.start_client("""
         bus.my.shop.order_placed.fire(order_id=1)
         bus.client.close()
         try:
@@ -134,8 +130,7 @@ def test_client_closes_its_connections(service, redis_client):
         wait_until_released("client")
         import os
         os._exit(0)
-        """
-    )
+        """)
     service.wait_for_records("closed")
     others = lambda: len(redis_client.client_list()) - 1
     wait_for(lambda: others() == 0, message="connections to close")
@@ -144,12 +139,10 @@ def test_client_closes_its_connections(service, redis_client):
 
 
 def test_client_exits_without_close(service):
-    client = service.start_client(
-        """
+    client = service.start_client("""
         bus.my.shop.order_placed.fire(order_id=1)
         record("fired")
         sys.exit(3)
-        """
-    )
+        """)
     assert client.wait() == 3
     assert "Traceback" not in client.output

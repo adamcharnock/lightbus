@@ -1,0 +1,174 @@
+{
+  "int": {
+    "type": "integer"
+  },
+  "float": {
+    "type": "number"
+  },
+  "str": {
+    "type": "string"
+  },
+  "bool": {
+    "type": "boolean"
+  },
+  "bytes": {
+    "type": "string"
+  },
+  "None": {
+    "type": "null"
+  },
+  "typing.Any": {},
+  "list": {
+    "type": "array"
+  },
+  "dict": {
+    "type": "object"
+  },
+  "tuple": {
+    "type": "array"
+  },
+  "set": {
+    "type": "array"
+  },
+  "decimal.Decimal": {
+    "type": "string",
+    "pattern": "^-?\\d+(\\.\\d+)?$"
+  },
+  "datetime.datetime": {
+    "type": "string",
+    "format": "date-time"
+  },
+  "datetime.date": {
+    "type": "string",
+    "format": "date"
+  },
+  "uuid.UUID": {
+    "type": "string"
+  },
+  "complex": {
+    "type": "string"
+  },
+  "Colour": {
+    "type": "string",
+    "enum": [
+      "red",
+      "blue"
+    ]
+  },
+  "Point": {
+    "type": "object",
+    "title": "Point",
+    "properties": {
+      "x": {
+        "type": "integer"
+      },
+      "y": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      }
+    },
+    "required": [
+      "x"
+    ],
+    "additionalProperties": false
+  },
+  "Data": {
+    "type": "object",
+    "title": "Data",
+    "properties": {
+      "point": {
+        "type": "object",
+        "title": "Point",
+        "properties": {
+          "x": {
+            "type": "integer"
+          },
+          "y": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          }
+        },
+        "required": [
+          "x"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "required": [
+      "point"
+    ],
+    "additionalProperties": false
+  },
+  "Custom": {},
+  "typing.Optional[int]": {
+    "anyOf": [
+      {
+        "type": "integer"
+      },
+      {
+        "type": "null"
+      }
+    ]
+  },
+  "typing.Union[int, str]": {
+    "anyOf": [
+      {
+        "type": "integer"
+      },
+      {
+        "type": "string"
+      }
+    ]
+  },
+  "typing.List[int]": {
+    "type": "array",
+    "items": {
+      "type": "integer"
+    }
+  },
+  "typing.Dict[str, int]": {
+    "type": "object",
+    "additionalProperties": {
+      "type": "integer"
+    }
+  },
+  "typing.Tuple[int, str]": {
+    "type": "array",
+    "maxItems": 2,
+    "minItems": 2,
+    "prefixItems": [
+      {
+        "type": "integer"
+      },
+      {
+        "type": "string"
+      }
+    ]
+  },
+  "typing.Set[int]": {
+    "type": "array",
+    "items": {
+      "type": "integer"
+    }
+  },
+  "list[int]": {
+    "type": "array",
+    "items": {
+      "type": "integer"
+    }
+  }
+}

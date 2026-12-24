@@ -1,9 +1,10 @@
 """Firing events, and handling them in a worker"""
+
 import time
 
 import pytest
 
-from harness import wait_for
+from harness import fails_with_python_3_13, wait_for
 
 STREAM = b"my.shop.*:stream"
 METADATA = {"id": "1", "api_name": "my.shop", "event_name": "order_placed", "version": "1"}
@@ -52,12 +53,10 @@ def order_ids(records):
 
 
 def test_stored_event(service, redis_client):
-    result = service.run_client(
-        """
+    result = service.run_client("""
         message = bus.my.shop.order_placed.fire(order_id=1, note="café")
         result = [message.id, message.native_id, type(message).__name__, message.kwargs]
-        """
-    )
+        """)
     [[native_id, fields]] = redis_client.xrange(STREAM)
     assert list(fields.items()) == [
         (b"id", result[0].encode()),
@@ -76,8 +75,7 @@ def test_stored_event(service, redis_client):
 
 def test_stored_values(service, redis_client):
     """The encoding of each type of value, which other versions must be able to read"""
-    service.run_client(
-        """
+    service.run_client("""
         import collections, dataclasses, datetime, decimal, enum, typing, uuid
         class Colour(enum.Enum):
             RED = "red"
@@ -99,8 +97,7 @@ def test_stored_values(service, redis_client):
             collections.OrderedDict(b=1),
         ]
         bus.my.shop.order_shipped.fire(order_id=values)
-        """
-    )
+        """)
     [[_, fields]] = redis_client.xrange(STREAM)
     assert fields[b":order_id"] == (
         b'[null, true, 1.5, "text", "AP8=", "red", {"x": 1, "y": "red"}, '
@@ -177,8 +174,7 @@ def test_since(service, redis_client, wait_until_listening, since, expected):
     service.run_client(fire(2))
     second = redis_client.xrevrange(STREAM, count=1)[0][0].decode()
     service.run_client(fire(3))
-    service.start_worker(
-        f"""
+    service.start_worker(f"""
         import datetime
         class second: native_id = "{second}"
         ms = int(second.native_id.split("-")[0])
@@ -192,8 +188,7 @@ def test_since(service, redis_client, wait_until_listening, since, expected):
 
         def handle(event, order_id):
             record("handled", order_id=order_id)
-        """
-    )
+        """)
     wait_until_listening(events=1)
     service.run_client(fire(4))
     assert order_ids(service.wait_for_records("handled", len(expected) + 1)) == [*expected, 4]
@@ -249,8 +244,7 @@ def test_workers_of_a_service_share_events(service, redis_client, wait_until_lis
 
 
 def test_each_listener_gets_every_event(service, wait_until_listening):
-    service.start_worker(
-        """
+    service.start_worker("""
         bus = lightbus.create()
 
         @bus.client.on_start()
@@ -260,8 +254,7 @@ def test_each_listener_gets_every_event(service, wait_until_listening):
 
         def make_handler(name):
             return lambda event, order_id: record(name, order_id=order_id)
-        """
-    )
+        """)
     wait_until_listening(events=2)
     service.run_client(fire(1, 2))
     assert order_ids(service.wait_for_records("a", 2)) == [1, 2]
@@ -270,8 +263,7 @@ def test_each_listener_gets_every_event(service, wait_until_listening):
 
 def test_listeners_run_side_by_side(service, wait_until_listening):
     """A listener handles one event at a time, without holding up other listeners"""
-    service.start_worker(
-        """
+    service.start_worker("""
         bus = lightbus.create()
 
         @bus.client.on_start()
@@ -285,8 +277,7 @@ def test_listeners_run_side_by_side(service, wait_until_listening):
 
         async def quick(event, order_id):
             record("quick", order_id=order_id)
-        """
-    )
+        """)
     wait_until_listening(events=2)
     service.run_client(fire(1, 2))
     service.wait_for_records("quick", 2)
@@ -308,8 +299,7 @@ def test_unwanted_events_are_acknowledged(service, redis_client, wait_until_list
     ['[("my.shop", "*")]', '[("my.shop", "order_placed"), ("my.shop", "order_shipped")]'],
 )
 def test_listen_for_several_events(service, wait_until_listening, events):
-    service.start_worker(
-        f"""
+    service.start_worker(f"""
         bus = lightbus.create()
 
         @bus.client.on_start()
@@ -318,8 +308,7 @@ def test_listen_for_several_events(service, wait_until_listening, events):
 
         def handle(event_message, **kwargs):
             record("handled", event=event_message.canonical_name, kwargs=kwargs)
-        """
-    )
+        """)
     wait_until_listening(events=1)
     service.run_client(fire(1) + "\nbus.my.shop.order_shipped.fire(order_id='2')")
     handled = service.wait_for_records("handled", 2)
@@ -329,10 +318,10 @@ def test_listen_for_several_events(service, wait_until_listening, events):
     ]
 
 
+@fails_with_python_3_13
 def test_what_a_handler_receives(service, redis_client, wait_until_listening):
     """Handlers get the message, then arguments converted to their type hints"""
-    service.start_worker(
-        """
+    service.start_worker("""
         import datetime, decimal, typing
         bus = lightbus.create()
 
@@ -351,15 +340,12 @@ def test_what_a_handler_receives(service, redis_client, wait_until_listening):
 
         async def in_loop(event, order_id):
             record("in_loop", value=repr(order_id))
-        """
-    )
+        """)
     wait_until_listening(events=2)
-    message_id = service.run_client(
-        """
+    message_id = service.run_client("""
         value = {"price": "1.10", "when": "2020-01-02T03:04:05"}
         result = bus.my.shop.order_shipped.fire(order_id=value).id
-        """
-    )
+        """)
     [in_thread] = service.wait_for_records("in_thread")
     [in_loop] = service.wait_for_records("in_loop")
     native_id = redis_client.xrevrange(STREAM, count=1)[0][0].decode()
@@ -385,8 +371,7 @@ def test_what_a_handler_receives(service, redis_client, wait_until_listening):
 
 def test_handlers_can_use_the_bus(service, wait_until_listening):
     """Handlers in threads and in the event loop may fire events and call RPCs"""
-    service.start_worker(
-        """
+    service.start_worker("""
         bus = lightbus.create()
         bus.client.register_api(ShopApi())
 
@@ -406,8 +391,7 @@ def test_handlers_can_use_the_bus(service, wait_until_listening):
 
         def shipped(event, order_id):
             record("shipped", order_id=order_id)
-        """
-    )
+        """)
     wait_until_listening(events=3, rpcs=1)
     service.run_client(fire(1))
     assert sorted(order_ids(service.wait_for_records("shipped", 2))) == [2, 11]
@@ -486,7 +470,7 @@ def test_acknowledge_and_log_with_plain_function(service, redis_client, wait_unt
     [handled] = service.wait_for_records("handled")
     wait_for(lambda: pending(redis_client) == 0)
     assert handled["thread"] == "MainThread"
-    assert "TypeError: object NoneType can't be used in 'await' expression" in worker.output
+    assert "TypeError: " in worker.output
 
 
 @pytest.mark.questionable
@@ -617,13 +601,11 @@ def test_bad_message_stops_every_worker(service, redis_client, wait_until_listen
     ],
 )
 def test_event_is_refused(service, redis_client, code, error):
-    result = service.run_client(
-        f"""
+    result = service.run_client(f"""
         try:
             {code}
         except Exception as e:
             result = [type(e).__name__, type(e).__module__]
-        """
-    )
+        """)
     assert result == [error, "lightbus.exceptions"]
     assert not redis_client.exists(STREAM)

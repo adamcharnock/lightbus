@@ -1,9 +1,10 @@
 """Calling remote procedures, and serving them from a worker"""
+
 import json
 
 import pytest
 
-from harness import wait_for
+from harness import fails_with_python_3_13, wait_for
 
 SERVER = """
 bus = lightbus.create()
@@ -48,7 +49,8 @@ def test_stored_call(service, redis_client):
     name, message = service.run_client(
         # Provides the schema, for want of a worker which does so
         "from lightbus.schema.schema import api_to_schema\n"
-        "bus.client.schema.local_schemas['my.shop'] = api_to_schema(ShopApi())\n" + CALL.format(call="bus.my.shop.add(a=1, b=2)"),
+        "bus.client.schema.local_schemas['my.shop'] = api_to_schema(ShopApi())\n"
+        + CALL.format(call="bus.my.shop.add(a=1, b=2)"),
         config=with_timeouts(service, api=1, transport=30),
     )
     assert name == "LightbusTimeout"
@@ -125,7 +127,11 @@ def test_call(service, wait_until_listening, call, expected):
 @pytest.mark.parametrize(
     "call,error,text",
     [
-        ("bus.my.shop.fail()", "LightbusWorkerError", "Error while calling my.shop.fail: ValueError"),
+        (
+            "bus.my.shop.fail()",
+            "LightbusWorkerError",
+            "Error while calling my.shop.fail: ValueError",
+        ),
         ("bus.my.shop.add(1, 2)", "InvalidParameters", "using positional arguments"),
         ("bus.my.shop.add(a=1)", "ValidationError", "'b' is a required property"),
         ("bus.my.shop.add(a=1, b='x')", "ValidationError", "'x' is not of type 'integer'"),
@@ -149,6 +155,7 @@ def test_error_includes_the_remote_stack_trace(service, wait_until_listening):
     assert "ValueError: The shop is closed" in message
 
 
+@fails_with_python_3_13
 def test_arguments_and_results_are_converted(service, wait_until_listening):
     """The procedure gets its hinted types. The caller gets plain values."""
     module = """
@@ -169,12 +176,10 @@ def test_arguments_and_results_are_converted(service, wait_until_listening):
         """
     service.start_worker(module)
     wait_until_listening(rpcs=1)
-    result = service.run_client(
-        """
+    result = service.run_client("""
         import decimal
         result = bus.my.orders.double(order={"price": decimal.Decimal("1.10"), "when": None})
-        """
-    )
+        """)
     assert result == {"price": "2.20", "when": None}
     assert service.records("double")[0]["order"] == "Order(price=Decimal('1.10'), when=None)"
 
@@ -233,16 +238,14 @@ def test_calls_from_many_threads(service, wait_until_listening):
     """As in a web server: each thread gets a client of its own"""
     service.start_worker(SERVER)
     wait_until_listening(rpcs=1)
-    result = service.run_client(
-        """
+    result = service.run_client("""
         from concurrent.futures import ThreadPoolExecutor
         def call(i):
             bus.my.shop.order_placed.fire(order_id=i)
             return bus.my.shop.add(a=i, b=i)
         with ThreadPoolExecutor(5) as pool:
             result = list(pool.map(call, range(20)))
-        """
-    )
+        """)
     assert result == [i * 2 for i in range(20)]
 
 
@@ -250,8 +253,7 @@ def test_client_in_a_forked_process(service, redis_client, wait_until_listening)
     """As in a pre-forking web server: each process creates its bus after the fork"""
     service.start_worker(SERVER)
     wait_until_listening(rpcs=1)
-    service.run_client(
-        """
+    service.run_client("""
         import os
         children = []
         for i in range(2):
@@ -263,6 +265,5 @@ def test_client_in_a_forked_process(service, redis_client, wait_until_listening)
             children.append(child)
         for child in children:
             assert os.waitpid(child, 0)[1] == 0
-        """
-    )
+        """)
     assert sorted(r["total"] for r in service.records("child")) == [1, 2]

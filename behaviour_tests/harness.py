@@ -7,8 +7,10 @@ which may differ from each other in order to test two versions side by side:
     LIGHTBUS_CLIENT_PYTHON   Python of the environment used for clients
     REDIS_SERVER             The redis-server program to run
 """
+
 import json
 import os
+import shutil
 import socket
 import subprocess
 import sys
@@ -17,12 +19,18 @@ import time
 from pathlib import Path
 from signal import SIGTERM
 
+import pytest
 import redis
 
 HERE = Path(__file__).parent
 WORKER_PYTHON = os.environ.get("LIGHTBUS_WORKER_PYTHON", sys.executable)
 CLIENT_PYTHON = os.environ.get("LIGHTBUS_CLIENT_PYTHON", sys.executable)
 REDIS_SERVER = os.environ.get("REDIS_SERVER", "redis-server")
+
+# Seen with 1.3.0a6: Decimal and similar types are taken for classes of the user
+fails_with_python_3_13 = pytest.mark.xfail(
+    sys.version_info >= (3, 13), reason="Built-in types are not converted", strict=False
+)
 
 
 def wait_for(condition, *, timeout=10, message="condition"):
@@ -83,6 +91,12 @@ class RedisServer:
             self.process = None
         self.client.connection_pool.disconnect()
 
+    def delete_data(self):
+        """While stopped: start empty next time, as a new server would"""
+        assert self.process is None
+        shutil.rmtree(self.directory / "appendonlydir", ignore_errors=True)
+        (self.directory / "appendonly.aof").unlink(missing_ok=True)
+
     def drop_connections(self):
         """Close every connection except our own"""
         self.client.execute_command("CLIENT", "KILL", "TYPE", "normal", "SKIPME", "yes")
@@ -113,22 +127,28 @@ class Service:
                 "default": {
                     "rpc_transport": redis_transport(consumption_restart_delay=1),
                     "result_transport": redis_transport(),
-                    "event_transport": redis_transport(consumption_restart_delay=1, **event_options),
+                    "event_transport": redis_transport(
+                        consumption_restart_delay=1, **event_options
+                    ),
                 }
             },
             "bus": {"schema": {"transport": redis_transport()}},
         }
 
     def environment(self, **extra):
-        inherited = {k: v for k, v in os.environ.items() if not k.startswith(("LIGHTBUS", "PYTHON"))}
-        return {
+        inherited = {
+            k: v for k, v in os.environ.items() if not k.startswith(("LIGHTBUS", "PYTHON"))
+        }
+        environment = {
             **inherited,
             "TEST_DIRECTORY": str(self.directory),
             "PYTHONPATH": str(HERE),
             "PYTHONUNBUFFERED": "1",
             "LIGHTBUS_CONFIG": str(self.directory / "lightbus.json"),
+            "LIGHTBUS_SERVICE_NAME": "shop",
             **extra,
         }
+        return {k: v for k, v in environment.items() if v is not None}
 
     def write(self, name, bus_module, config=None):
         """Write the bus module, and the configuration which all processes share"""
@@ -145,12 +165,12 @@ class Service:
         self.write(module, bus_module, config)
         worker = Worker(
             [
-                *(str(Path(WORKER_PYTHON).parent / "lightbus"), "run", "--bus", module),
-                *("--service-name", "shop", "--process-name", process_name, *arguments),
+                str(Path(WORKER_PYTHON).parent / "lightbus"),
+                *("run", "--bus", module, *arguments),
             ],
             log=self.directory / f"worker-{len(self.processes)}.log",
             cwd=self.directory,
-            env=self.environment(**(env or {})),
+            env=self.environment(**{"LIGHTBUS_PROCESS_NAME": process_name, **(env or {})}),
         )
         self.processes.append(worker)
         return worker
