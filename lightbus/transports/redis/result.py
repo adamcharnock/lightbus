@@ -19,7 +19,7 @@ logger = logging.getLogger("lightbus.transports.redis")
 
 
 class RedisResultTransport(RedisTransportMixin, ResultTransport):
-    """ Redis result transport
+    """Redis result transport
 
     For a description of the protocol see https://lightbus.org/reference/protocols/rpc-and-result/
     """
@@ -98,12 +98,12 @@ class RedisResultTransport(RedisTransportMixin, ResultTransport):
         )
         redis_key = self._parse_return_path(return_path)
 
-        with await self.connection_manager() as redis:
-            start_time = time.time()
-            p = redis.pipeline()
-            p.lpush(redis_key, self.serializer(result_message))
-            p.expire(redis_key, timeout=self.result_ttl)
-            await p.execute()
+        redis = await self.connection_manager()
+        start_time = time.time()
+        p = redis.pipeline(transaction=False)
+        p.lpush(redis_key, self.serializer(result_message))
+        p.pexpire(redis_key, int(self.result_ttl * 1000))
+        await p.execute()
 
         logger.debug(
             L(
@@ -121,17 +121,17 @@ class RedisResultTransport(RedisTransportMixin, ResultTransport):
         logger.debug(L("Awaiting Redis result for RPC message: {}", Bold(rpc_message)))
         redis_key = self._parse_return_path(return_path)
 
-        with await self.connection_manager() as redis:
-            start_time = time.time()
-            result = None
-            while not result:
-                # Sometimes blpop() will return None in the case of timeout or
-                # cancellation. We therefore perform this step with a loop to catch
-                # this. A more elegant solution is welcome.
-                # TODO: RPC & result Transports should not be applying a timeout, leave
-                #       this to the client which coordinates between the two
-                result = await redis.blpop(redis_key, timeout=self.rpc_timeout)
-            _, serialized = result
+        redis = await self.connection_manager()
+        start_time = time.time()
+        result = None
+        while not result:
+            # Sometimes blpop() will return None in the case of timeout or
+            # cancellation. We therefore perform this step with a loop to catch
+            # this. A more elegant solution is welcome.
+            # TODO: RPC & result Transports should not be applying a timeout, leave
+            #       this to the client which coordinates between the two
+            result = await redis.blpop(redis_key, timeout=self.rpc_timeout)
+        _, serialized = result
 
         result_message = self.deserializer(
             serialized, api_name=rpc_message.api_name, procedure_name=rpc_message.procedure_name

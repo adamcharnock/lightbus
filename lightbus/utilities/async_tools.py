@@ -7,8 +7,6 @@ from time import time
 from typing import Coroutine, TYPE_CHECKING
 import datetime
 
-from lightbus_vendored import aioredis
-
 from lightbus.exceptions import CannotBlockHere, LightbusShutdownInProgress
 
 if TYPE_CHECKING:
@@ -71,22 +69,10 @@ async def cancel(*tasks):
         except asyncio.CancelledError:
             pass
         except Exception as e:
-            # aioredis hides errors which occurred within a pipline
-            # by wrapping them up in a PipelineError. So see if that is
-            # the case here
-            if (
-                # An aioredis pipeline error
-                isinstance(e, aioredis.PipelineError)
-                # Where one of the errors that caused it was a CancelledError
-                and len(e.args) > 1
-                and asyncio.CancelledError in map(type, e.args[1])
-            ):
-                pass
-            else:
-                # If there was an exception, and this is the first
-                # exception we've seen, then stash it away for later
-                if ex is None:
-                    ex = e
+            # If there was an exception, and this is the first
+            # exception we've seen, then stash it away for later
+            if ex is None:
+                ex = e
 
     # Now raise the first exception we saw, if any
     if ex:

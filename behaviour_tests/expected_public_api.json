@@ -2607,13 +2607,6 @@
       ],
       "members": {}
     },
-    "LightbusShutdownInProgress": {
-      "bases": [
-        "LightbusException",
-        "Exception"
-      ],
-      "members": {}
-    },
     "RedisEventMessage": {
       "bases": [
         "EventMessage",

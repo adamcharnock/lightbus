@@ -553,15 +553,16 @@ def test_deleted_event_of_killed_worker(service, redis_client, wait_until_listen
     assert worker.is_running()
 
 
-@pytest.mark.questionable
-def test_deleted_event_stops_restarted_worker(service, redis_client, wait_until_listening):
-    """With the same process name, the worker cannot start while the event is pending"""
+@pytest.mark.fixed_after_1_3_0a6
+def test_deleted_event_of_restarted_worker(service, redis_client, wait_until_listening):
+    """The same worker starts again, and forgets an event which was trimmed from the stream"""
     kill_worker_and_delete_its_event(service, redis_client, wait_until_listening)
-    for _ in range(2):
-        worker = service.start_worker(SLOW_LISTENER)
-        assert worker.wait() == 1
-        assert "TypeError: 'NoneType' object is not iterable" in worker.output
-        assert pending(redis_client) == 1
+    service.release("2")
+    worker = service.start_worker(SLOW_LISTENER)
+    wait_for(lambda: pending(redis_client) == 0)
+    service.run_client(fire(2))
+    assert order_ids(service.wait_for_records("handled")) == [2]
+    assert worker.is_running()
 
 
 @pytest.mark.questionable

@@ -3,13 +3,12 @@ import logging
 from datetime import datetime, timezone
 from typing import Optional, Mapping
 
-from lightbus_vendored import aioredis
-from lightbus_vendored.aioredis import Redis, ConnectionsPool, ReplyError, ConnectionClosedError
-
-from lightbus_vendored.aioredis.util import decode
+import redis
+from redis.asyncio import ConnectionPool, Redis
 
 from lightbus.transports.base import EventMessage
-from lightbus.exceptions import LightbusException, TransportIsClosed, LightbusShutdownInProgress
+from lightbus.exceptions import LightbusException, TransportIsClosed
+from lightbus.transports.redis.connection import create_redis_client, use_redis_pool
 from lightbus.utilities.frozendict import frozendict
 
 logger = logging.getLogger("lightbus.transports.redis")
@@ -58,7 +57,8 @@ def normalise_since_value(since):
 
 
 def redis_steam_id_to_datetime(message_id):
-    message_id = decode(message_id, "utf8")
+    if isinstance(message_id, bytes):
+        message_id = message_id.decode("utf8")
     milliseconds, seq = map(int, message_id.split("-"))
     # Treat the sequence value as additional microseconds to ensure correct sequencing
     microseconds = (milliseconds % 1000 * 1000) + seq
@@ -121,40 +121,30 @@ class RedisTransportMixin:
         else:
             # Use the provided connection
 
-            if isinstance(redis_pool, (ConnectionsPool,)):
-                # If they've passed a raw pool then wrap it up in a Redis object.
-                # aioredis.create_redis_pool() normally does this for us.
-                redis_pool = Redis(redis_pool)
-            if not isinstance(redis_pool, (Redis,)):
+            pool = redis_pool.connection_pool if isinstance(redis_pool, Redis) else redis_pool
+            if not isinstance(pool, ConnectionPool):
                 raise InvalidRedisPool(
-                    "Invalid Redis connection provided: {}. If unsure, use aioredis.create_redis_pool() to "
-                    "create your redis connection.".format(redis_pool)
+                    f"Invalid Redis connection provided: {redis_pool}. Provide an instance of "
+                    "redis.asyncio.Redis or redis.asyncio.ConnectionPool."
                 )
-            if not isinstance(redis_pool._pool_or_conn, (ConnectionsPool,)):
+            if isinstance(redis_pool, Redis) and redis_pool.single_connection_client:
                 raise InvalidRedisPool(
-                    "The provided redis connection is backed by a single connection, rather than a "
-                    "pool of connections. This will lead to lightbus deadlocks and is unsupported. "
-                    "If unsure, use aioredis.create_redis_pool() to create your redis connection."
+                    "The provided redis client uses a single connection, rather than a "
+                    "pool of connections. This will lead to lightbus deadlocks and is unsupported."
                 )
 
-            # Determine the connection parameters from the given pool
-            # (we will need these in other to create new pools for other threads)
+            parameters = pool.connection_kwargs
             self.connection_parameters = dict(
-                address=redis_pool.address,
-                db=redis_pool.db,
-                password=redis_pool._pool_or_conn._password,
-                encoding=redis_pool.encoding,
-                minsize=redis_pool._pool_or_conn.minsize,
-                maxsize=redis_pool._pool_or_conn.maxsize,
-                ssl=redis_pool._pool_or_conn._ssl,
-                parser=redis_pool._pool_or_conn._parser_class,
-                timeout=redis_pool._pool_or_conn._create_connection_timeout,
-                connection_cls=redis_pool._pool_or_conn._connection_cls,
+                address=parameters.get("path")
+                or (parameters.get("host", "localhost"), parameters.get("port", 6379)),
+                db=parameters.get("db"),
+                password=parameters.get("password"),
+                maxsize=pool.max_connections,
             )
-
-            self._redis_pool = redis_pool
+            self._redis_pool = use_redis_pool(pool)
 
     async def connection_manager(self) -> Redis:
+        """Get the Redis client. It takes a connection from its pool for each command."""
         if self._closed:
             # This was first caught when the state plugin tried to send a
             # message to the bus on upon the after_worker_stopped stopped event.
@@ -163,25 +153,8 @@ class RedisTransportMixin:
             )
 
         if not self._redis_pool:
-            self._redis_pool = await aioredis.create_redis_pool(**self.connection_parameters)
-
-        try:
-            internal_pool = self._redis_pool._pool_or_conn
-            if hasattr(internal_pool, "size") and hasattr(internal_pool, "maxsize"):
-                if internal_pool.size == internal_pool.maxsize:
-                    logging.critical(
-                        "Redis pool has reached maximum size. It is possible that this will recover normally, "
-                        "you may have more event listeners than connections available to the Redis pool. "
-                        "You can increase the redis pool size by specifying the `maxsize` "
-                        "parameter in each of the Redis transport configuration sections. Current maxsize is: {}"
-                        "".format(self.connection_parameters.get("maxsize"))
-                    )
-
-            return await self._redis_pool
-        except aioredis.PoolClosedError:
-            raise LightbusShutdownInProgress(
-                "Redis connection pool has been closed. Assuming shutdown in progress."
-            )
+            self._redis_pool = create_redis_client(**self.connection_parameters)
+        return self._redis_pool
 
     async def close(self):
         self._closed = True
@@ -189,18 +162,14 @@ class RedisTransportMixin:
             await self._close_redis_pool()
 
     async def _close_redis_pool(self):
-        self._redis_pool.close()
-        await self._redis_pool.wait_closed()
-        # In Python >= 3.7 the redis connections do not actually get
-        # immediately closed following the above call to wait_closed().
-        # If you need to be sure the the connections have closed the
-        # a call to `await asyncio.sleep(0.001)` does the trick
+        await self._redis_pool.connection_pool.disconnect()
         del self._redis_pool
 
     def __str__(self):
         if self._redis_pool:
-            conn = self._redis_pool.connection
-            return f"redis://{conn.address[0]}:{conn.address[1]}/{conn.db}"
+            parameters = self._redis_pool.connection_pool.connection_kwargs
+            address = parameters.get("path") or f"{parameters['host']}:{parameters['port']}"
+            return f"redis://{address}/{parameters.get('db') or 0}"
         else:
             return self.connection_parameters.get("address", "Unknown URL")
 
@@ -210,9 +179,12 @@ async def retry_on_redis_connection_failure(fn, *, args=tuple(), retry_delay: in
     while True:
         try:
             return await fn(*args)
-        except (ConnectionClosedError, ConnectionResetError):
-            # ConnectionClosedError is from lightbus_vendored.aioredis. However, sometimes the connection
-            # can die outside of aioredis, in which case we get a builtin ConnectionResetError.
+        except redis.exceptions.BusyLoadingError:
+            logger.warning(
+                f"Redis server is still loading, retrying " f"in {retry_delay} seconds..."
+            )
+            await asyncio.sleep(retry_delay)
+        except (redis.ConnectionError, ConnectionResetError):
             logger.warning(
                 f"Redis connection lost while {action}, reconnecting "
                 f"in {retry_delay} seconds..."
@@ -223,11 +195,3 @@ async def retry_on_redis_connection_failure(fn, *, args=tuple(), retry_delay: in
                 f"Redis connection refused while {action}, retrying " f"in {retry_delay} seconds..."
             )
             await asyncio.sleep(retry_delay)
-        except ReplyError as e:
-            if "LOADING" in str(e):
-                logger.warning(
-                    f"Redis server is still loading, retrying " f"in {retry_delay} seconds..."
-                )
-                await asyncio.sleep(retry_delay)
-            else:
-                raise

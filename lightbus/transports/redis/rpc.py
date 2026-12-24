@@ -3,8 +3,7 @@ import logging
 import time
 from typing import Mapping, Sequence, TYPE_CHECKING
 
-from lightbus_vendored.aioredis import PipelineError, ConnectionClosedError, ReplyError
-from lightbus_vendored.aioredis.util import decode
+from redis import RedisError
 
 from lightbus.transports.base import RpcTransport, RpcMessage, Api
 from lightbus.exceptions import TransportIsClosed
@@ -107,7 +106,7 @@ class RedisRpcTransport(RedisTransportMixin, RpcTransport):
             try:
                 await self._call_rpc(rpc_message, queue_key, expiry_key)
                 break
-            except (PipelineError, ConnectionClosedError, ConnectionResetError) as e:
+            except (RedisError, ConnectionResetError) as e:
                 if not last_try:
                     logger.debug(
                         f"Retrying sending of message. Will retry {try_number} more times. "
@@ -127,16 +126,16 @@ class RedisRpcTransport(RedisTransportMixin, RpcTransport):
         )
 
     async def _call_rpc(self, rpc_message: RpcMessage, queue_key, expiry_key):
-        with await self.connection_manager() as redis:
-            p = redis.pipeline()
-            p.rpush(key=queue_key, value=self.serializer(rpc_message))
-            p.set(expiry_key, 1)
-            # TODO: Ditch this somehow. We kind of need the ApiConfig here, but a transports can be
-            #       used for multiple APIs. So we could pass it in for each use of the transports,
-            #       but even then it doesn't work for the event listening. This is because an event listener
-            #       can span multiple APIs
-            p.expire(expiry_key, timeout=self.rpc_timeout)
-            await p.execute()
+        redis = await self.connection_manager()
+        p = redis.pipeline(transaction=False)
+        p.rpush(queue_key, self.serializer(rpc_message))
+        p.set(expiry_key, 1)
+        # TODO: Ditch this somehow. We kind of need the ApiConfig here, but a transports can be
+        #       used for multiple APIs. So we could pass it in for each use of the transports,
+        #       but even then it doesn't work for the event listening. This is because an event listener
+        #       can span multiple APIs
+        p.pexpire(expiry_key, int(self.rpc_timeout * 1000))
+        await p.execute()
 
     async def consume_rpcs(self, apis: Sequence[Api]) -> Sequence[RpcMessage]:
         """Consume RPCs for the given APIs"""
@@ -162,38 +161,21 @@ class RedisRpcTransport(RedisTransportMixin, RpcTransport):
             )
         )
 
-        with await self.connection_manager() as redis:
-            try:
-                try:
-                    stream, data = await redis.blpop(*queue_keys)
-                except RuntimeError:
-                    # For some reason aio-redis likes to eat the CancelledError and
-                    # turn it into a Runtime error:
-                    # https://github.com/aio-libs/aioredis/blob/9f5964/aioredis/connection.py#L184
-                    raise asyncio.CancelledError(
-                        "aio-redis task was cancelled and decided it should be a RuntimeError"
-                    )
-            except asyncio.CancelledError:
-                # We need to manually close the connection here otherwise the aioredis
-                # pool will emit warnings saying that this connection still has pending
-                # commands (i.e. the above blocking pop)
-                logger.debug("Closing redis connection")
-                redis.close()
-                raise
+        redis = await self.connection_manager()
+        stream, data = await redis.blpop(queue_keys)
+        stream = stream.decode("utf8")
+        rpc_message = self.deserializer(data)
+        expiry_key = f"rpc_expiry_key:{rpc_message.id}"
+        key_deleted = await redis.delete(expiry_key)
 
-            stream = decode(stream, "utf8")
-            rpc_message = self.deserializer(data)
-            expiry_key = f"rpc_expiry_key:{rpc_message.id}"
-            key_deleted = await redis.delete(expiry_key)
+        if not key_deleted:
+            return []
 
-            if not key_deleted:
-                return []
-
-            logger.debug(
-                LBullets(
-                    L("⬅ Received RPC message on stream {}", Bold(stream)),
-                    items=dict(**rpc_message.get_metadata(), kwargs=rpc_message.get_kwargs()),
-                )
+        logger.debug(
+            LBullets(
+                L("⬅ Received RPC message on stream {}", Bold(stream)),
+                items=dict(**rpc_message.get_metadata(), kwargs=rpc_message.get_kwargs()),
             )
+        )
 
-            return [rpc_message]
+        return [rpc_message]

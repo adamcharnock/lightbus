@@ -209,7 +209,9 @@ class Service:
     def records(self, what=None):
         """What the processes told us with record()"""
         path = self.directory / "records"
-        lines = path.read_text().splitlines() if path.exists() else []
+        text = path.read_text() if path.exists() else ""
+        # Leave out a last line which is still being written
+        lines = text[: text.rfind("\n") + 1].splitlines()
         found = [json.loads(line) for line in lines]
         return [r for r in found if what in (None, r["what"])]
 

@@ -1,0 +1,216 @@
+"""Connections to Redis, made with the redis-py library"""
+
+import asyncio
+import logging
+from ssl import SSLContext
+from types import SimpleNamespace
+from typing import Optional, Tuple, Union
+from urllib.parse import parse_qsl, urlparse
+
+import redis
+from redis.asyncio import ConnectionPool, Redis
+from redis.asyncio.connection import Connection, SSLConnection, UnixDomainSocketConnection
+
+logger = logging.getLogger("lightbus.transports.redis")
+
+# Either (host, port), or the path of a unix socket
+Address = Union[Tuple[str, int], str]
+
+
+class RedisConnectionPool(ConnectionPool):
+    """A pool of connections. Whoever asks for one while all are in use will wait.
+
+    We do not use the BlockingConnectionPool of redis-py for this. In version 5.0 it blocks for
+    ever once a connection cannot be made.
+    """
+
+    def __init__(self, *, max_connections: int, **kwargs):
+        super().__init__(max_connections=max_connections, **kwargs)
+        self._free = asyncio.Semaphore(max_connections)
+        self._handed_out = set()
+
+    async def get_connection(self, *args, **kwargs):
+        if self._free.locked():
+            logger.critical(
+                "Redis pool has reached maximum size. It is possible that this will recover "
+                "normally, you may have more event listeners than connections available to the "
+                "Redis pool. You can increase the redis pool size by specifying the `maxsize` "
+                "parameter in each of the Redis transport configuration sections. Current maxsize "
+                f"is: {self.max_connections}"
+            )
+        await self._free.acquire()
+        try:
+            connection = await super().get_connection(*args, **kwargs)
+            try:
+                await self._reopen_if_closed(connection)
+            except BaseException:
+                await super().release(connection)
+                raise
+        except BaseException:
+            self._free.release()
+            raise
+        self._handed_out.add(connection)
+        return connection
+
+    async def _reopen_if_closed(self, connection):
+        """Connect again if Redis closed the connection while it was idle
+
+        The checks of redis-py do not always notice this, and then the next command would fail.
+        """
+        # The event loop needs two turns: one to look at the socket, one to pass on what it saw
+        await asyncio.sleep(0)
+        await asyncio.sleep(0)
+        reader = connection._reader  # pylint: disable=protected-access
+        if reader.at_eof() or reader.exception():
+            await connection.disconnect()
+            await connection.connect()
+
+    async def release(self, connection):
+        try:
+            await super().release(connection)
+        finally:
+            if connection in self._handed_out:
+                self._handed_out.remove(connection)
+                self._free.release()
+
+
+class ConnectionMixin:
+    async def connect(self):
+        """Connect, and raise the error of the operating system if that fails
+
+        An error such as ConnectionRefusedError says more than the one of redis-py.
+        """
+        try:
+            await super().connect()
+        except (redis.ConnectionError, redis.TimeoutError) as e:
+            if isinstance(e.__context__, (OSError, asyncio.TimeoutError)):
+                raise e.__context__ from None
+            raise
+
+
+class TCPConnection(ConnectionMixin, Connection):
+    pass
+
+
+class UnixSocketConnection(ConnectionMixin, UnixDomainSocketConnection):
+    pass
+
+
+class TLSConnection(ConnectionMixin, SSLConnection):
+    def __init__(self, *, ssl: Optional[SSLContext] = None, **kwargs):
+        super().__init__(ssl_check_hostname=True, **kwargs)
+        if ssl:
+            # Use the SSLContext given by the user
+            self.ssl_context = SimpleNamespace(get=lambda: ssl)
+
+
+def create_redis_client(
+    address: Union[Address, list],
+    *,
+    db: int = None,
+    password: str = None,
+    ssl: Union[bool, SSLContext, None] = None,
+    maxsize: int = 10,
+    minsize: int = 1,  # pylint: disable=unused-argument
+    timeout: float = None,
+) -> Redis:
+    """Create a Redis client from the `connection_parameters` of a transport
+
+    The address is a URL, the path of a unix socket, or a (host, port) pair. What the URL
+    says has priority over the other parameters. The timeout is for connecting only, as Lightbus
+    needs commands which wait for as long as it takes. Connections are opened when they are
+    needed, so `minsize` has no effect any more.
+    """
+    if isinstance(address, str):
+        address, options = parse_redis_url(address)
+        db = options.get("db", db)
+        password = options.get("password", password)
+        ssl = ssl or options.get("ssl")
+        timeout = options.get("timeout", timeout)
+
+    if isinstance(address, str):
+        connection = dict(connection_class=UnixSocketConnection, path=address)
+    else:
+        host, port = address
+        connection = dict(connection_class=TCPConnection, host=host, port=port)
+        if ssl:
+            context = ssl if isinstance(ssl, SSLContext) else None
+            connection.update(connection_class=TLSConnection, ssl=context)
+
+    if redis.VERSION[0] >= 5:
+        # Later versions of redis-py may prefer version 3 of the protocol. Older ones only know 2.
+        connection["protocol"] = 2
+
+    pool = RedisConnectionPool(
+        db=db or 0,
+        password=password,
+        max_connections=maxsize,
+        socket_timeout=None,
+        socket_connect_timeout=timeout,
+        **connection,
+    )
+    return use_redis_pool(pool)
+
+
+def use_redis_pool(pool: ConnectionPool) -> Redis:
+    client = Redis(connection_pool=pool)
+    # The parsers of redis-py differ between versions, and some fail for events
+    # which are still pending but were already removed from the stream
+    client.set_response_callback("XREADGROUP", _parse_xreadgroup)
+    client.set_response_callback("XCLAIM", _parse_xclaim)
+    return client
+
+
+def parse_redis_url(url: str) -> Tuple[Address, dict]:
+    """Split a URL into the address, and the options `db`, `password`, `ssl` and `timeout`
+
+    The user name in a URL is ignored. Anything without a scheme is the path of a unix socket.
+    """
+    parsed = urlparse(url)
+    if parsed.scheme == "":
+        return url, {}
+    if parsed.scheme not in ("redis", "rediss", "unix"):
+        raise ValueError(f"Unsupported scheme in Redis URL: {parsed.scheme}")
+
+    query = dict(parse_qsl(parsed.query))
+    options = {}
+    db = query.get("db") if parsed.scheme == "unix" else parsed.path[1:] or query.get("db")
+    if db:
+        options["db"] = int(db)
+    if parsed.password or query.get("password"):
+        options["password"] = parsed.password or query["password"]
+    if parsed.scheme == "rediss" or query.get("ssl") == "true":
+        options["ssl"] = True
+    if "timeout" in query:
+        options["timeout"] = float(query["timeout"])
+
+    if parsed.scheme == "unix":
+        return parsed.path, options
+    return (parsed.hostname or "localhost", parsed.port or 6379), options
+
+
+def _parse_xreadgroup(response, **_) -> list:
+    """Make a list of (stream, message id, fields)"""
+    if not response:
+        return []
+    streams = response.items() if isinstance(response, dict) else response
+    return [
+        (stream, message_id, _parse_fields(fields))
+        for stream, messages in streams
+        for message_id, fields in messages
+    ]
+
+
+def _parse_xclaim(response, **_) -> list:
+    """Make a list of (message id, fields)
+
+    Redis before version 7 returns nil in place of a message which is no longer in the stream
+    """
+    return [
+        (message[0], _parse_fields(message[1])) if message else (None, {}) for message in response
+    ]
+
+
+def _parse_fields(fields: Optional[list]) -> dict:
+    fields = fields or []
+    return dict(zip(fields[::2], fields[1::2]))

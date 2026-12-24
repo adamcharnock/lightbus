@@ -40,34 +40,34 @@ class RedisSchemaTransport(RedisTransportMixin, SchemaTransport):
 
     async def store(self, api_name: str, schema: Dict, ttl_seconds: Optional[int]):
         """Store an individual schema"""
-        with await self.connection_manager() as redis:
-            schema_key = self.schema_key(api_name)
+        redis = await self.connection_manager()
+        schema_key = self.schema_key(api_name)
 
-            p = redis.pipeline()
-            p.set(schema_key, json_encode(schema))
-            if ttl_seconds is not None:
-                p.expire(schema_key, ttl_seconds)
-            p.sadd(self.schema_set_key(), api_name)
-            await p.execute()
+        p = redis.pipeline(transaction=False)
+        p.set(schema_key, json_encode(schema))
+        if ttl_seconds is not None:
+            p.pexpire(schema_key, int(ttl_seconds * 1000))
+        p.sadd(self.schema_set_key(), api_name)
+        await p.execute()
 
     async def load(self) -> Dict[str, Dict]:
         """Load all schemas"""
         schemas = {}
-        with await self.connection_manager() as redis:
-            # Get & decode the api names
-            api_names = list(await redis.smembers(self.schema_set_key()))
-            api_names = [api_name.decode("utf8") for api_name in api_names]
+        redis = await self.connection_manager()
+        # Get & decode the api names
+        api_names = list(await redis.smembers(self.schema_set_key()))
+        api_names = [api_name.decode("utf8") for api_name in api_names]
 
-            # Convert the api names into redis keys
-            keys = [self.schema_key(api_name) for api_name in api_names]
+        # Convert the api names into redis keys
+        keys = [self.schema_key(api_name) for api_name in api_names]
 
-            if not keys:
-                return {}
+        if not keys:
+            return {}
 
-            # Get the schemas from the keys
-            encoded_schemas = await redis.mget(*keys)
-            for api_name, schema in zip(api_names, encoded_schemas):
-                # Schema may have expired
-                if schema:
-                    schemas[api_name] = json.loads(schema)
+        # Get the schemas from the keys
+        encoded_schemas = await redis.mget(*keys)
+        for api_name, schema in zip(api_names, encoded_schemas):
+            # Schema may have expired
+            if schema:
+                schemas[api_name] = json.loads(schema)
         return schemas
