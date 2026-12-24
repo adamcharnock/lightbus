@@ -186,8 +186,11 @@ class Soak:
         for name, worker in list(self.workers.items()):
             if not worker.is_running():
                 # Only the first error is the reason. While the worker stops, others can follow.
-                errors = [line for line in worker.output.splitlines() if "ERROR:" in line]
-                reason = errors[0].split("ERROR:")[1].strip()[:60] if errors else "no error shown"
+                lines = worker.output.splitlines()
+                errors = [line.split("ERROR:")[1].strip() for line in lines if "ERROR:" in line]
+                if not errors and "Traceback (most recent call last):" in lines:
+                    errors = [f"while starting, {lines[-1]}"]
+                reason = errors[0][:80] if errors else "no error shown"
                 self.events[f"worker ended by itself: {reason}"] += 1
                 self.keep_log(worker, reason)
                 self.start_worker(name)
