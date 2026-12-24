@@ -38,7 +38,7 @@
         <meta name="lang:search.tokenizer" content="[\s\-]+">
       
       <link rel="shortcut icon" href="../../..">
-      <meta name="generator" content="mkdocs-1.5.2, mkdocs-material-4.6.3">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-4.6.3">
     
     
       
@@ -1275,7 +1275,7 @@ lightbus inspect --api my_company.*
 <p class="admonition-title">Unexpected results when using wildcards?</p>
 <p>You may need to quote wilcard strings in order to prevent your shell expanding them.
 For example:</p>
-<div class="codehilite"><pre><span></span><code>lightbus inspect --api &quot;my_company.*&quot;
+<div class="codehilite"><pre><span></span><code>lightbus inspect --api "my_company.*"
 </code></pre></div>
 
 </div>
@@ -1292,9 +1292,14 @@ value of the <code>email</code> parameter of a fired event:</p>
 <p>You can also query on more complex <strong><a href="https://goessner.net/articles/JsonPath/">JSON path</a> expressions</strong>:</p>
 <div class="highlight"><pre><span></span><code>lightbus inspect --json-path address.city=London
 </code></pre></div>
+<p>Besides <code>=</code> you can use <code>!=</code>, <code>&lt;</code>, <code>&gt;</code>, <code>&lt;=</code> and <code>&gt;=</code>. Quote these, as <code>&lt;</code> and <code>&gt;</code> have a meaning
+for your shell:</p>
+<div class="highlight"><pre><span></span><code>lightbus inspect --json-path "order_id&gt;=100"
+</code></pre></div>
 <h2 id="cache">Cache<a class="headerlink" href="#cache" title="Permanent link">&para;</a></h2>
-<p>This command will maintain an cache of fetched messages in <code>~/.lightbus/</code>. This will 
+<p>This command will maintain a cache of fetched messages in <code>~/.lightbus/</code>. This will 
 speed up subsequent executions and reduce the load on the bus.</p>
+<p>The cache holds the full contents of the events, and is only removed if you delete it.</p>
 <h2 id="option-reference">Option reference<a class="headerlink" href="#option-reference" title="Permanent link">&para;</a></h2>
 <div class="highlight"><pre><span></span><code>$ lightbus inspect -h
 usage: lightbus inspect [-h] [--json-path JSON_SEARCH]
@@ -1307,7 +1312,7 @@ usage: lightbus inspect [-h] [--json-path JSON_SEARCH]
                         [--process-name PROCESS_NAME] [--config FILE]
                         [--log-level LOG_LEVEL]
 
-optional arguments:
+options:
   -h, --help            show this help message and exit
 
 Inspect command arguments:
@@ -1321,10 +1326,10 @@ Inspect command arguments:
                         Find a single event with this broker-native ID
                         (default: None)
   --api API_NAME, -a API_NAME
-                        Find events for this API name. Supports the &#39;*&#39;
+                        Find events for this API name. Supports the '*'
                         wildcard. (default: None)
   --event EVENT_NAME, -e EVENT_NAME
-                        Find events for this event name. Supports the &#39;*&#39;
+                        Find events for this event name. Supports the '*'
                         wildcard. (default: None)
   --version VERSION_NUMBER, -v VERSION_NUMBER
                         Find events with the specified version number. Can be
@@ -1337,7 +1342,7 @@ Inspect command arguments:
                         criteria. May only be used on a single API (default:
                         False)
   --validate, -d        Validate displayed events against the bus schema. Only
-                        available when --format is set to &#39;human&#39;
+                        available when --format is set to 'human'
                         (experimental) (default: False)
   --show-casting, -C    Show how the message values will be casted for each
                         event listener (experimental) (default: False)
@@ -1345,9 +1350,9 @@ Inspect command arguments:
 
 Common arguments:
   --bus BUS_MODULE, -b BUS_MODULE
-                        The bus module to import. Example &#39;bus&#39;,
-                        &#39;my_project.bus&#39;. Defaults to the value of the
-                        LIGHTBUS_MODULE environment variable, or &#39;bus&#39;
+                        The bus module to import. Example 'bus',
+                        'my_project.bus'. Defaults to the value of the
+                        LIGHTBUS_MODULE environment variable, or 'bus'
                         (default: None)
   --service-name SERVICE_NAME, -s SERVICE_NAME
                         Name of service in which this process resides. YOU
@@ -1437,7 +1442,7 @@ Common arguments:
     
       <script src="../../../assets/javascripts/application.c33a9706.js"></script>
       
-      <script>app.initialize({version:"1.5.2",url:{base:"../../.."}})</script>
+      <script>app.initialize({version:"1.6.1",url:{base:"../../.."}})</script>
       
         <script src="../../../static/js/version-select.js"></script>
       

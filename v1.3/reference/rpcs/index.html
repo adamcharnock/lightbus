@@ -38,7 +38,7 @@
         <meta name="lang:search.tokenizer" content="[\s\-]+">
       
       <link rel="shortcut icon" href="../..">
-      <meta name="generator" content="mkdocs-1.5.2, mkdocs-material-4.6.3">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-4.6.3">
     
     
       
@@ -864,6 +864,13 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#timeouts-and-errors" class="md-nav__link">
+    Timeouts and errors
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#type-hints" class="md-nav__link">
     Type hints
   </a>
@@ -1255,6 +1262,13 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#timeouts-and-errors" class="md-nav__link">
+    Timeouts and errors
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#type-hints" class="md-nav__link">
     Type hints
   </a>
@@ -1329,29 +1343,29 @@ classes. They are useful when either:</p>
 <li>You require information from a service</li>
 <li>You wish to wait until a remote procedure has completed an action</li>
 </ul>
-<p><strong>RPCs provide at-most-once delivery semantics.</strong> If you need
-at-least-once semantics you should consder using events instead.</p>
+<p><strong>RPCs provide at-most-once delivery semantics.</strong> Each call is sent once. If you need
+at-least-once semantics you should consider using events instead.</p>
 <h2 id="definition">Definition<a class="headerlink" href="#definition" title="Permanent link">&para;</a></h2>
 <p>As covered in previous sections, you define RPCs as follows:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># bus.py</span>
-<span class="kn">from</span> <span class="nn">lightbus</span> <span class="kn">import</span> <span class="n">Api</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">lightbus</span><span class="w"> </span><span class="kn">import</span> <span class="n">Api</span>
 
 
-<span class="k">class</span> <span class="nc">AuthApi</span><span class="p">(</span><span class="n">Api</span><span class="p">):</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">AuthApi</span><span class="p">(</span><span class="n">Api</span><span class="p">):</span>
 
-    <span class="k">class</span> <span class="nc">Meta</span><span class="p">:</span>
-        <span class="n">name</span> <span class="o">=</span> <span class="s1">&#39;auth&#39;</span>
+    <span class="k">class</span><span class="w"> </span><span class="nc">Meta</span><span class="p">:</span>
+        <span class="n">name</span> <span class="o">=</span> <span class="s1">'auth'</span>
 
-    <span class="k">def</span> <span class="nf">check_password</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">username</span><span class="p">,</span> <span class="n">password</span><span class="p">):</span>
-        <span class="k">return</span> <span class="n">username</span> <span class="o">==</span> <span class="s1">&#39;admin&#39;</span> <span class="ow">and</span> <span class="n">password</span> <span class="o">==</span> <span class="s1">&#39;secret&#39;</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">check_password</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">username</span><span class="p">,</span> <span class="n">password</span><span class="p">):</span>
+        <span class="k">return</span> <span class="n">username</span> <span class="o">==</span> <span class="s1">'admin'</span> <span class="ow">and</span> <span class="n">password</span> <span class="o">==</span> <span class="s1">'secret'</span>
 
-    <span class="k">def</span> <span class="nf">reset_password</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">username</span><span class="p">):</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">reset_password</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">username</span><span class="p">):</span>
         <span class="n">reset_users_password_somehow</span><span class="p">(</span><span class="n">username</span><span class="p">)</span>
 
-    <span class="k">def</span> <span class="nf">get_user</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">username</span><span class="p">):</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">get_user</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">username</span><span class="p">):</span>
         <span class="k">return</span> <span class="n">get_user</span><span class="p">(</span><span class="n">username</span><span class="p">)</span>
 
-    <span class="k">def</span> <span class="nf">promote_to_admin</span><span class="p">(</span><span class="n">username</span><span class="p">):</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">promote_to_admin</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">username</span><span class="p">):</span>
         <span class="n">user</span> <span class="o">=</span> <span class="n">get_user</span><span class="p">(</span><span class="n">username</span><span class="p">)</span>
         <span class="n">user</span><span class="o">.</span><span class="n">admin</span> <span class="o">=</span> <span class="kc">True</span>
         <span class="n">user</span><span class="o">.</span><span class="n">save</span><span class="p">()</span>
@@ -1360,24 +1374,37 @@ at-least-once semantics you should consder using events instead.</p>
 <p>RPCs are called simply as follows:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># Anywhere in your code</span>
 
-<span class="c1"># Import your project&#39;s bus instance</span>
-<span class="kn">from</span> <span class="nn">bus</span> <span class="kn">import</span> <span class="n">bus</span>
+<span class="c1"># Import your project's bus instance</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">bus</span><span class="w"> </span><span class="kn">import</span> <span class="n">bus</span>
 
 <span class="c1"># Call the RPC</span>
-<span class="n">is_valid</span> <span class="o">=</span> <span class="n">bus</span><span class="o">.</span><span class="n">auth</span><span class="o">.</span><span class="n">check_password</span><span class="p">(</span><span class="n">username</span><span class="o">=</span><span class="s2">&quot;adam&quot;</span><span class="p">,</span> <span class="n">password</span><span class="o">=</span><span class="s2">&quot;secr3t&quot;</span><span class="p">)</span>
+<span class="n">is_valid</span> <span class="o">=</span> <span class="n">bus</span><span class="o">.</span><span class="n">auth</span><span class="o">.</span><span class="n">check_password</span><span class="p">(</span><span class="n">username</span><span class="o">=</span><span class="s2">"adam"</span><span class="p">,</span> <span class="n">password</span><span class="o">=</span><span class="s2">"secr3t"</span><span class="p">)</span>
 </code></pre></div>
 <h2 id="calling-asynchronously">Calling (asynchronously)<a class="headerlink" href="#calling-asynchronously" title="Permanent link">&para;</a></h2>
 <p>You can also perform the call asynchronously using asyncio:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># Anywhere in your code</span>
 
-<span class="c1"># Import your project&#39;s bus instance</span>
-<span class="kn">from</span> <span class="nn">bus</span> <span class="kn">import</span> <span class="n">bus</span>
+<span class="c1"># Import your project's bus instance</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">bus</span><span class="w"> </span><span class="kn">import</span> <span class="n">bus</span>
 
 <span class="n">is_valid</span> <span class="o">=</span> <span class="k">await</span> <span class="n">bus</span><span class="o">.</span><span class="n">auth</span><span class="o">.</span><span class="n">check_password</span><span class="o">.</span><span class="n">call_async</span><span class="p">(</span>
-    <span class="n">username</span><span class="o">=</span><span class="s2">&quot;adam&quot;</span><span class="p">,</span>
-    <span class="n">password</span><span class="o">=</span><span class="s2">&quot;secr3t&quot;</span>
+    <span class="n">username</span><span class="o">=</span><span class="s2">"adam"</span><span class="p">,</span>
+    <span class="n">password</span><span class="o">=</span><span class="s2">"secr3t"</span>
 <span class="p">)</span>
 </code></pre></div>
+<h2 id="timeouts-and-errors">Timeouts and errors<a class="headerlink" href="#timeouts-and-errors" title="Permanent link">&para;</a></h2>
+<p>If there is no result within the <a href="../configuration/#api-config"><code>rpc_timeout</code></a> (5 seconds by default), you get a
+<code>LightbusTimeout</code> exception. The procedure may have been executed even so.
+You can set the timeout for a single call:</p>
+<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">bus</span><span class="w"> </span><span class="kn">import</span> <span class="n">bus</span>
+
+<span class="n">is_valid</span> <span class="o">=</span> <span class="n">bus</span><span class="o">.</span><span class="n">auth</span><span class="o">.</span><span class="n">check_password</span><span class="p">(</span>
+    <span class="n">username</span><span class="o">=</span><span class="s2">"adam"</span><span class="p">,</span>
+    <span class="n">password</span><span class="o">=</span><span class="s2">"secr3t"</span><span class="p">,</span>
+    <span class="n">bus_options</span><span class="o">=</span><span class="p">{</span><span class="s2">"timeout"</span><span class="p">:</span> <span class="mi">20</span><span class="p">}</span>
+<span class="p">)</span>
+</code></pre></div>
+<p>If the remote procedure raises an error, you get a <code>LightbusWorkerError</code> exception.</p>
 <h2 id="type-hints">Type hints<a class="headerlink" href="#type-hints" title="Permanent link">&para;</a></h2>
 <p>See the <a href="../typing/">typing reference</a>.</p>
 <h2 id="best-practices">Best practices<a class="headerlink" href="#best-practices" title="Permanent link">&para;</a></h2>
@@ -1400,7 +1427,7 @@ service's may use internally.</p>
 service you are calling. This may be acceptable to you, but it is
 worth being aware of potential pitfalls:</p>
 <ul>
-<li>Failures &amp; timeouts may occurr, which should ideally be
+<li>Failures &amp; timeouts may occur, which should ideally be
   handled gracefully</li>
 <li>Modifications to the remote RPC may require updates to the
   code which calls the RPC</li>
@@ -1426,11 +1453,12 @@ your particular scenario.</p>
 </ul>
 <h2 id="limitations">Limitations<a class="headerlink" href="#limitations" title="Permanent link">&para;</a></h2>
 <p>RPCs can only be called with keyword arguments. For example:</p>
+<!-- not run: shows an error -->
 <div class="highlight"><pre><span></span><code><span class="c1"># Raises an InvalidParameters exception</span>
-<span class="n">result</span> <span class="o">=</span> <span class="n">bus</span><span class="o">.</span><span class="n">auth</span><span class="o">.</span><span class="n">check_password</span><span class="p">(</span><span class="s1">&#39;admin&#39;</span><span class="p">,</span> <span class="s1">&#39;secret&#39;</span><span class="p">)</span>  <span class="c1"># ERROR</span>
+<span class="n">result</span> <span class="o">=</span> <span class="n">bus</span><span class="o">.</span><span class="n">auth</span><span class="o">.</span><span class="n">check_password</span><span class="p">(</span><span class="s1">'admin'</span><span class="p">,</span> <span class="s1">'secret'</span><span class="p">)</span>  <span class="c1"># ERROR</span>
 
 <span class="c1"># Success</span>
-<span class="n">result</span> <span class="o">=</span> <span class="n">bus</span><span class="o">.</span><span class="n">auth</span><span class="o">.</span><span class="n">check_password</span><span class="p">(</span><span class="n">username</span><span class="o">=</span><span class="s1">&#39;admin&#39;</span><span class="p">,</span> <span class="n">password</span><span class="o">=</span><span class="s1">&#39;secret&#39;</span><span class="p">)</span>
+<span class="n">result</span> <span class="o">=</span> <span class="n">bus</span><span class="o">.</span><span class="n">auth</span><span class="o">.</span><span class="n">check_password</span><span class="p">(</span><span class="n">username</span><span class="o">=</span><span class="s1">'admin'</span><span class="p">,</span> <span class="n">password</span><span class="o">=</span><span class="s1">'secret'</span><span class="p">)</span>
 </code></pre></div>
                 
                   
@@ -1504,7 +1532,7 @@ your particular scenario.</p>
     
       <script src="../../assets/javascripts/application.c33a9706.js"></script>
       
-      <script>app.initialize({version:"1.5.2",url:{base:"../.."}})</script>
+      <script>app.initialize({version:"1.6.1",url:{base:"../.."}})</script>
       
         <script src="../../static/js/version-select.js"></script>
       

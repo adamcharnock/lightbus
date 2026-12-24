@@ -38,7 +38,7 @@
         <meta name="lang:search.tokenizer" content="[\s\-]+">
       
       <link rel="shortcut icon" href="../..">
-      <meta name="generator" content="mkdocs-1.5.2, mkdocs-material-4.6.3">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-4.6.3">
     
     
       
@@ -1049,6 +1049,27 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#connection_parameters" class="md-nav__link">
+    connection_parameters
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#service_name" class="md-nav__link">
+    service_name
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#consumer_name" class="md-nav__link">
+    consumer_name
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#batch_size" class="md-nav__link">
     batch_size
   </a>
@@ -1139,6 +1160,13 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#connection_parameters_1" class="md-nav__link">
+    connection_parameters
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#batch_size_1" class="md-nav__link">
     batch_size
   </a>
@@ -1201,6 +1229,13 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#connection_parameters_2" class="md-nav__link">
+    connection_parameters
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#serializer_2" class="md-nav__link">
     serializer
   </a>
@@ -1215,22 +1250,15 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#result_ttl" class="md-nav__link">
+    result_ttl
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#rpc_timeout_1" class="md-nav__link">
     rpc_timeout
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#rpc_retry_delay_1" class="md-nav__link">
-    rpc_retry_delay
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#consumption_restart_delay_2" class="md-nav__link">
-    consumption_restart_delay
   </a>
   
 </li>
@@ -1251,6 +1279,13 @@
           <li class="md-nav__item">
   <a href="#url_3" class="md-nav__link">
     url
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#connection_parameters_3" class="md-nav__link">
+    connection_parameters
   </a>
   
 </li>
@@ -1427,6 +1462,27 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#connection_parameters" class="md-nav__link">
+    connection_parameters
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#service_name" class="md-nav__link">
+    service_name
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#consumer_name" class="md-nav__link">
+    consumer_name
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#batch_size" class="md-nav__link">
     batch_size
   </a>
@@ -1517,6 +1573,13 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#connection_parameters_1" class="md-nav__link">
+    connection_parameters
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#batch_size_1" class="md-nav__link">
     batch_size
   </a>
@@ -1579,6 +1642,13 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#connection_parameters_2" class="md-nav__link">
+    connection_parameters
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#serializer_2" class="md-nav__link">
     serializer
   </a>
@@ -1593,22 +1663,15 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#result_ttl" class="md-nav__link">
+    result_ttl
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#rpc_timeout_1" class="md-nav__link">
     rpc_timeout
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#rpc_retry_delay_1" class="md-nav__link">
-    rpc_retry_delay
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#consumption_restart_delay_2" class="md-nav__link">
-    consumption_restart_delay
   </a>
   
 </li>
@@ -1629,6 +1692,13 @@
           <li class="md-nav__item">
   <a href="#url_3" class="md-nav__link">
     url
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#connection_parameters_3" class="md-nav__link">
+    connection_parameters
   </a>
   
 </li>
@@ -1660,9 +1730,9 @@
                 <h1 id="transport-configuration">Transport configuration<a class="headerlink" href="#transport-configuration" title="Permanent link">&para;</a></h1>
 <p>Lightbus ships with built-in support for Redis. This is provided by the following transports:</p>
 <ul>
-<li>An event transport – sends and consumes RPC calls</li>
-<li>An RPC transport – sends and receives RPC results</li>
-<li>A result transport – sends and consumes events</li>
+<li>An event transport – sends and consumes events</li>
+<li>An RPC transport – sends and consumes RPC calls</li>
+<li>A result transport – sends and receives RPC results</li>
 <li>A schema transport – stores and retrieves the <a href="../../explanation/schema/">bus schema</a></li>
 </ul>
 <div class="admonition note">
@@ -1679,64 +1749,81 @@ configuration options.</p>
 <a href="../command-line-use/dumpconfigschema/">generate your own config schema</a>.</p>
 </div>
 <h2 id="complete-configuration-example">Complete configuration example<a class="headerlink" href="#complete-configuration-example" title="Permanent link">&para;</a></h2>
-<div class="highlight"><pre><span></span><code><span class="nn">...</span>
-<span class="nt">apis</span><span class="p">:</span>
+<div class="highlight"><pre><span></span><code><span class="nt">apis</span><span class="p">:</span>
 
 <span class="w">  </span><span class="c1"># Catch-all api config</span>
 <span class="w">  </span><span class="nt">default</span><span class="p">:</span>
-<span class="w">    </span><span class="c1"># ...API Config options here (see configuration reference)...</span>
+<span class="w">    </span><span class="c1"># API config options go here (see configuration reference)</span>
 
 <span class="w">    </span><span class="c1"># Per-transport configuration</span>
 <span class="w">    </span><span class="nt">event_transport</span><span class="p">:</span>
 <span class="w">      </span><span class="nt">redis</span><span class="p">:</span>
-<span class="w">        </span><span class="nt">url</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;redis://redis_host:6379/0&quot;</span>
+<span class="w">        </span><span class="nt">url</span><span class="p">:</span><span class="w"> </span><span class="s">"redis://redis_host:6379/0"</span>
 <span class="w">        </span><span class="nt">batch_size</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">10</span>
 <span class="w">        </span><span class="nt">reclaim_batch_size</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">100</span>
-<span class="w">        </span><span class="nt">serializer</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;lightbus.serializers.ByFieldMessageSerializer&quot;</span>
-<span class="w">        </span><span class="nt">deserializer</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;lightbus.serializers.ByFieldMessageDeserializer&quot;</span>
+<span class="w">        </span><span class="nt">serializer</span><span class="p">:</span><span class="w"> </span><span class="s">"lightbus.serializers.ByFieldMessageSerializer"</span>
+<span class="w">        </span><span class="nt">deserializer</span><span class="p">:</span><span class="w"> </span><span class="s">"lightbus.serializers.ByFieldMessageDeserializer"</span>
 <span class="w">        </span><span class="nt">acknowledgement_timeout</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">60</span>
+<span class="w">        </span><span class="nt">reclaim_interval</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">60</span>
 <span class="w">        </span><span class="nt">max_stream_length</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">100000</span>
-<span class="w">        </span><span class="nt">stream_use</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;per_api&quot;</span>
+<span class="w">        </span><span class="nt">stream_use</span><span class="p">:</span><span class="w"> </span><span class="s">"per_api"</span>
 <span class="w">        </span><span class="nt">consumption_restart_delay</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">5</span>
 <span class="w">        </span><span class="nt">consumer_ttl</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">2592000</span>
 
 <span class="w">    </span><span class="nt">rpc_transport</span><span class="p">:</span>
 <span class="w">      </span><span class="nt">redis</span><span class="p">:</span>
-<span class="w">        </span><span class="nt">url</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;redis://redis_host:6379/0&quot;</span>
+<span class="w">        </span><span class="nt">url</span><span class="p">:</span><span class="w"> </span><span class="s">"redis://redis_host:6379/0"</span>
 <span class="w">        </span><span class="nt">batch_size</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">10</span>
-<span class="w">        </span><span class="nt">serializer</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;lightbus.serializers.BlobMessageSerializer&quot;</span>
-<span class="w">        </span><span class="nt">deserializer</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;lightbus.serializers.BlobMessageDeserializer&quot;</span>
+<span class="w">        </span><span class="nt">serializer</span><span class="p">:</span><span class="w"> </span><span class="s">"lightbus.serializers.BlobMessageSerializer"</span>
+<span class="w">        </span><span class="nt">deserializer</span><span class="p">:</span><span class="w"> </span><span class="s">"lightbus.serializers.BlobMessageDeserializer"</span>
 <span class="w">        </span><span class="nt">rpc_timeout</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">5</span>
 <span class="w">        </span><span class="nt">rpc_retry_delay</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">1</span>
 <span class="w">        </span><span class="nt">consumption_restart_delay</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">5</span>
 
 <span class="w">    </span><span class="nt">result_transport</span><span class="p">:</span>
 <span class="w">      </span><span class="nt">redis</span><span class="p">:</span>
-<span class="w">        </span><span class="nt">url</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;redis://redis_host:6379/0&quot;</span>
-<span class="w">        </span><span class="nt">serializer</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;lightbus.serializers.BlobMessageSerializer&quot;</span>
-<span class="w">        </span><span class="nt">deserializer</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;lightbus.serializers.BlobMessageDeserializer&quot;</span><span class="w"> </span>
-<span class="w">        </span><span class="nt">rpc_timeout</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">5</span><span class="w"> </span>
-<span class="w">        </span><span class="nt">rpc_retry_delay</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">1</span><span class="w"> </span>
-<span class="w">        </span><span class="nt">consumption_restart_delay</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">5</span><span class="w"> </span>
+<span class="w">        </span><span class="nt">url</span><span class="p">:</span><span class="w"> </span><span class="s">"redis://redis_host:6379/0"</span>
+<span class="w">        </span><span class="nt">serializer</span><span class="p">:</span><span class="w"> </span><span class="s">"lightbus.serializers.BlobMessageSerializer"</span>
+<span class="w">        </span><span class="nt">deserializer</span><span class="p">:</span><span class="w"> </span><span class="s">"lightbus.serializers.BlobMessageDeserializer"</span>
+<span class="w">        </span><span class="nt">result_ttl</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">60</span>
 
 <span class="w">  </span><span class="c1"># Can respecify the above config for specific APIs </span>
 <span class="w">  </span><span class="c1"># if customisation is needed.</span>
 <span class="w">  </span><span class="nt">marketing.analytics</span><span class="p">:</span>
-<span class="w">    </span><span class="l l-Scalar l-Scalar-Plain">...</span>
+<span class="w">    </span><span class="nt">event_transport</span><span class="p">:</span>
+<span class="w">      </span><span class="nt">redis</span><span class="p">:</span>
+<span class="w">        </span><span class="nt">url</span><span class="p">:</span><span class="w"> </span><span class="s">"redis://other_redis_host:6379/0"</span>
 
-<span class="c1"># Schema transport configuration is at the root level</span>
-<span class="nt">schema</span><span class="p">:</span>
+<span class="c1"># The schema transport is the same for all APIs, so its configuration is in the bus section</span>
+<span class="nt">bus</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">schema</span><span class="p">:</span>
 <span class="w">    </span><span class="nt">transport</span><span class="p">:</span>
 <span class="w">      </span><span class="nt">redis</span><span class="p">:</span>
-<span class="w">        </span><span class="nt">url</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;redis://redis.svc.cluster.local:6379/0&quot;</span>
+<span class="w">        </span><span class="nt">url</span><span class="p">:</span><span class="w"> </span><span class="s">"redis://redis_host:6379/0"</span>
 </code></pre></div>
 <h2 id="redis-event-transport-configuration">Redis Event Transport configuration<a class="headerlink" href="#redis-event-transport-configuration" title="Permanent link">&para;</a></h2>
 <h3 id="url"><code>url</code><a class="headerlink" href="#url" title="Permanent link">&para;</a></h3>
 <p><em>Type: <code>str</code>, default: <code>redis://127.0.0.1:6379/0</code></em></p>
 <p>The connection string for the redis server. Format is:</p>
-<div class="codehilite"><pre><span></span><code>`redis://host:port/db_number`
+<div class="codehilite"><pre><span></span><code>redis://host:port/db_number
+redis://:password@host:port/db_number
 </code></pre></div>
 
+<p>Use <code>rediss://</code> for an encrypted connection. A user name in the URL is ignored.</p>
+<h3 id="connection_parameters"><code>connection_parameters</code><a class="headerlink" href="#connection_parameters" title="Permanent link">&para;</a></h3>
+<p><em>Type: <code>dict</code></em></p>
+<p>Further options for the connection to Redis:</p>
+<ul>
+<li><code>maxsize</code> (default: <code>100</code>) – The maximum number of connections in the pool. Each event listener needs one</li>
+<li><code>timeout</code> – How many seconds to wait for a connection to be made. No limit by default</li>
+<li><code>password</code>, <code>db</code> and <code>ssl</code> (<code>true</code> or <code>false</code>) – Only used if the <code>url</code> does not contain them</li>
+</ul>
+<h3 id="service_name"><code>service_name</code><a class="headerlink" href="#service_name" title="Permanent link">&para;</a></h3>
+<p><em>Type: <code>str</code>, default: the service name of the bus</em></p>
+<p>Used instead of the <a href="../configuration/#2-service-level-configuration">service name</a> for listeners of this API.</p>
+<h3 id="consumer_name"><code>consumer_name</code><a class="headerlink" href="#consumer_name" title="Permanent link">&para;</a></h3>
+<p><em>Type: <code>str</code>, default: the process name of the bus</em></p>
+<p>Used instead of the <a href="../configuration/#2-service-level-configuration">process name</a> for listeners of this API.</p>
 <h3 id="batch_size"><code>batch_size</code><a class="headerlink" href="#batch_size" title="Permanent link">&para;</a></h3>
 <p><em>Type: <code>int</code>, default: <code>10</code></em> </p>
 <p>The maximum number of messages to be fetched at one time. A higher value will reduce overhead 
@@ -1745,7 +1832,7 @@ for large volumes of messages. </p>
 messages will be delayed by <code>acknowledgement_timeout</code>. In this case those messages will be 
 processed out-of-order.</p>
 <h3 id="reclaim_batch_size"><code>reclaim_batch_size</code><a class="headerlink" href="#reclaim_batch_size" title="Permanent link">&para;</a></h3>
-<p><em>Type: <code>int</code>, default: <code>reclaim_batch_size * 10</code></em> </p>
+<p><em>Type: <code>int</code>, default: ten times the <code>batch_size</code></em></p>
 <p>The maximum number of messages to be fetched at one time <em>when reclaiming timed out messages</em>.</p>
 <h3 id="serializer"><code>serializer</code><a class="headerlink" href="#serializer" title="Permanent link">&para;</a></h3>
 <p><em>Type: <code>str</code>, default: <code>lightbus.serializers.ByFieldMessageSerializer</code></em> </p>
@@ -1755,24 +1842,30 @@ processed out-of-order.</p>
 <p>The deserializer to be used in converting the lightbus message into a bus-appropriate format.</p>
 <h3 id="acknowledgement_timeout"><code>acknowledgement_timeout</code><a class="headerlink" href="#acknowledgement_timeout" title="Permanent link">&para;</a></h3>
 <p><em>Type: <code>float</code>, default: <code>60.0</code>, seconds</em> </p>
-<p>Any message not processed <code>acknowledgement_timeout</code> seconds will assume to have failed and 
-will therefore be reclaimed up by another Lightbus worker. This is typically caused by a Lightbus worker 
+<p>Any message not processed within <code>acknowledgement_timeout</code> seconds will be assumed to have failed and 
+will therefore be reclaimed by another Lightbus worker. This is typically caused by a Lightbus worker 
 exiting ungracefully.</p>
 <div class="admonition important">
 <p class="admonition-title">Long running events</p>
 <p>You will need to modify this if you have event handlers which take a long time to execute. 
-This value must exceed the length of time it takes any event to be processed</p>
+This value must exceed the length of time it takes any event to be processed. If it does not, then
+another worker will process the event again. Events are fetched in batches of up to <code>batch_size</code>, and
+the time counts for the whole batch.</p>
+<p>Also keep it well above 10 seconds. A worker needs about that long to notice a connection which has died
+without notice, and to acknowledge its events over a new one.</p>
 </div>
 <h3 id="reclaim_interval"><code>reclaim_interval</code><a class="headerlink" href="#reclaim_interval" title="Permanent link">&para;</a></h3>
 <p><em>Type: <code>float</code>, default is the value of <code>acknowledgement_timeout</code>, in seconds</em> </p>
 <p>How often should each Lightbus client attempt to reclaim events?</p>
 <p>When an error occurs in a Lightbus worker then it may die while still holding a claim over events. 
-Other Lightbus works therefore periodically check for any events which have timed out 
+Other Lightbus workers therefore periodically check for any events which have timed out 
 (see <code>acknowledgement_timeout</code>) and attempt to reclaim any events found. Reclaimed 
 events are then processed and acknowledged as normal. </p>
 <h3 id="max_stream_length"><code>max_stream_length</code><a class="headerlink" href="#max_stream_length" title="Permanent link">&para;</a></h3>
 <p><em>Type: <code>int</code>, default: <code>100_000</code></em> </p>
-<p>Streams will be trimmed so they never exceed the given length. Set to <code>null</code> for no limit.</p>
+<p>Streams will be trimmed to roughly the given length. Set to <code>null</code> for no limit.</p>
+<p>The oldest events are removed first, even if a listener has not received them yet. So choose a value which
+leaves enough room for the time that a listener may be behind.</p>
 <h3 id="stream_use"><code>stream_use</code><a class="headerlink" href="#stream_use" title="Permanent link">&para;</a></h3>
 <p><em>Type: <code>str</code>, default: <code>per_api</code></em> </p>
 <p>How should Redis streams be created? There are two options:</p>
@@ -1783,22 +1876,26 @@ events are then processed and acknowledged as normal. </p>
 <p>Setting this to <code>per_api</code> will ensure event listeners receive all events on an api in order. 
 However, all events for the API will be received even if not needed (Lightbus will discard these 
 unwanted events before passing them to your event handler). This will consume unnecessary resources 
-if an API contains high-volume events which your listener does not care for.</p>
+if an API contains high-volume events which your listener does not care for. Also see
+<a href="../events/#adding-an-event-to-a-running-service">adding an event to a running service</a>.</p>
 <p>Setting this to <code>per_event</code> will ensure that Lightbus only receives the needed events, but 
 messages will only be ordered for an individual event.</p>
 <h3 id="consumption_restart_delay"><code>consumption_restart_delay</code><a class="headerlink" href="#consumption_restart_delay" title="Permanent link">&para;</a></h3>
 <p><em>Type: <code>int</code>, default: <code>5</code>, seconds</em> </p>
-<p>How long to wait before attempting to reconnect after loosing the connection to Redis.</p>
+<p>Roughly how long to wait before attempting to reconnect after losing the connection to Redis.</p>
+<p>The first wait is up to this long. If Redis stays away, the waits grow to up to six times this long.
+Each one is a random part of that, so that not all of your workers reconnect at the same moment.
+Lightbus logs a warning at each attempt.</p>
 <h3 id="consumer_ttl"><code>consumer_ttl</code><a class="headerlink" href="#consumer_ttl" title="Permanent link">&para;</a></h3>
 <p><em>Type: <code>int</code>, default: <code>2_592_000</code>, seconds</em> </p>
 <p>How long to wait before cleaning up inactive consumers. Default is 30 days.</p>
 <h2 id="redis-rpc-transport-configuration">Redis RPC Transport configuration<a class="headerlink" href="#redis-rpc-transport-configuration" title="Permanent link">&para;</a></h2>
 <h3 id="url_1"><code>url</code><a class="headerlink" href="#url_1" title="Permanent link">&para;</a></h3>
 <p><em>Type: <code>str</code>, default: <code>redis://127.0.0.1:6379/0</code></em></p>
-<p>The connection string for the redis server. Format is:</p>
-<div class="codehilite"><pre><span></span><code>`redis://host:port/db_number`
-</code></pre></div>
-
+<p>The connection string for the redis server. See the <a href="#url">event transport</a> for the format.</p>
+<h3 id="connection_parameters_1"><code>connection_parameters</code><a class="headerlink" href="#connection_parameters_1" title="Permanent link">&para;</a></h3>
+<p><em>Type: <code>dict</code></em></p>
+<p>See the <a href="#connection_parameters">event transport</a>.</p>
 <h3 id="batch_size_1"><code>batch_size</code><a class="headerlink" href="#batch_size_1" title="Permanent link">&para;</a></h3>
 <p><em>Type: <code>int</code>, default: <code>10</code></em> </p>
 <p>The maximum number of messages to be fetched at one time. A higher value will reduce overhead 
@@ -1811,61 +1908,46 @@ for large volumes of messages. </p>
 <p>The deserializer to be used in converting the lightbus message into a bus-appropriate format.</p>
 <h3 id="rpc_timeout"><code>rpc_timeout</code><a class="headerlink" href="#rpc_timeout" title="Permanent link">&para;</a></h3>
 <p><em>Type: <code>int</code>, default: <code>5</code>, seconds</em></p>
-<p>How long to wait before we give up waiting for an RPC to be processed.</p>
-<div class="admonition note">
-<p class="admonition-title">Note on <code>rpc_timeout</code></p>
-<p>This configuration option is also repeated in the <a href="../configuration/#api-config">API config</a>. For now 
-this value needs to be specified in three places:</p>
-<ul>
-<li>The <a href="../configuration/#api-config">API config</a>    </li>
-<li>RPC transport config</li>
-<li>Result transport config (see below)</li>
-</ul>
-</div>
+<p>Workers drop a call which has waited for longer than this, unless its caller is still waiting.</p>
+<p>To set how long the caller waits for the result, use the <code>rpc_timeout</code> of the <a href="../configuration/#api-config">API config</a>. You
+normally do not need this one.</p>
 <h3 id="rpc_retry_delay"><code>rpc_retry_delay</code><a class="headerlink" href="#rpc_retry_delay" title="Permanent link">&para;</a></h3>
 <p><em>Type: <code>int</code>, default: <code>1</code>, seconds</em> </p>
-<p>How long to wait before reattempting to call the remote RPC. For example, 
-in cases where Redis errors (e.g. connection issues). Execution will be retried once only.</p>
+<p>How long to wait before trying again if Redis did not accept a call, for example because it is still 
+loading its data. There are up to three attempts. If there is no connection to Redis then the call fails at 
+once. A call which may have arrived is never sent again.</p>
 <h3 id="consumption_restart_delay_1"><code>consumption_restart_delay</code><a class="headerlink" href="#consumption_restart_delay_1" title="Permanent link">&para;</a></h3>
 <p><em>Type: <code>int</code>, default: <code>5</code>, seconds</em> </p>
-<p>How long to wait before attempting to reconnect after loosing the connection to Redis.</p>
+<p>Roughly how long to wait before attempting to reconnect after losing the connection to Redis.</p>
+<p>The first wait is up to this long. If Redis stays away, the waits grow to up to six times this long.
+Each one is a random part of that, so that not all of your workers reconnect at the same moment.
+Lightbus logs a warning at each attempt.</p>
 <h2 id="redis-result-transport-configuration">Redis Result Transport configuration<a class="headerlink" href="#redis-result-transport-configuration" title="Permanent link">&para;</a></h2>
 <h3 id="url_2"><code>url</code><a class="headerlink" href="#url_2" title="Permanent link">&para;</a></h3>
 <p><em>Type: <code>str</code>, default: <code>redis://127.0.0.1:6379/0</code></em></p>
-<p>The connection string for the redis server. Format is:</p>
-<div class="codehilite"><pre><span></span><code>`redis://host:port/db_number`
-</code></pre></div>
-
+<p>The connection string for the redis server. See the <a href="#url">event transport</a> for the format.</p>
+<h3 id="connection_parameters_2"><code>connection_parameters</code><a class="headerlink" href="#connection_parameters_2" title="Permanent link">&para;</a></h3>
+<p><em>Type: <code>dict</code></em></p>
+<p>See the <a href="#connection_parameters">event transport</a>.</p>
 <h3 id="serializer_2"><code>serializer</code><a class="headerlink" href="#serializer_2" title="Permanent link">&para;</a></h3>
 <p><em>Type: <code>str</code>, default: <code>lightbus.serializers.BlobMessageSerializer</code></em> </p>
 <p>The serializer to be used in converting the lightbus message into a bus-appropriate format.</p>
 <h3 id="deserializer_2"><code>deserializer</code><a class="headerlink" href="#deserializer_2" title="Permanent link">&para;</a></h3>
 <p><em>Type: <code>str</code>, default: <code>lightbus.serializers.BlobMessageDeserializer</code></em> </p>
 <p>The deserializer to be used in converting the lightbus message into a bus-appropriate format.</p>
+<h3 id="result_ttl"><code>result_ttl</code><a class="headerlink" href="#result_ttl" title="Permanent link">&para;</a></h3>
+<p><em>Type: <code>int</code>, default: <code>60</code>, seconds</em></p>
+<p>How long a result stays in Redis if the caller does not fetch it.</p>
 <h3 id="rpc_timeout_1"><code>rpc_timeout</code><a class="headerlink" href="#rpc_timeout_1" title="Permanent link">&para;</a></h3>
 <p><em>Type: <code>int</code>, default: <code>5</code>, seconds</em></p>
-<p>How long to wait before we give up waiting for an RPC result to be received.</p>
-<div class="admonition note">
-<p class="admonition-title">Note on <code>rpc_timeout</code></p>
-<p>This configuration option is also repeated in the <a href="../configuration/#api-config">API config</a>. For now 
-this value needs to be specified in three places:</p>
-<p># The <a href="../configuration/#api-config">API config</a>  <br />
-  * RPC transport config (see above)
-  * Result transport config</p>
-</div>
-<h3 id="rpc_retry_delay_1"><code>rpc_retry_delay</code><a class="headerlink" href="#rpc_retry_delay_1" title="Permanent link">&para;</a></h3>
-<p><em>Type: <code>int</code>, default: <code>1</code>, seconds</em> </p>
-<p>How long to wait before reattempting to call the remote RPC. For example, 
-in cases where Redis errors (e.g. connection issues). Execution will be retried once only.</p>
-<h3 id="consumption_restart_delay_2"><code>consumption_restart_delay</code><a class="headerlink" href="#consumption_restart_delay_2" title="Permanent link">&para;</a></h3>
-<p><em>Type: <code>int</code>, default: <code>5</code>, seconds</em> </p>
-<p>How long to wait before attempting to reconnect after loosing the connection to Redis.</p>
+<p>Has no effect. Use the <code>rpc_timeout</code> of the <a href="../configuration/#api-config">API config</a>.</p>
 <h2 id="redis-schema-transport-configuration">Redis Schema Transport configuration<a class="headerlink" href="#redis-schema-transport-configuration" title="Permanent link">&para;</a></h2>
 <h3 id="url_3"><code>url</code><a class="headerlink" href="#url_3" title="Permanent link">&para;</a></h3>
 <p><em>Type: <code>str</code>, default: <code>redis://127.0.0.1:6379/0</code></em></p>
-<p>The connection string for the redis server. Format is:</p>
-<div class="codehilite"><pre><span></span><code>`redis://host:port/db_number`
-</code></pre></div>
+<p>The connection string for the redis server. See the <a href="#url">event transport</a> for the format.</p>
+<h3 id="connection_parameters_3"><code>connection_parameters</code><a class="headerlink" href="#connection_parameters_3" title="Permanent link">&para;</a></h3>
+<p><em>Type: <code>dict</code></em></p>
+<p>See the <a href="#connection_parameters">event transport</a>.</p>
                 
                   
                 
@@ -1938,7 +2020,7 @@ in cases where Redis errors (e.g. connection issues). Execution will be retried 
     
       <script src="../../assets/javascripts/application.c33a9706.js"></script>
       
-      <script>app.initialize({version:"1.5.2",url:{base:"../.."}})</script>
+      <script>app.initialize({version:"1.6.1",url:{base:"../.."}})</script>
       
         <script src="../../static/js/version-select.js"></script>
       

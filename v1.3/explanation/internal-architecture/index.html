@@ -38,7 +38,7 @@
         <meta name="lang:search.tokenizer" content="[\s\-]+">
       
       <link rel="shortcut icon" href="../..">
-      <meta name="generator" content="mkdocs-1.5.2, mkdocs-material-4.6.3">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-4.6.3">
     
     
       
@@ -768,38 +768,9 @@
       
     
     
-      <label class="md-nav__link md-nav__link--active" for="__toc">
-        Internal Architecture
-      </label>
-    
     <a href="./" title="Internal Architecture" class="md-nav__link md-nav__link--active">
       Internal Architecture
     </a>
-    
-      
-<nav class="md-nav md-nav--secondary">
-  
-  
-    
-  
-  
-    <label class="md-nav__title" for="__toc">Table of contents</label>
-    <ul class="md-nav__list" data-md-scrollfix>
-      
-        <li class="md-nav__item">
-  <a href="#diagram" class="md-nav__link">
-    Diagram
-  </a>
-  
-</li>
-      
-      
-      
-      
-      
-    </ul>
-  
-</nav>
     
   </li>
 
@@ -1174,22 +1145,6 @@
     
   
   
-    <label class="md-nav__title" for="__toc">Table of contents</label>
-    <ul class="md-nav__list" data-md-scrollfix>
-      
-        <li class="md-nav__item">
-  <a href="#diagram" class="md-nav__link">
-    Diagram
-  </a>
-  
-</li>
-      
-      
-      
-      
-      
-    </ul>
-  
 </nav>
                   </div>
                 </div>
@@ -1209,16 +1164,15 @@
 <li><strong>The user-facing API</strong>. This is provided by the <code>BusClient</code> class, which then makes use of the <code>EventClient</code> and
   <code>RpcResultClient</code> classes. This is a friendly API that issues helpful errors where appropriate. This also
   orchestrates system startup and shutdown.</li>
-<li><strong>An internal message queuing system</strong>. This includes four separate internal message queues plus the <code>EventDock</code> 
-  &amp; <code>RpcResultDock</code> classes. The message queues provide the internal communication medium between the
-  user-facing API and the Lightbus backend. The <code>EventDock</code> &amp; <code>RpcResultDock</code> classes convert these messages 
-  into a simplified API for implementation by the transports. The <code>EventDock</code> contains the <code>EventTransport</code>, 
-  and the <code>RpcResultDock</code> contains both the <code>RpcTransport</code> and <code>RpcResultTransport</code>.</li>
-<li><strong>The Event &amp; RPC transports</strong> implement Lightbus functionality for a specific backend (e.g. Redis). The main transports 
-  shipped with Lightbus are the <code>RedisEventTransport</code>, <code>RedisRpcTransport</code>, and <code>RedisResultTransport</code>.</li>
+<li><strong>The transports</strong>. The <code>EventTransport</code>, <code>RpcTransport</code>, <code>ResultTransport</code> and <code>SchemaTransport</code> classes implement
+  Lightbus functionality for a specific backend (e.g. Redis). The main transports shipped with Lightbus are the
+  <code>RedisEventTransport</code>, <code>RedisRpcTransport</code>, <code>RedisResultTransport</code>, and <code>RedisSchemaTransport</code>.</li>
+<li><strong>The transport pools</strong> stand between the two. A network connection only works in the event loop in which it was
+  opened. A pool therefore gives each user a transport which belongs to the current event loop, and which nobody else
+  is using at the time.</li>
 </ul>
-<h2 id="diagram">Diagram<a class="headerlink" href="#diagram" title="Permanent link">&para;</a></h2>
-<p><img alt="Internal Architecture Diagram" src="../../static/images/internal-architecture.png" /></p>
+<p>When you fire an event or call an RPC, the client gets a transport from the pool, and waits until the transport is done.
+If something goes wrong, the error is raised where you fired the event or called the RPC.</p>
                 
                   
                 
@@ -1291,7 +1245,7 @@
     
       <script src="../../assets/javascripts/application.c33a9706.js"></script>
       
-      <script>app.initialize({version:"1.5.2",url:{base:"../.."}})</script>
+      <script>app.initialize({version:"1.6.1",url:{base:"../.."}})</script>
       
         <script src="../../static/js/version-select.js"></script>
       

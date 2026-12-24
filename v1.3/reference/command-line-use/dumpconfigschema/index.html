@@ -38,7 +38,7 @@
         <meta name="lang:search.tokenizer" content="[\s\-]+">
       
       <link rel="shortcut icon" href="../../..">
-      <meta name="generator" content="mkdocs-1.5.2, mkdocs-material-4.6.3">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-4.6.3">
     
     
       
@@ -1235,47 +1235,21 @@ dumps the schema for your bus' configuration.</p>
 </div>
 <h2 id="examples">Examples<a class="headerlink" href="#examples" title="Permanent link">&para;</a></h2>
 <p>Dump the configuration file schema to standard out:</p>
-<div class="highlight"><pre><span></span><code>lightbus dumpschema
+<div class="highlight"><pre><span></span><code>lightbus dumpconfigschema
 </code></pre></div>
 <p>Dump the configuration file schema to a file:</p>
-<div class="highlight"><pre><span></span><code>lightbus dumpschema --out my_schema.json
-Schema for 3 APIs saved to my_schema.json
+<div class="highlight"><pre><span></span><code>lightbus dumpconfigschema --out my_schema.json
 </code></pre></div>
 <h2 id="option-reference">Option reference<a class="headerlink" href="#option-reference" title="Permanent link">&para;</a></h2>
 <div class="highlight"><pre><span></span><code>$ lightbus dumpconfigschema --help
-usage: lightbus dumpconfigschema [-h] [--out FILE] [--bus BUS_MODULE]
-                                 [--service-name SERVICE_NAME]
-                                 [--process-name PROCESS_NAME] [--config FILE]
-                                 [--log-level LOG_LEVEL]
+usage: lightbus dumpconfigschema [-h] [--out FILE]
 
-optional arguments:
-  -h, --help            show this help message and exit
+options:
+  -h, --help           show this help message and exit
 
 Dump config schema command arguments:
-  --out FILE, -o FILE   File to write config schema to. If omitted the schema
-                        will be written to standard out. (default: None)
-
-Common arguments:
-  --bus BUS_MODULE, -b BUS_MODULE
-                        The bus module to import. Example &#39;bus&#39;,
-                        &#39;my_project.bus&#39;. Defaults to the value of the
-                        LIGHTBUS_MODULE environment variable, or &#39;bus&#39;
-                        (default: None)
-  --service-name SERVICE_NAME, -s SERVICE_NAME
-                        Name of service in which this process resides. YOU
-                        SHOULD LIKELY SET THIS IN PRODUCTION. Can also be set
-                        using the LIGHTBUS_SERVICE_NAME environment. Will
-                        default to a random string. (default: None)
-  --process-name PROCESS_NAME, -p PROCESS_NAME
-                        A unique name of this process within the service. Can
-                        also be set using the LIGHTBUS_PROCESS_NAME
-                        environment. Will default to a random string.
-                        (default: None)
-  --config FILE         Config file to load, JSON or YAML (default: None)
-  --log-level LOG_LEVEL
-                        Set the log level. Overrides any value set in config.
-                        One of debug, info, warning, critical, exception.
-                        (default: None)
+  --out FILE, -o FILE  File to write config schema to. If omitted the schema
+                       will be written to standard out. (default: None)
 </code></pre></div>
                 
                   
@@ -1349,7 +1323,7 @@ Common arguments:
     
       <script src="../../../assets/javascripts/application.c33a9706.js"></script>
       
-      <script>app.initialize({version:"1.5.2",url:{base:"../../.."}})</script>
+      <script>app.initialize({version:"1.6.1",url:{base:"../../.."}})</script>
       
         <script src="../../../static/js/version-select.js"></script>
       

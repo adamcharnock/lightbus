@@ -38,7 +38,7 @@
         <meta name="lang:search.tokenizer" content="[\s\-]+">
       
       <link rel="shortcut icon" href="../..">
-      <meta name="generator" content="mkdocs-1.5.2, mkdocs-material-4.6.3">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-4.6.3">
     
     
       
@@ -1235,12 +1235,8 @@ and validation enabled, no event/RPC parameters):</p>
 <h2 id="redis-performance">Redis performance<a class="headerlink" href="#redis-performance" title="Permanent link">&para;</a></h2>
 <p>The Redis server has the potential to be a central bottleneck in Lightbus' performance. You may start to run into 
 these limits if you are sending tens thousands of events per second.</p>
-<p>In these cases you can either:</p>
-<ul>
-<li>Scale via Redis by setting up <a href="https://redis.io/topics/cluster-tutorial">Redis Cluster</a></li>
-<li>Scale via Lightbus by specifying a different Redis instance per-API. See 
-  <a href="../../reference/configuration/">configuration</a></li>
-</ul>
+<p>In these cases you can specify a different Redis instance per-API. See 
+<a href="../../reference/configuration/">configuration</a>. Lightbus does not support Redis Cluster.</p>
 <div class="footnote">
 <hr />
 <ol>
@@ -1321,7 +1317,7 @@ these limits if you are sending tens thousands of events per second.</p>
     
       <script src="../../assets/javascripts/application.c33a9706.js"></script>
       
-      <script>app.initialize({version:"1.5.2",url:{base:"../.."}})</script>
+      <script>app.initialize({version:"1.6.1",url:{base:"../.."}})</script>
       
         <script src="../../static/js/version-select.js"></script>
       

@@ -38,7 +38,7 @@
         <meta name="lang:search.tokenizer" content="[\s\-]+">
       
       <link rel="shortcut icon" href="../..">
-      <meta name="generator" content="mkdocs-1.5.2, mkdocs-material-4.6.3">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-4.6.3">
     
     
       
@@ -1063,8 +1063,8 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#ping_enabled-int-seconds" class="md-nav__link">
-    ping_enabled (int, seconds)
+  <a href="#ping_interval-int-seconds" class="md-nav__link">
+    ping_interval (int, seconds)
   </a>
   
 </li>
@@ -1344,8 +1344,8 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#ping_enabled-int-seconds" class="md-nav__link">
-    ping_enabled (int, seconds)
+  <a href="#ping_interval-int-seconds" class="md-nav__link">
+    ping_interval (int, seconds)
   </a>
   
 </li>
@@ -1417,21 +1417,21 @@
                 
                 <p>Lightbus ships with two plugins, both of which are disabled by default.</p>
 <h2 id="state-plugin">State Plugin<a class="headerlink" href="#state-plugin" title="Permanent link">&para;</a></h2>
-<p>Every Lightbus worker process which has the state plugin enabled will report it's state 
+<p>Every Lightbus worker process which has the state plugin enabled will report its state 
 to the bus. This state information is available as the following events on the 
 <code>internal.state</code> API.</p>
 <p>This plugin should add minimal load to the bus and may be useful in developing 
 tooling around the bus.</p>
 <h3 id="events">Events<a class="headerlink" href="#events" title="Permanent link">&para;</a></h3>
 <h4 id="worker_started"><code>worker_started</code><a class="headerlink" href="#worker_started" title="Permanent link">&para;</a></h4>
-<p>Parameters: <code>process_name</code>, <code>metrics_enabled</code>, <code>api_names</code>, <code>listening_for</code>, <code>timestamp</code>, <code>ping_interval</code></p>
+<p>Parameters: <code>service_name</code>, <code>process_name</code>, <code>metrics_enabled</code>, <code>api_names</code>, <code>listening_for</code>, <code>timestamp</code>, <code>ping_interval</code></p>
 <p>Fired when the worker starts up.</p>
 <h4 id="worker_ping"><code>worker_ping</code><a class="headerlink" href="#worker_ping" title="Permanent link">&para;</a></h4>
-<p>Parameters: <code>process_name</code>, <code>metrics_enabled</code>, <code>api_names</code>, <code>listening_for</code>, <code>timestamp</code>, <code>ping_interval</code></p>
+<p>Parameters: <code>service_name</code>, <code>process_name</code>, <code>metrics_enabled</code>, <code>api_names</code>, <code>listening_for</code>, <code>timestamp</code>, <code>ping_interval</code></p>
 <p>Fires every 60 seconds after worker startup. This indicates that the worker is still alive and has not 
 died unexpectedly. This interval is configurable (see below).</p>
 <h4 id="worker_stopped"><code>worker_stopped</code><a class="headerlink" href="#worker_stopped" title="Permanent link">&para;</a></h4>
-<p>Parameters: <code>process_name</code>, <code>timestamp</code></p>
+<p>Parameters: <code>service_name</code>, <code>process_name</code></p>
 <p>Fires when a worker shuts down cleanly.</p>
 <h3 id="configuration">Configuration<a class="headerlink" href="#configuration" title="Permanent link">&para;</a></h3>
 <p>The following configuration options are available:</p>
@@ -1441,18 +1441,12 @@ died unexpectedly. This interval is configurable (see below).</p>
 <h4 id="ping_enabled-bool"><code>ping_enabled</code> (bool)<a class="headerlink" href="#ping_enabled-bool" title="Permanent link">&para;</a></h4>
 <p>Default: <code>True</code></p>
 <p>Should ping messages be sent?</p>
-<h4 id="ping_enabled-int-seconds"><code>ping_enabled</code> (int, seconds)<a class="headerlink" href="#ping_enabled-int-seconds" title="Permanent link">&para;</a></h4>
+<h4 id="ping_interval-int-seconds"><code>ping_interval</code> (int, seconds)<a class="headerlink" href="#ping_interval-int-seconds" title="Permanent link">&para;</a></h4>
 <p>Default: <code>60</code></p>
 <p>How often (in seconds) should a ping event be sent. A lower interval means more frequent messages, but reduces the 
 time it takes any listeners to discover dead workers.</p>
 <h4 id="example-configuration">Example configuration<a class="headerlink" href="#example-configuration" title="Permanent link">&para;</a></h4>
-<div class="highlight"><pre><span></span><code><span class="nt">bus</span><span class="p">:</span>
-<span class="w">  </span><span class="l l-Scalar l-Scalar-Plain">...</span>
-
-<span class="nt">apis</span><span class="p">:</span>
-<span class="w">  </span><span class="l l-Scalar l-Scalar-Plain">...</span>
-
-<span class="nt">plugins</span><span class="p">:</span>
+<div class="highlight"><pre><span></span><code><span class="nt">plugins</span><span class="p">:</span>
 <span class="w">  </span><span class="nt">internal_state</span><span class="p">:</span>
 <span class="w">    </span><span class="nt">enabled</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
 <span class="w">    </span><span class="nt">ping_enabled</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
@@ -1473,43 +1467,37 @@ bigger impact on performance than the state plugin, but also provides much more 
 <tbody>
 <tr>
 <td><code>rpc_call_sent</code></td>
-<td><code>process_name</code>, <code>id</code>, <code>api_name</code>, <code>procedure_name</code>, <code>kwargs</code>, <code>timestamp</code></td>
+<td><code>service_name</code>, <code>process_name</code>, <code>id</code>, <code>api_name</code>, <code>procedure_name</code>, <code>kwargs</code>, <code>timestamp</code></td>
 </tr>
 <tr>
 <td><code>rpc_call_received</code></td>
-<td><code>process_name</code>, <code>id</code>, <code>api_name</code>, <code>procedure_name</code>, <code>timestamp</code></td>
+<td><code>service_name</code>, <code>process_name</code>, <code>id</code>, <code>api_name</code>, <code>procedure_name</code>, <code>timestamp</code></td>
 </tr>
 <tr>
 <td><code>rpc_response_sent</code></td>
-<td><code>process_name</code>, <code>id</code>, <code>api_name</code>, <code>procedure_name</code>, <code>result</code>, <code>timestamp</code></td>
+<td><code>service_name</code>, <code>process_name</code>, <code>id</code>, <code>api_name</code>, <code>procedure_name</code>, <code>result</code>, <code>timestamp</code></td>
 </tr>
 <tr>
 <td><code>rpc_response_received</code></td>
-<td><code>process_name</code>, <code>id</code>, <code>api_name</code>, <code>procedure_name</code>, <code>timestamp</code></td>
+<td><code>service_name</code>, <code>process_name</code>, <code>id</code>, <code>api_name</code>, <code>procedure_name</code>, <code>timestamp</code></td>
 </tr>
 <tr>
 <td><code>event_fired</code></td>
-<td><code>process_name</code>, <code>event_id</code>, <code>api_name</code>, <code>event_name</code>, <code>kwargs</code>, <code>timestamp</code></td>
+<td><code>service_name</code>, <code>process_name</code>, <code>event_id</code>, <code>api_name</code>, <code>event_name</code>, <code>kwargs</code>, <code>timestamp</code></td>
 </tr>
 <tr>
 <td><code>event_received</code></td>
-<td><code>process_name</code>, <code>event_id</code>, <code>api_name</code>, <code>event_name</code>, <code>kwargs</code>, <code>timestamp</code></td>
+<td><code>service_name</code>, <code>process_name</code>, <code>event_id</code>, <code>api_name</code>, <code>event_name</code>, <code>kwargs</code>, <code>timestamp</code></td>
 </tr>
 <tr>
 <td><code>event_processed</code></td>
-<td><code>process_name</code>, <code>event_id</code>, <code>api_name</code>, <code>event_name</code>, <code>kwargs</code>, <code>timestamp</code></td>
+<td><code>service_name</code>, <code>process_name</code>, <code>event_id</code>, <code>api_name</code>, <code>event_name</code>, <code>kwargs</code>, <code>timestamp</code></td>
 </tr>
 </tbody>
 </table>
 <h3 id="configuration_1">Configuration<a class="headerlink" href="#configuration_1" title="Permanent link">&para;</a></h3>
 <p>The metrics plugin only includes the <code>enabled</code> configuration option. Configuration should therefore be:</p>
-<div class="highlight"><pre><span></span><code><span class="nt">bus</span><span class="p">:</span>
-<span class="w">  </span><span class="l l-Scalar l-Scalar-Plain">...</span>
-
-<span class="nt">apis</span><span class="p">:</span>
-<span class="w">  </span><span class="l l-Scalar l-Scalar-Plain">...</span>
-
-<span class="nt">plugins</span><span class="p">:</span>
+<div class="highlight"><pre><span></span><code><span class="nt">plugins</span><span class="p">:</span>
 <span class="w">  </span><span class="nt">internal_metrics</span><span class="p">:</span>
 <span class="w">    </span><span class="nt">enabled</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
 </code></pre></div>
@@ -1585,7 +1573,7 @@ bigger impact on performance than the state plugin, but also provides much more 
     
       <script src="../../assets/javascripts/application.c33a9706.js"></script>
       
-      <script>app.initialize({version:"1.5.2",url:{base:"../.."}})</script>
+      <script>app.initialize({version:"1.6.1",url:{base:"../.."}})</script>
       
         <script src="../../static/js/version-select.js"></script>
       

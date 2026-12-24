@@ -38,7 +38,7 @@
         <meta name="lang:search.tokenizer" content="[\s\-]+">
       
       <link rel="shortcut icon" href="../..">
-      <meta name="generator" content="mkdocs-1.5.2, mkdocs-material-4.6.3">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-4.6.3">
     
     
       
@@ -1230,23 +1230,23 @@
 <p>The client allows you to interact with the bus from within your Python
 codebase. For example:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># The bus is created in your bus.py file</span>
-<span class="kn">import</span> <span class="nn">lightbus</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">lightbus</span>
 
 <span class="n">bus</span> <span class="o">=</span> <span class="n">lightbus</span><span class="o">.</span><span class="n">create</span><span class="p">()</span>
 </code></pre></div>
 <div class="highlight"><pre><span></span><code><span class="c1"># Elsewhere in codebase</span>
-<span class="kn">from</span> <span class="nn">my_project.bus</span> <span class="kn">import</span> <span class="n">bus</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">my_project.bus</span><span class="w"> </span><span class="kn">import</span> <span class="n">bus</span>
 
 <span class="c1"># Perform a remote procedure call</span>
 <span class="n">is_valid</span> <span class="o">=</span> <span class="n">bus</span><span class="o">.</span><span class="n">auth</span><span class="o">.</span><span class="n">check_password</span><span class="p">(</span>
-    <span class="n">user</span><span class="o">=</span><span class="s2">&quot;admin&quot;</span><span class="p">,</span>
-    <span class="n">password</span><span class="o">=</span><span class="s2">&quot;secret&quot;</span>
+    <span class="n">username</span><span class="o">=</span><span class="s2">"admin"</span><span class="p">,</span>
+    <span class="n">password</span><span class="o">=</span><span class="s2">"secret"</span>
 <span class="p">)</span>
 
 <span class="c1"># Fire an event</span>
-<span class="n">bus</span><span class="o">.</span><span class="n">auth</span><span class="o">.</span><span class="n">user_registered</span><span class="p">(</span>
-    <span class="n">user</span><span class="o">=</span><span class="s2">&quot;sally&quot;</span><span class="p">,</span>
-    <span class="n">email</span><span class="o">=</span><span class="s2">&quot;sally@example.com&quot;</span>
+<span class="n">bus</span><span class="o">.</span><span class="n">auth</span><span class="o">.</span><span class="n">user_registered</span><span class="o">.</span><span class="n">fire</span><span class="p">(</span>
+    <span class="n">username</span><span class="o">=</span><span class="s2">"sally"</span><span class="p">,</span>
+    <span class="n">email</span><span class="o">=</span><span class="s2">"sally@example.com"</span>
 <span class="p">)</span>
 </code></pre></div>
 <p>You can use this client anywhere you need to, such as:</p>
@@ -1265,7 +1265,7 @@ See <a href="../../howto/access-your-bus-client/">how to access your bus client<
 <p>The Lightbus worker is a long running process started using the <code>lightbus run</code> console command. 
 This process serves two purposes:</p>
 <ul>
-<li>Listens for events and fires any executes any listeners you have created.</li>
+<li>Listens for events and executes any listeners you have created.</li>
 <li>Respond to incoming remote procedure calls for the service's registered APIs.</li>
 </ul>
 <p>This process imports your bus module (see the <a href="../../reference/configuration/#1-module-loading">module loading configuration</a> reference) 
@@ -1279,11 +1279,11 @@ in order to bootstrap itself. Your bus module should therefore:</p>
 to create a new user every time a <code>customers.new_customer</code> event appears on the
 bus:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># bus.py</span>
-<span class="kn">import</span> <span class="nn">lightbus</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">lightbus</span>
 
 <span class="n">bus</span> <span class="o">=</span> <span class="n">lightbus</span><span class="o">.</span><span class="n">create</span><span class="p">()</span>
 
-<span class="k">def</span> <span class="nf">create_user_for_customer</span><span class="p">(</span><span class="n">event_message</span><span class="p">,</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">create_user_for_customer</span><span class="p">(</span><span class="n">event_message</span><span class="p">,</span>
                              <span class="n">customer_name</span><span class="p">,</span> <span class="n">email</span><span class="p">):</span>
     <span class="c1"># We can do something locally, or call an</span>
     <span class="c1"># RPC, or both. Here we call an RPC.</span>
@@ -1294,10 +1294,11 @@ bus:</p>
 
 <span class="c1"># Setup our listeners on startup</span>
 <span class="nd">@bus</span><span class="o">.</span><span class="n">client</span><span class="o">.</span><span class="n">on_start</span><span class="p">()</span>
-<span class="k">def</span> <span class="nf">on_start</span><span class="p">():</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">on_start</span><span class="p">(</span><span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>
     <span class="c1"># Create a new user for each new customer</span>
     <span class="n">bus</span><span class="o">.</span><span class="n">customers</span><span class="o">.</span><span class="n">new_customer</span><span class="o">.</span><span class="n">listen</span><span class="p">(</span>
-        <span class="n">create_user_for_customer</span>
+        <span class="n">create_user_for_customer</span><span class="p">,</span>
+        <span class="n">listener_name</span><span class="o">=</span><span class="s2">"create_user_for_customer"</span>
     <span class="p">)</span>
 </code></pre></div>
 <p>You start this process using the command:</p>
@@ -1381,7 +1382,7 @@ for <a href="../events/">events</a> or provide any <a href="../rpcs/">RPCs</a> w
     
       <script src="../../assets/javascripts/application.c33a9706.js"></script>
       
-      <script>app.initialize({version:"1.5.2",url:{base:"../.."}})</script>
+      <script>app.initialize({version:"1.6.1",url:{base:"../.."}})</script>
       
         <script src="../../static/js/version-select.js"></script>
       

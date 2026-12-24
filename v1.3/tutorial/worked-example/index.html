@@ -38,7 +38,7 @@
         <meta name="lang:search.tokenizer" content="[\s\-]+">
       
       <link rel="shortcut icon" href="../..">
-      <meta name="generator" content="mkdocs-1.5.2, mkdocs-material-4.6.3">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-4.6.3">
     
     
       
@@ -1319,85 +1319,84 @@ have already read and completed the <a href="../installation/">installation</a> 
 <p>The image resizing service will be a simple Lightbus API, the purpose of which
 is to allow our store to resize images prior to display:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># File: ./image/bus.py</span>
-<span class="kn">import</span> <span class="nn">lightbus</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">lightbus</span>
 
-<span class="k">class</span> <span class="nc">ImageApi</span><span class="p">(</span><span class="n">lightbus</span><span class="o">.</span><span class="n">Api</span><span class="p">):</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">ImageApi</span><span class="p">(</span><span class="n">lightbus</span><span class="o">.</span><span class="n">Api</span><span class="p">):</span>
 
-    <span class="k">class</span> <span class="nc">Meta</span><span class="p">:</span>
-        <span class="n">name</span> <span class="o">=</span> <span class="s1">&#39;image&#39;</span>
+    <span class="k">class</span><span class="w"> </span><span class="nc">Meta</span><span class="p">:</span>
+        <span class="n">name</span> <span class="o">=</span> <span class="s1">'image'</span>
 
-    <span class="k">def</span> <span class="nf">resize</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">url</span><span class="p">,</span> <span class="n">width</span><span class="p">,</span> <span class="n">height</span><span class="p">):</span>
-        <span class="c1"># This is a demo, so just return an animal picture of the correct size</span>
-        <span class="k">return</span> <span class="sa">f</span><span class="s1">&#39;https://placeimg.com/</span><span class="si">{</span><span class="n">width</span><span class="si">}</span><span class="s1">/</span><span class="si">{</span><span class="n">height</span><span class="si">}</span><span class="s1">/animals?_=</span><span class="si">{</span><span class="n">url</span><span class="si">}</span><span class="s1">&#39;</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">resize</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">url</span><span class="p">,</span> <span class="n">width</span><span class="p">,</span> <span class="n">height</span><span class="p">):</span>
+        <span class="c1"># This is a demo, so just return a random picture of the correct size</span>
+        <span class="k">return</span> <span class="sa">f</span><span class="s1">'https://picsum.photos/</span><span class="si">{</span><span class="n">width</span><span class="si">}</span><span class="s1">/</span><span class="si">{</span><span class="n">height</span><span class="si">}</span><span class="s1">?_=</span><span class="si">{</span><span class="n">url</span><span class="si">}</span><span class="s1">'</span>
 
 <span class="n">bus</span> <span class="o">=</span> <span class="n">lightbus</span><span class="o">.</span><span class="n">create</span><span class="p">()</span>
-<span class="n">bus</span><span class="o">.</span><span class="n">client</span><span class="o">.</span><span class="n">register_api</span><span class="p">(</span><span class="n">ImageApi</span><span class="p">)</span>
+<span class="n">bus</span><span class="o">.</span><span class="n">client</span><span class="o">.</span><span class="n">register_api</span><span class="p">(</span><span class="n">ImageApi</span><span class="p">())</span>
 </code></pre></div>
 <p>There is no web interface for this service, so this is all we need.</p>
 <h2 id="33-store-service">3.3. Store service<a class="headerlink" href="#33-store-service" title="Permanent link">&para;</a></h2>
 <p>Our store will have both a Lightbus API and a web interface. We'll start
 with the API first:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># File: ./store/bus.py</span>
-<span class="kn">import</span> <span class="nn">lightbus</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">lightbus</span>
 
-<span class="k">class</span> <span class="nc">StoreApi</span><span class="p">(</span><span class="n">lightbus</span><span class="o">.</span><span class="n">Api</span><span class="p">):</span>
-    <span class="n">page_viewed</span> <span class="o">=</span> <span class="n">lightbus</span><span class="o">.</span><span class="n">Event</span><span class="p">(</span><span class="n">parameters</span><span class="o">=</span><span class="p">(</span><span class="s1">&#39;url&#39;</span><span class="p">,</span> <span class="p">))</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">StoreApi</span><span class="p">(</span><span class="n">lightbus</span><span class="o">.</span><span class="n">Api</span><span class="p">):</span>
+    <span class="n">page_viewed</span> <span class="o">=</span> <span class="n">lightbus</span><span class="o">.</span><span class="n">Event</span><span class="p">(</span><span class="n">parameters</span><span class="o">=</span><span class="p">(</span><span class="s1">'url'</span><span class="p">,</span> <span class="p">))</span>
 
-    <span class="k">class</span> <span class="nc">Meta</span><span class="p">:</span>
-        <span class="n">name</span> <span class="o">=</span> <span class="s1">&#39;store&#39;</span>
+    <span class="k">class</span><span class="w"> </span><span class="nc">Meta</span><span class="p">:</span>
+        <span class="n">name</span> <span class="o">=</span> <span class="s1">'store'</span>
 
 <span class="n">bus</span> <span class="o">=</span> <span class="n">lightbus</span><span class="o">.</span><span class="n">create</span><span class="p">()</span>
-<span class="n">bus</span><span class="o">.</span><span class="n">client</span><span class="o">.</span><span class="n">register_api</span><span class="p">(</span><span class="n">StoreApi</span><span class="p">)</span>
+<span class="n">bus</span><span class="o">.</span><span class="n">client</span><span class="o">.</span><span class="n">register_api</span><span class="p">(</span><span class="n">StoreApi</span><span class="p">())</span>
 </code></pre></div>
 <p>This API has a single event called <code>page_viewed</code>. The store web interface will fire this
 event whenever a page is viewed.</p>
 <p>Our store web interface uses Flask and is a little longer:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># File: ./store/web.py</span>
-<span class="kn">import</span> <span class="nn">lightbus</span>
-<span class="kn">from</span> <span class="nn">flask</span> <span class="kn">import</span> <span class="n">Flask</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">flask</span><span class="w"> </span><span class="kn">import</span> <span class="n">Flask</span>
 
 <span class="c1"># Import our bus client</span>
-<span class="kn">from</span> <span class="nn">.bus</span> <span class="kn">import</span> <span class="n">bus</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">bus</span><span class="w"> </span><span class="kn">import</span> <span class="n">bus</span>
 
 <span class="c1"># Setup flask</span>
 <span class="n">app</span> <span class="o">=</span> <span class="n">Flask</span><span class="p">(</span><span class="vm">__name__</span><span class="p">)</span>
 
 <span class="c1"># A dummy list of pets our store will sell</span>
 <span class="n">PETS</span> <span class="o">=</span> <span class="p">(</span>
-    <span class="s1">&#39;http://store.company.com/image1.jpg&#39;</span><span class="p">,</span>
-    <span class="s1">&#39;http://store.company.com/image2.jpg&#39;</span><span class="p">,</span>
-    <span class="s1">&#39;http://store.company.com/image3.jpg&#39;</span><span class="p">,</span>
+    <span class="s1">'http://store.company.com/image1.jpg'</span><span class="p">,</span>
+    <span class="s1">'http://store.company.com/image2.jpg'</span><span class="p">,</span>
+    <span class="s1">'http://store.company.com/image3.jpg'</span><span class="p">,</span>
 <span class="p">)</span>
 
-<span class="nd">@app</span><span class="o">.</span><span class="n">route</span><span class="p">(</span><span class="s1">&#39;/&#39;</span><span class="p">)</span>
-<span class="k">def</span> <span class="nf">home</span><span class="p">():</span>
+<span class="nd">@app</span><span class="o">.</span><span class="n">route</span><span class="p">(</span><span class="s1">'/'</span><span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">home</span><span class="p">():</span>
     <span class="c1"># A view to list all available pets</span>
-    <span class="n">html</span> <span class="o">=</span> <span class="s1">&#39;&lt;h1&gt;Online pet store&lt;/h1&gt;&lt;br&gt;&#39;</span>
+    <span class="n">html</span> <span class="o">=</span> <span class="s1">'&lt;h1&gt;Online pet store&lt;/h1&gt;&lt;br&gt;'</span>
 
     <span class="k">for</span> <span class="n">pet_num</span><span class="p">,</span> <span class="n">image_url</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">PETS</span><span class="p">):</span>
         <span class="c1"># Get an image of the appropriate size</span>
         <span class="n">resized_url</span> <span class="o">=</span> <span class="n">bus</span><span class="o">.</span><span class="n">image</span><span class="o">.</span><span class="n">resize</span><span class="p">(</span><span class="n">url</span><span class="o">=</span><span class="n">image_url</span><span class="p">,</span> <span class="n">width</span><span class="o">=</span><span class="mi">200</span><span class="p">,</span> <span class="n">height</span><span class="o">=</span><span class="mi">200</span><span class="p">)</span>
         <span class="n">html</span> <span class="o">+=</span> <span class="p">(</span>
-            <span class="sa">f</span><span class="s1">&#39;&lt;a href=&quot;/pet/</span><span class="si">{</span><span class="n">pet_num</span><span class="si">}</span><span class="s1">&quot;&gt;&#39;</span>
-            <span class="sa">f</span><span class="s1">&#39;&lt;img src=&quot;</span><span class="si">{</span><span class="n">resized_url</span><span class="si">}</span><span class="s1">&quot;&gt;&#39;</span>
-            <span class="sa">f</span><span class="s1">&#39;&lt;/a&gt; &#39;</span>
+            <span class="sa">f</span><span class="s1">'&lt;a href="/pet/</span><span class="si">{</span><span class="n">pet_num</span><span class="si">}</span><span class="s1">"&gt;'</span>
+            <span class="sa">f</span><span class="s1">'&lt;img src="</span><span class="si">{</span><span class="n">resized_url</span><span class="si">}</span><span class="s1">"&gt;'</span>
+            <span class="sa">f</span><span class="s1">'&lt;/a&gt; '</span>
         <span class="p">)</span>
 
     <span class="c1"># Fire the page view</span>
-    <span class="n">bus</span><span class="o">.</span><span class="n">store</span><span class="o">.</span><span class="n">page_viewed</span><span class="o">.</span><span class="n">fire</span><span class="p">(</span><span class="n">url</span><span class="o">=</span><span class="s1">&#39;/&#39;</span><span class="p">)</span>
+    <span class="n">bus</span><span class="o">.</span><span class="n">store</span><span class="o">.</span><span class="n">page_viewed</span><span class="o">.</span><span class="n">fire</span><span class="p">(</span><span class="n">url</span><span class="o">=</span><span class="s1">'/'</span><span class="p">)</span>
 
     <span class="k">return</span> <span class="n">html</span>
 
-<span class="nd">@app</span><span class="o">.</span><span class="n">route</span><span class="p">(</span><span class="s1">&#39;/pet/&lt;int:pet_num&gt;&#39;</span><span class="p">)</span>
-<span class="k">def</span> <span class="nf">pet</span><span class="p">(</span><span class="n">pet_num</span><span class="p">):</span>
+<span class="nd">@app</span><span class="o">.</span><span class="n">route</span><span class="p">(</span><span class="s1">'/pet/&lt;int:pet_num&gt;'</span><span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">pet</span><span class="p">(</span><span class="n">pet_num</span><span class="p">):</span>
     <span class="c1"># Show an individual pet</span>
     <span class="n">resized_url</span> <span class="o">=</span> <span class="n">bus</span><span class="o">.</span><span class="n">image</span><span class="o">.</span><span class="n">resize</span><span class="p">(</span><span class="n">url</span><span class="o">=</span><span class="n">PETS</span><span class="p">[</span><span class="n">pet_num</span><span class="p">],</span> <span class="n">width</span><span class="o">=</span><span class="mi">200</span><span class="p">,</span> <span class="n">height</span><span class="o">=</span><span class="mi">200</span><span class="p">)</span>
 
     <span class="c1"># Fire the page view</span>
-    <span class="n">bus</span><span class="o">.</span><span class="n">store</span><span class="o">.</span><span class="n">page_viewed</span><span class="o">.</span><span class="n">fire</span><span class="p">(</span><span class="n">url</span><span class="o">=</span><span class="sa">f</span><span class="s1">&#39;/pet/</span><span class="si">{</span><span class="n">pet_num</span><span class="si">}</span><span class="s1">&#39;</span><span class="p">)</span>
+    <span class="n">bus</span><span class="o">.</span><span class="n">store</span><span class="o">.</span><span class="n">page_viewed</span><span class="o">.</span><span class="n">fire</span><span class="p">(</span><span class="n">url</span><span class="o">=</span><span class="sa">f</span><span class="s1">'/pet/</span><span class="si">{</span><span class="n">pet_num</span><span class="si">}</span><span class="s1">'</span><span class="p">)</span>
 
-    <span class="n">html</span> <span class="o">=</span> <span class="sa">f</span><span class="s1">&#39;&lt;h1&gt;Pet </span><span class="si">{</span><span class="n">pet_num</span><span class="si">}</span><span class="s1">&lt;/h1&gt;&#39;</span>
-    <span class="n">html</span> <span class="o">=</span> <span class="sa">f</span><span class="s1">&#39;&lt;img src=&quot;</span><span class="si">{</span><span class="n">resized_url</span><span class="si">}</span><span class="s1">&quot;&gt;&lt;br /&gt;&#39;</span>
+    <span class="n">html</span> <span class="o">=</span> <span class="sa">f</span><span class="s1">'&lt;h1&gt;Pet </span><span class="si">{</span><span class="n">pet_num</span><span class="si">}</span><span class="s1">&lt;/h1&gt;'</span>
+    <span class="n">html</span> <span class="o">+=</span> <span class="sa">f</span><span class="s1">'&lt;img src="</span><span class="si">{</span><span class="n">resized_url</span><span class="si">}</span><span class="s1">"&gt;&lt;br /&gt;'</span>
     <span class="k">return</span> <span class="n">html</span>
 </code></pre></div>
 <h2 id="34-interlude-give-it-a-go">3.4. Interlude: give it a go<a class="headerlink" href="#34-interlude-give-it-a-go" title="Permanent link">&para;</a></h2>
@@ -1409,11 +1408,11 @@ image/<span class="w">       </span>store/
 <span class="c1"># Start our image resizing service</span>
 $<span class="w"> </span>lightbus<span class="w"> </span>run<span class="w"> </span>--bus<span class="o">=</span>image.bus
 
-<span class="c1"># Start our store&#39;s web interface</span>
+<span class="c1"># Start our store's web interface</span>
 $<span class="w"> </span><span class="nv">FLASK_APP</span><span class="o">=</span>store/web.py<span class="w"> </span>flask<span class="w"> </span>run<span class="w"> </span>--port<span class="o">=</span><span class="m">5001</span>
 </code></pre></div>
 <p>Now open <a href="http://127.0.0.1:5001">127.0.0.1:5001</a> in your browser and
-you should see three animal pictures awaiting you. The URL for each
+you should see three pictures awaiting you. The URL for each
 image was fetched from the image resizing service.</p>
 <p>The flask web interface should also have some logging output akin to the following:</p>
 <p><img alt="flask web app logging output" src="/static/images/worked-example-flask-log.png" /></p>
@@ -1426,31 +1425,34 @@ image was fetched from the image resizing service.</p>
 <h2 id="35-dashboard-service">3.5. Dashboard service<a class="headerlink" href="#35-dashboard-service" title="Permanent link">&para;</a></h2>
 <p>The dashboard service will provide internal reporting in the form
 of page view statistics for the online store.</p>
-<p>There dashboard will need to both receive events and provide a web
+<p>The dashboard will need to both receive events and provide a web
 interface. It will therefore need both a lightbus process and a
 web process.</p>
-<p>Fist we will start with the <code>bus.py</code> file:</p>
+<p>First we will start with the <code>bus.py</code> file:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># File: ./dashboard/bus.py</span>
-<span class="kn">import</span> <span class="nn">json</span>
-<span class="kn">import</span> <span class="nn">lightbus</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">json</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">lightbus</span>
 
-<span class="n">bus</span> <span class="o">=</span> <span class="n">lightbus</span><span class="o">.</span><span class="n">client</span><span class="p">()</span>
+<span class="n">bus</span> <span class="o">=</span> <span class="n">lightbus</span><span class="o">.</span><span class="n">create</span><span class="p">()</span>
 <span class="n">page_views</span> <span class="o">=</span> <span class="p">{}</span>
 
-<span class="k">def</span> <span class="nf">handle_page_view</span><span class="p">(</span><span class="n">event_message</span><span class="p">,</span> <span class="n">url</span><span class="p">):</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">handle_page_view</span><span class="p">(</span><span class="n">event_message</span><span class="p">,</span> <span class="n">url</span><span class="p">):</span>
     <span class="c1"># Record the page view in our page_views dictionary</span>
     <span class="n">page_views</span><span class="o">.</span><span class="n">setdefault</span><span class="p">(</span><span class="n">url</span><span class="p">,</span> <span class="mi">0</span><span class="p">)</span>
     <span class="n">page_views</span><span class="p">[</span><span class="n">url</span><span class="p">]</span> <span class="o">+=</span> <span class="mi">1</span>
 
     <span class="c1"># Store the dictionary on disk</span>
     <span class="c1"># (In reality you would probably use an external database)</span>
-    <span class="k">with</span> <span class="nb">open</span><span class="p">(</span><span class="s1">&#39;/tmp/.dashboard.db.json&#39;</span><span class="p">,</span> <span class="s1">&#39;w&#39;</span><span class="p">)</span> <span class="k">as</span> <span class="n">f</span><span class="p">:</span>
+    <span class="k">with</span> <span class="nb">open</span><span class="p">(</span><span class="s1">'/tmp/.dashboard.db.json'</span><span class="p">,</span> <span class="s1">'w'</span><span class="p">)</span> <span class="k">as</span> <span class="n">f</span><span class="p">:</span>
         <span class="n">json</span><span class="o">.</span><span class="n">dump</span><span class="p">(</span><span class="n">page_views</span><span class="p">,</span> <span class="n">f</span><span class="p">)</span>
 
 <span class="nd">@bus</span><span class="o">.</span><span class="n">client</span><span class="o">.</span><span class="n">on_start</span><span class="p">()</span>
-<span class="k">def</span> <span class="nf">on_start</span><span class="p">(</span><span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">on_start</span><span class="p">(</span><span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>
     <span class="c1"># Called when lightbus starts up</span>
-    <span class="n">bus</span><span class="o">.</span><span class="n">store</span><span class="o">.</span><span class="n">page_viewed</span><span class="o">.</span><span class="n">listen</span><span class="p">(</span><span class="n">handle_page_view</span><span class="p">)</span>
+    <span class="n">bus</span><span class="o">.</span><span class="n">store</span><span class="o">.</span><span class="n">page_viewed</span><span class="o">.</span><span class="n">listen</span><span class="p">(</span>
+        <span class="n">handle_page_view</span><span class="p">,</span>
+        <span class="n">listener_name</span><span class="o">=</span><span class="s1">'handle_page_view'</span>
+    <span class="p">)</span>
 </code></pre></div>
 <p>This is a simple listener for the <code>bus.store.page_viewed</code> event. This event is fired by the
 store's web interface we created above.</p>
@@ -1462,23 +1464,23 @@ In a real service this would likely be a DBMS of some form (Postgres, MySQL,
 Redis, Mongo etc). For simplicity we just store JSON to a file.</p>
 <p>Now we'll define our dashboard's web interface:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># File: ./dashboard/web.py</span>
-<span class="kn">import</span> <span class="nn">json</span>
-<span class="kn">from</span> <span class="nn">flask</span> <span class="kn">import</span> <span class="n">Flask</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">json</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">flask</span><span class="w"> </span><span class="kn">import</span> <span class="n">Flask</span>
 
 <span class="n">app</span> <span class="o">=</span> <span class="n">Flask</span><span class="p">(</span><span class="vm">__name__</span><span class="p">)</span>
 
-<span class="nd">@app</span><span class="o">.</span><span class="n">route</span><span class="p">(</span><span class="s1">&#39;/&#39;</span><span class="p">)</span>
-<span class="k">def</span> <span class="nf">home</span><span class="p">():</span>
-    <span class="n">html</span> <span class="o">=</span> <span class="s1">&#39;&lt;h1&gt;Dashboard&lt;/h1&gt;</span><span class="se">\n</span><span class="s1">&#39;</span>
-    <span class="n">html</span> <span class="o">=</span> <span class="s1">&#39;&lt;p&gt;Total store views&lt;/p&gt;</span><span class="se">\n</span><span class="s1">&#39;</span>
+<span class="nd">@app</span><span class="o">.</span><span class="n">route</span><span class="p">(</span><span class="s1">'/'</span><span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">home</span><span class="p">():</span>
+    <span class="n">html</span> <span class="o">=</span> <span class="s1">'&lt;h1&gt;Dashboard&lt;/h1&gt;</span><span class="se">\n</span><span class="s1">'</span>
+    <span class="n">html</span> <span class="o">+=</span> <span class="s1">'&lt;p&gt;Total store views&lt;/p&gt;</span><span class="se">\n</span><span class="s1">'</span>
 
-    <span class="k">with</span> <span class="nb">open</span><span class="p">(</span><span class="s1">&#39;/tmp/.dashboard.db.json&#39;</span><span class="p">,</span> <span class="s1">&#39;r&#39;</span><span class="p">)</span> <span class="k">as</span> <span class="n">f</span><span class="p">:</span>
+    <span class="k">with</span> <span class="nb">open</span><span class="p">(</span><span class="s1">'/tmp/.dashboard.db.json'</span><span class="p">,</span> <span class="s1">'r'</span><span class="p">)</span> <span class="k">as</span> <span class="n">f</span><span class="p">:</span>
         <span class="n">page_views</span> <span class="o">=</span> <span class="n">json</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="n">f</span><span class="p">)</span>
 
-    <span class="n">html</span> <span class="o">+=</span> <span class="s1">&#39;&lt;ul&gt;&#39;</span>
+    <span class="n">html</span> <span class="o">+=</span> <span class="s1">'&lt;ul&gt;'</span>
     <span class="k">for</span> <span class="n">url</span><span class="p">,</span> <span class="n">total_views</span> <span class="ow">in</span> <span class="n">page_views</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
-        <span class="n">html</span> <span class="o">+=</span> <span class="sa">f</span><span class="s1">&#39;&lt;li&gt;URL &lt;code&gt;</span><span class="si">{</span><span class="n">url</span><span class="si">}</span><span class="s1">&lt;/code&gt;: </span><span class="si">{</span><span class="n">total_views</span><span class="si">}</span><span class="s1">&lt;/li&gt;&#39;</span>
-    <span class="n">html</span> <span class="o">+=</span> <span class="s1">&#39;&lt;/ul&gt;&#39;</span>
+        <span class="n">html</span> <span class="o">+=</span> <span class="sa">f</span><span class="s1">'&lt;li&gt;URL &lt;code&gt;</span><span class="si">{</span><span class="n">url</span><span class="si">}</span><span class="s1">&lt;/code&gt;: </span><span class="si">{</span><span class="n">total_views</span><span class="si">}</span><span class="s1">&lt;/li&gt;'</span>
+    <span class="n">html</span> <span class="o">+=</span> <span class="s1">'&lt;/ul&gt;'</span>
 
     <span class="k">return</span> <span class="n">html</span>
 </code></pre></div>
@@ -1655,7 +1657,7 @@ you should explore the <a href="../../explanation/">Explanation</a> section.</p>
     
       <script src="../../assets/javascripts/application.c33a9706.js"></script>
       
-      <script>app.initialize({version:"1.5.2",url:{base:"../.."}})</script>
+      <script>app.initialize({version:"1.6.1",url:{base:"../.."}})</script>
       
         <script src="../../static/js/version-select.js"></script>
       

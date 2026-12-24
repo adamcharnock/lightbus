@@ -38,7 +38,7 @@
         <meta name="lang:search.tokenizer" content="[\s\-]+">
       
       <link rel="shortcut icon" href="../..">
-      <meta name="generator" content="mkdocs-1.5.2, mkdocs-material-4.6.3">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-4.6.3">
     
     
       
@@ -1171,27 +1171,27 @@ poetry<span class="w"> </span>version<span class="w"> </span><span class="o">{</
 
 <span class="c1"># Commit</span>
 git<span class="w"> </span>add<span class="w"> </span>.
-git<span class="w"> </span>commit<span class="w"> </span>-m<span class="w"> </span><span class="s2">&quot;Releasing version </span><span class="nv">$VERSION</span><span class="s2">&quot;</span>
+git<span class="w"> </span>commit<span class="w"> </span>-m<span class="w"> </span><span class="s2">"Releasing version </span><span class="nv">$VERSION</span><span class="s2">"</span>
 
 <span class="c1"># Make docs</span>
 git<span class="w"> </span>checkout<span class="w"> </span>gh-pages
 git<span class="w"> </span>pull<span class="w"> </span>origin<span class="w"> </span>gh-pages
 git<span class="w"> </span>checkout<span class="w"> </span>master
 
-mike<span class="w"> </span>deploy<span class="w"> </span>v<span class="nv">$VERSION_DOCS</span><span class="w"> </span>--message<span class="o">=</span><span class="s2">&quot;Build docs for release of </span><span class="nv">$VERSION</span><span class="s2"> [ci skip]&quot;</span>
+mike<span class="w"> </span>deploy<span class="w"> </span>v<span class="nv">$VERSION_DOCS</span><span class="w"> </span>--message<span class="o">=</span><span class="s2">"Build docs for release of </span><span class="nv">$VERSION</span><span class="s2"> [ci skip]"</span>
 mike<span class="w"> </span>delete<span class="w"> </span>latest
 mike<span class="w"> </span><span class="nb">alias</span><span class="w"> </span>v<span class="nv">$VERSION_DOCS</span><span class="w"> </span>latest
 
 <span class="c1"># Tagging and branching</span>
-git<span class="w"> </span>tag<span class="w"> </span><span class="s2">&quot;v</span><span class="nv">$VERSION</span><span class="s2">&quot;</span>
-git<span class="w"> </span>branch<span class="w"> </span><span class="s2">&quot;v</span><span class="nv">$VERSION</span><span class="s2">&quot;</span>
+git<span class="w"> </span>tag<span class="w"> </span><span class="s2">"v</span><span class="nv">$VERSION</span><span class="s2">"</span>
+git<span class="w"> </span>branch<span class="w"> </span><span class="s2">"v</span><span class="nv">$VERSION</span><span class="s2">"</span>
 git<span class="w"> </span>push<span class="w"> </span>origin<span class="w"> </span><span class="se">\</span>
-<span class="w">    </span>refs/tags/<span class="s2">&quot;v</span><span class="nv">$VERSION</span><span class="s2">&quot;</span><span class="w"> </span><span class="se">\</span>
-<span class="w">    </span>refs/heads/<span class="s2">&quot;v</span><span class="nv">$VERSION</span><span class="s2">&quot;</span><span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>refs/tags/<span class="s2">"v</span><span class="nv">$VERSION</span><span class="s2">"</span><span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>refs/heads/<span class="s2">"v</span><span class="nv">$VERSION</span><span class="s2">"</span><span class="w"> </span><span class="se">\</span>
 <span class="w">    </span>master<span class="w"> </span><span class="se">\</span>
 <span class="w">    </span>gh-pages
 
-<span class="c1"># Wait for CI to pass: https://circleci.com/gh/adamcharnock/lightbus</span>
+<span class="c1"># Wait for CI to pass: https://github.com/adamcharnock/lightbus/actions</span>
 
 <span class="c1"># Build and publish</span>
 poetry<span class="w"> </span>publish<span class="w"> </span>--build
@@ -1268,7 +1268,7 @@ poetry<span class="w"> </span>publish<span class="w"> </span>--build
     
       <script src="../../assets/javascripts/application.c33a9706.js"></script>
       
-      <script>app.initialize({version:"1.5.2",url:{base:"../.."}})</script>
+      <script>app.initialize({version:"1.6.1",url:{base:"../.."}})</script>
       
         <script src="../../static/js/version-select.js"></script>
       

@@ -38,7 +38,7 @@
         <meta name="lang:search.tokenizer" content="[\s\-]+">
       
       <link rel="shortcut icon" href="../..">
-      <meta name="generator" content="mkdocs-1.5.2, mkdocs-material-4.6.3">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-4.6.3">
     
     
       
@@ -1308,13 +1308,13 @@
                   <h1>Schema</h1>
                 
                 <p>Lightbus processes automatically generate and share schemas for their available APIs.
-These schemes can be used to validate the following:</p>
+These schemas can be used to validate the following:</p>
 <ul>
 <li>Remote procedure call parameters</li>
 <li>Remote procedure call return values</li>
 <li>Event parameters</li>
 </ul>
-<p>These schemas are shared using the configured <code>SchemaTransprt</code> (Redis, by default).
+<p>These schemas are shared using the configured <code>SchemaTransport</code> (Redis, by default).
 Each Lightbus process will monitor for any schema changes.</p>
 <h2 id="specifying-types">Specifying types<a class="headerlink" href="#specifying-types" title="Permanent link">&para;</a></h2>
 <p>Lightbus will create a schema by inspecting the parameters
@@ -1326,6 +1326,8 @@ provided will be limited to ensuring parameter names match what is expected.</p>
 <p>Lightbus maps Python types to JSON types. While Python-specific values can be sent using Lightbus,
 these values will arrive in their JSON form. For example, if you send a <code>string</code> then a <code>string</code> will arrive.
 However, if you send the <code>Decimal</code> value <code>3.124</code>, then you will receive the <code>string</code> value <code>3.124</code> instead.</p>
+<p>If your listener or RPC has <a href="../typing/">type hints</a>, then Lightbus converts the values to these types.
+The tables below show what you receive without them.</p>
 <p>The following types are reasonably interoperable:</p>
 <table>
 <thead>
@@ -1342,9 +1344,14 @@ However, if you send the <code>Decimal</code> value <code>3.124</code>, then you
 <td><code>str</code></td>
 </tr>
 <tr>
-<td><code>int</code>, <code>float</code></td>
+<td><code>int</code></td>
+<td><code>integer</code></td>
+<td><code>int</code></td>
+</tr>
+<tr>
+<td><code>float</code></td>
 <td><code>number</code></td>
-<td><code>int</code>, <code>float</code></td>
+<td><code>float</code></td>
 </tr>
 <tr>
 <td><code>bool</code></td>
@@ -1352,7 +1359,7 @@ However, if you send the <code>Decimal</code> value <code>3.124</code>, then you
 <td><code>bool</code></td>
 </tr>
 <tr>
-<td><code>list</code>, <code>tuple</code></td>
+<td><code>list</code>, <code>tuple</code>, <code>set</code></td>
 <td><code>array</code></td>
 <td><code>list</code></td>
 </tr>
@@ -1368,12 +1375,12 @@ However, if you send the <code>Decimal</code> value <code>3.124</code>, then you
 </tr>
 <tr>
 <td><code>Mapping[str, ...]</code></td>
-<td><code>object</code>, with <a href="https://json-schema.org/understanding-json-schema/reference/object.html#pattern-properties">pattern properties</a> set</td>
+<td><code>object</code>, with <a href="https://json-schema.org/understanding-json-schema/reference/object.html#additional-properties">additional properties</a> set</td>
 <td><code>dict</code></td>
 </tr>
 <tr>
 <td><code>Tuple[A, B, C]</code></td>
-<td><code>array</code> with <a href="https://json-schema.org/understanding-json-schema/reference/array.html#length">maxItems/minItems</a> and <a href="https://json-schema.org/understanding-json-schema/reference/array.html#tuple-validation">items</a> set.</td>
+<td><code>array</code> with <a href="https://json-schema.org/understanding-json-schema/reference/array.html#length">maxItems/minItems</a> and <a href="https://json-schema.org/understanding-json-schema/reference/array.html#tuple-validation">prefixItems</a> set</td>
 <td><code>list</code></td>
 </tr>
 </tbody>
@@ -1389,13 +1396,18 @@ However, if you send the <code>Decimal</code> value <code>3.124</code>, then you
 </thead>
 <tbody>
 <tr>
-<td><code>bytes</code>, <code>Decimal</code>, <code>complex</code></td>
+<td><code>Decimal</code>, <code>complex</code>, <code>UUID</code></td>
 <td><code>string</code></td>
 <td><code>str</code></td>
 </tr>
 <tr>
+<td><code>bytes</code></td>
+<td><code>string</code></td>
+<td><code>str</code> (base64)</td>
+</tr>
+<tr>
 <td><code>datetime</code>, <code>date</code></td>
-<td><code>str</code></td>
+<td><code>string</code></td>
 <td><code>str</code> (ISO 8601)</td>
 </tr>
 <tr>
@@ -1404,7 +1416,7 @@ However, if you send the <code>Decimal</code> value <code>3.124</code>, then you
 <td><code>dict</code></td>
 </tr>
 <tr>
-<td><code>object</code> with annotations</td>
+<td>Dataclass</td>
 <td><code>object</code> with <a href="https://json-schema.org/understanding-json-schema/reference/object.html#properties">specific typed properties</a></td>
 <td><code>dict</code></td>
 </tr>
@@ -1425,7 +1437,7 @@ However, if you send the <code>Decimal</code> value <code>3.124</code>, then you
 </tr>
 <tr>
 <td><code>Union[...]</code></td>
-<td><code>oneOf{...}</code> (see <a href="https://json-schema.org/understanding-json-schema/reference/combining.html#oneof">oneOf</a>)</td>
+<td><code>anyOf</code> (see <a href="https://json-schema.org/understanding-json-schema/reference/combining.html#anyof">anyOf</a>)</td>
 </tr>
 <tr>
 <td><code>Enum</code></td>
@@ -1434,12 +1446,12 @@ However, if you send the <code>Decimal</code> value <code>3.124</code>, then you
 </tbody>
 </table>
 <h2 id="automatic-validation">Automatic validation<a class="headerlink" href="#automatic-validation" title="Permanent link">&para;</a></h2>
-<p>By default this validation will be validated in both the
+<p>By default messages will be validated in both the
 incoming and outgoing directions. Outgoing refers to
 the dispatching of events or procedure calls to the bus.
 Incoming refers to the processing of procedure calls or
 handling of received events.</p>
-<p>You can configuring this using the <code>validate</code>
+<p>You can configure this using the <code>validate</code>
 <a href="../configuration/">configuration</a> option.</p>
 <h3 id="validation-configuration">Validation configuration<a class="headerlink" href="#validation-configuration" title="Permanent link">&para;</a></h3>
 <p>You can configure the validation behaviour in your
@@ -1461,8 +1473,8 @@ validation:</p>
 <span class="w">          </span><span class="nt">incoming</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">false</span>
 </code></pre></div>
 <h4 id="strict_validation-bool-false"><code>strict_validation (bool) = false</code><a class="headerlink" href="#strict_validation-bool-false" title="Permanent link">&para;</a></h4>
-<p>If <code>strict_validation</code> is <code>true</code> then calling a procedure for which no schema exists will
-result in an error:</p>
+<p>If <code>strict_validation</code> is <code>true</code> then calling a procedure, or sending or receiving an event, for which no
+schema exists will result in an error:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># In config.yaml</span>
 <span class="nt">apis</span><span class="p">:</span>
 <span class="w">    </span><span class="nt">default</span><span class="p">:</span>
@@ -1474,16 +1486,17 @@ For example, you may <a href="../command-line-use/dumpschema/">take a dump of yo
 and use it to test/develop against either in your local development environment or 
 in any automated testing system.</p>
 <p>You can load a local schema as follows:</p>
-<div class="highlight"><pre><span></span><code><span class="kn">from</span> <span class="nn">bus</span> <span class="kn">import</span> <span class="n">bus</span>
+<!-- not run: needs the schema files -->
+<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">bus</span><span class="w"> </span><span class="kn">import</span> <span class="n">bus</span>
 
-<span class="c1"># Either load form a single file</span>
-<span class="n">bus</span><span class="o">.</span><span class="n">schema</span><span class="o">.</span><span class="n">load_local</span><span class="p">(</span><span class="s2">&quot;/path/to/local/bus-schema.json&quot;</span><span class="p">)</span>
+<span class="c1"># Either load from a single file</span>
+<span class="n">bus</span><span class="o">.</span><span class="n">schema</span><span class="o">.</span><span class="n">load_local</span><span class="p">(</span><span class="s2">"/path/to/local/bus-schema.json"</span><span class="p">)</span>
 
 <span class="c1"># ... or load all schemas in a directory</span>
-<span class="n">bus</span><span class="o">.</span><span class="n">schema</span><span class="o">.</span><span class="n">load_local</span><span class="p">(</span><span class="s2">&quot;/path/to/local/schema/&quot;</span><span class="p">)</span>
+<span class="n">bus</span><span class="o">.</span><span class="n">schema</span><span class="o">.</span><span class="n">load_local</span><span class="p">(</span><span class="s2">"/path/to/local/schema/"</span><span class="p">)</span>
 </code></pre></div>
 <p>Your bus client will now use the specified schema to validate RPCs and events.</p>
-<p>Parameters and responses may also be directly validated so you need:</p>
+<p>Parameters and responses may also be directly validated if you need:</p>
 <ul>
 <li>Event (parameters): <code>bus.my_api.my_event.validate_parameters(parameters)</code></li>
 <li>RPC (parameters): <code>bus.my_api.my_rpc.validate_parameters(parameters)</code></li>
@@ -1563,7 +1576,7 @@ the locally loaded schema.</p>
     
       <script src="../../assets/javascripts/application.c33a9706.js"></script>
       
-      <script>app.initialize({version:"1.5.2",url:{base:"../.."}})</script>
+      <script>app.initialize({version:"1.6.1",url:{base:"../.."}})</script>
       
         <script src="../../static/js/version-select.js"></script>
       

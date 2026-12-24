@@ -38,7 +38,7 @@
         <meta name="lang:search.tokenizer" content="[\s\-]+">
       
       <link rel="shortcut icon" href="../..">
-      <meta name="generator" content="mkdocs-1.5.2, mkdocs-material-4.6.3">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-4.6.3">
     
     
       
@@ -881,6 +881,13 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#type-hints-which-are-not-checked" class="md-nav__link">
+    Type hints which are not checked
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#data-structures" class="md-nav__link">
     Data structures
   </a>
@@ -1227,6 +1234,13 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#type-hints-which-are-not-checked" class="md-nav__link">
+    Type hints which are not checked
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#data-structures" class="md-nav__link">
     Data structures
   </a>
@@ -1288,13 +1302,15 @@ across your entire bus.</p>
 <h2 id="typing-syntax-for-rpcs">Typing syntax for RPCs<a class="headerlink" href="#typing-syntax-for-rpcs" title="Permanent link">&para;</a></h2>
 <p>You can provide typing information for Remote Procedure Calls using
 regular Python type hinting:</p>
-<div class="highlight"><pre><span></span><code><span class="k">class</span> <span class="nc">AuthApi</span><span class="p">(</span><span class="n">lightbus</span><span class="o">.</span><span class="n">Api</span><span class="p">):</span>
+<div class="highlight"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">lightbus</span>
 
-    <span class="k">class</span> <span class="nc">Meta</span><span class="p">:</span>
-        <span class="n">name</span> <span class="o">=</span> <span class="s1">&#39;auth&#39;</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">AuthApi</span><span class="p">(</span><span class="n">lightbus</span><span class="o">.</span><span class="n">Api</span><span class="p">):</span>
 
-    <span class="k">def</span> <span class="nf">check_password</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">username</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">password</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
-        <span class="k">return</span> <span class="n">username</span> <span class="o">==</span> <span class="s1">&#39;admin&#39;</span> <span class="ow">and</span> <span class="n">password</span> <span class="o">==</span> <span class="s1">&#39;secret&#39;</span>
+    <span class="k">class</span><span class="w"> </span><span class="nc">Meta</span><span class="p">:</span>
+        <span class="n">name</span> <span class="o">=</span> <span class="s1">'auth'</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">check_password</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">username</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">password</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">username</span> <span class="o">==</span> <span class="s1">'admin'</span> <span class="ow">and</span> <span class="n">password</span> <span class="o">==</span> <span class="s1">'secret'</span>
 </code></pre></div>
 <p>This will:</p>
 <ul>
@@ -1308,30 +1324,48 @@ regular Python type hinting:</p>
 Firstly, events do not provide return values. Secondly, event
 parameters are specified differently:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># auth_service/bus.py</span>
-<span class="kn">from</span> <span class="nn">lightbus</span> <span class="kn">import</span> <span class="n">Api</span><span class="p">,</span> <span class="n">Event</span><span class="p">,</span> <span class="n">Parameter</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">lightbus</span><span class="w"> </span><span class="kn">import</span> <span class="n">Api</span><span class="p">,</span> <span class="n">Event</span><span class="p">,</span> <span class="n">Parameter</span>
 
 
-<span class="k">class</span> <span class="nc">AuthApi</span><span class="p">(</span><span class="n">Api</span><span class="p">):</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">AuthApi</span><span class="p">(</span><span class="n">Api</span><span class="p">):</span>
     <span class="c1"># WITHOUT types</span>
-    <span class="n">user_created</span> <span class="o">=</span> <span class="n">Event</span><span class="p">(</span><span class="n">parameters</span><span class="o">=</span><span class="p">(</span><span class="s1">&#39;username&#39;</span><span class="p">,</span> <span class="s1">&#39;email&#39;</span><span class="p">,</span> <span class="s1">&#39;is_admin&#39;</span><span class="p">))</span>
+    <span class="n">user_created</span> <span class="o">=</span> <span class="n">Event</span><span class="p">(</span><span class="n">parameters</span><span class="o">=</span><span class="p">(</span><span class="s1">'username'</span><span class="p">,</span> <span class="s1">'email'</span><span class="p">,</span> <span class="s1">'is_admin'</span><span class="p">))</span>
 
     <span class="c1"># WITH types</span>
-    <span class="n">user_created</span> <span class="o">=</span> <span class="n">Event</span><span class="p">(</span><span class="n">parameters</span><span class="o">=</span><span class="p">(</span>
-        <span class="n">Parameter</span><span class="p">(</span><span class="s1">&#39;username&#39;</span><span class="p">,</span> <span class="nb">str</span><span class="p">),</span>
-        <span class="n">Parameter</span><span class="p">(</span><span class="s1">&#39;new_email&#39;</span><span class="p">,</span> <span class="nb">str</span><span class="p">),</span>
-        <span class="n">Parameter</span><span class="p">(</span><span class="s1">&#39;is_admin&#39;</span><span class="p">,</span> <span class="nb">bool</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">False</span><span class="p">),</span>
+    <span class="n">user_updated</span> <span class="o">=</span> <span class="n">Event</span><span class="p">(</span><span class="n">parameters</span><span class="o">=</span><span class="p">(</span>
+        <span class="n">Parameter</span><span class="p">(</span><span class="s1">'username'</span><span class="p">,</span> <span class="nb">str</span><span class="p">),</span>
+        <span class="n">Parameter</span><span class="p">(</span><span class="s1">'new_email'</span><span class="p">,</span> <span class="nb">str</span><span class="p">),</span>
+        <span class="n">Parameter</span><span class="p">(</span><span class="s1">'is_admin'</span><span class="p">,</span> <span class="nb">bool</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">False</span><span class="p">),</span>
     <span class="p">))</span>
+
+    <span class="k">class</span><span class="w"> </span><span class="nc">Meta</span><span class="p">:</span>
+        <span class="n">name</span> <span class="o">=</span> <span class="s1">'auth'</span>
 </code></pre></div>
 <p>This will:</p>
 <ul>
 <li>Ensure the received <code>username</code> parameter is a string</li>
 <li>Ensure the received <code>new_email</code> parameter is a string</li>
-<li>Ensure the received <code>is_admin</code> parameter is a boolean.
-  If omitted, <code>False</code> will be used.</li>
+<li>Ensure the received <code>is_admin</code> parameter is a boolean, if there is one</li>
 </ul>
+<p>The default makes <code>is_admin</code> optional, and is shown in the schema. <strong>It is not filled in.</strong> If the event is
+fired without <code>is_admin</code>, listeners do not get this parameter. So they need a default too:</p>
+<div class="highlight"><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">handle_user_updated</span><span class="p">(</span><span class="n">event</span><span class="p">,</span> <span class="n">username</span><span class="p">,</span> <span class="n">new_email</span><span class="p">,</span> <span class="n">is_admin</span><span class="o">=</span><span class="kc">False</span><span class="p">):</span>
+    <span class="o">...</span>
+</code></pre></div>
+<p><code>Optional[...]</code> allows the value <code>None</code>, but does not make a parameter optional. For
+this, also add <code>default=None</code>.</p>
 <p>This behaviour can be configured via the <a href="../configuration/#api-config"><code>validate</code> configuration option</a>.</p>
+<h2 id="type-hints-which-are-not-checked">Type hints which are not checked<a class="headerlink" href="#type-hints-which-are-not-checked" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong><code>X | None</code> on Python 3.10 to 3.13.</strong> Lightbus neither checks nor converts values with a type hint such as
+  <code>str | None</code> or <code>int | str</code>. Use <code>Optional[str]</code> or <code>Union[int, str]</code> instead. Python 3.14 has no such problem.</li>
+<li><strong><code>from __future__ import annotations</code>.</strong> In a module with this import, the type hints of RPCs are missing in the
+  schema. So parameters and results are not checked, but values are still converted. Do not use
+  this import in modules which define APIs or a <code>__to_bus__</code> method. The parameters of events are not affected.</li>
+</ul>
+<p>Values for a <code>Union</code> of several types are checked, but not converted.</p>
 <h2 id="data-structures">Data structures<a class="headerlink" href="#data-structures" title="Permanent link">&para;</a></h2>
-<p>In additional to built in types, Lightbus can derive typing information from
+<p>In addition to built-in types, Lightbus can derive typing information from
 the following data structures:</p>
 <ul>
 <li>Named Tuples</li>
@@ -1340,83 +1374,83 @@ the following data structures:</p>
 </ul>
 <p>For each of these data structures Lightbus will:</p>
 <ul>
-<li>Encode values as JSON objects (i.e. dictionaries)</li>
+<li>Encode values as JSON objects (i.e. dictionaries), or as whatever <code>__to_bus__</code> returns</li>
 <li>Use the structure's type hints in generating the JSON schema...</li>
 <li>... and therefore validate incoming/outgoing objects against this schema</li>
 </ul>
 <h3 id="namedtuple-example">NamedTuple example<a class="headerlink" href="#namedtuple-example" title="Permanent link">&para;</a></h3>
 <div class="highlight"><pre><span></span><code><span class="c1"># bus.py</span>
-<span class="kn">from</span> <span class="nn">lightbus</span> <span class="kn">import</span> <span class="n">Api</span>
-<span class="kn">from</span> <span class="nn">typing</span> <span class="kn">import</span> <span class="n">NamedTuple</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">lightbus</span><span class="w"> </span><span class="kn">import</span> <span class="n">Api</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">NamedTuple</span>
 
 
-<span class="k">class</span> <span class="nc">User</span><span class="p">(</span><span class="n">NamedTuple</span><span class="p">):</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">User</span><span class="p">(</span><span class="n">NamedTuple</span><span class="p">):</span>
     <span class="n">username</span><span class="p">:</span> <span class="nb">str</span>
     <span class="n">name</span><span class="p">:</span> <span class="nb">str</span>
     <span class="n">email</span><span class="p">:</span> <span class="nb">str</span>
     <span class="n">is_admin</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span>
 
-<span class="k">class</span> <span class="nc">AuthApi</span><span class="p">(</span><span class="n">Api</span><span class="p">):</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">AuthApi</span><span class="p">(</span><span class="n">Api</span><span class="p">):</span>
 
-    <span class="k">class</span> <span class="nc">Meta</span><span class="p">:</span>
-        <span class="n">name</span> <span class="o">=</span> <span class="s1">&#39;auth&#39;</span>
+    <span class="k">class</span><span class="w"> </span><span class="nc">Meta</span><span class="p">:</span>
+        <span class="n">name</span> <span class="o">=</span> <span class="s1">'auth'</span>
 
-    <span class="k">def</span> <span class="nf">get_user</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">username</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">User</span><span class="p">:</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">get_user</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">username</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">User</span><span class="p">:</span>
         <span class="k">return</span> <span class="o">...</span>
 </code></pre></div>
 <h3 id="dataclass-example">Dataclass example<a class="headerlink" href="#dataclass-example" title="Permanent link">&para;</a></h3>
 <p>Lightbus supports <a href="https://www.python.org/dev/peps/pep-0557/">dataclasses</a> 
 in the same way as it supports <a href="#namedtuple-example">named tuples</a>. For example:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># bus.py</span>
-<span class="kn">from</span> <span class="nn">lightbus</span> <span class="kn">import</span> <span class="n">Api</span>
-<span class="kn">from</span> <span class="nn">dataclasses</span> <span class="kn">import</span> <span class="n">dataclass</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">lightbus</span><span class="w"> </span><span class="kn">import</span> <span class="n">Api</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">dataclasses</span><span class="w"> </span><span class="kn">import</span> <span class="n">dataclass</span>
 
 <span class="nd">@dataclass</span><span class="p">()</span>
-<span class="k">class</span> <span class="nc">User</span><span class="p">():</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">User</span><span class="p">():</span>
     <span class="n">username</span><span class="p">:</span> <span class="nb">str</span>
     <span class="n">name</span><span class="p">:</span> <span class="nb">str</span>
     <span class="n">email</span><span class="p">:</span> <span class="nb">str</span>
     <span class="n">is_admin</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span>
 
-<span class="k">class</span> <span class="nc">AuthApi</span><span class="p">(</span><span class="n">Api</span><span class="p">):</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">AuthApi</span><span class="p">(</span><span class="n">Api</span><span class="p">):</span>
 
-    <span class="k">class</span> <span class="nc">Meta</span><span class="p">:</span>
-        <span class="n">name</span> <span class="o">=</span> <span class="s1">&#39;auth&#39;</span>
+    <span class="k">class</span><span class="w"> </span><span class="nc">Meta</span><span class="p">:</span>
+        <span class="n">name</span> <span class="o">=</span> <span class="s1">'auth'</span>
 
-    <span class="k">def</span> <span class="nf">get_user</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">username</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">User</span><span class="p">:</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">get_user</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">username</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">User</span><span class="p">:</span>
         <span class="k">return</span> <span class="o">...</span>
 </code></pre></div>
 <h3 id="custom-class-example">Custom class example<a class="headerlink" href="#custom-class-example" title="Permanent link">&para;</a></h3>
 <p>Lightbus can also work with classes of any type provided that:</p>
 <ol>
-<li>The class defines a <code>__from_bus__(self, value)</code> class method, which returns an instance of the class.
-   If <code>value</code> is a dict, it will be best-effort cased to the class' type annotations before <code>__from_bus__</code> 
+<li>The class defines a <code>__from_bus__(cls, value)</code> class method, which returns an instance of the class.
+   If <code>value</code> is a dict, it will be best-effort cast to the class' type annotations before <code>__from_bus__</code> 
    is invoked.</li>
 <li>The class defines a <code>__to_bus__(self)</code> method which both annotates its return type, and returns a value 
    suitable for serialising on the bus.</li>
 </ol>
-<div class="highlight"><pre><span></span><code><span class="kn">from</span> <span class="nn">lightbus</span> <span class="kn">import</span> <span class="n">Api</span>
+<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">lightbus</span><span class="w"> </span><span class="kn">import</span> <span class="n">Api</span>
 
 
-<span class="k">class</span> <span class="nc">User</span><span class="p">:</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">User</span><span class="p">:</span>
     <span class="n">username</span><span class="p">:</span> <span class="nb">str</span>
     <span class="n">name</span><span class="p">:</span> <span class="nb">str</span>
     <span class="n">email</span><span class="p">:</span> <span class="nb">str</span>
     <span class="n">is_admin</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span>
 
-    <span class="k">def</span> <span class="nf">do_something</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">do_something</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
         <span class="k">pass</span>
 
     <span class="nd">@classmethod</span>
-    <span class="k">def</span> <span class="nf">__from_bus__</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">value</span><span class="p">):</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">__from_bus__</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">value</span><span class="p">):</span>
         <span class="n">user</span> <span class="o">=</span> <span class="bp">cls</span><span class="p">()</span>
-        <span class="n">user</span><span class="o">.</span><span class="n">username</span> <span class="o">=</span> <span class="n">value</span><span class="p">[</span><span class="s2">&quot;username&quot;</span><span class="p">]</span>
-        <span class="n">user</span><span class="o">.</span><span class="n">name</span> <span class="o">=</span> <span class="n">value</span><span class="p">[</span><span class="s2">&quot;name&quot;</span><span class="p">]</span>
-        <span class="n">user</span><span class="o">.</span><span class="n">email</span> <span class="o">=</span> <span class="n">value</span><span class="p">[</span><span class="s2">&quot;email&quot;</span><span class="p">]</span>
-        <span class="n">user</span><span class="o">.</span><span class="n">is_admin</span> <span class="o">=</span> <span class="n">value</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">&quot;is_admin&quot;</span><span class="p">,</span> <span class="kc">False</span><span class="p">)</span>
+        <span class="n">user</span><span class="o">.</span><span class="n">username</span> <span class="o">=</span> <span class="n">value</span><span class="p">[</span><span class="s2">"username"</span><span class="p">]</span>
+        <span class="n">user</span><span class="o">.</span><span class="n">name</span> <span class="o">=</span> <span class="n">value</span><span class="p">[</span><span class="s2">"name"</span><span class="p">]</span>
+        <span class="n">user</span><span class="o">.</span><span class="n">email</span> <span class="o">=</span> <span class="n">value</span><span class="p">[</span><span class="s2">"email"</span><span class="p">]</span>
+        <span class="n">user</span><span class="o">.</span><span class="n">is_admin</span> <span class="o">=</span> <span class="n">value</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"is_admin"</span><span class="p">,</span> <span class="kc">False</span><span class="p">)</span>
         <span class="k">return</span> <span class="n">user</span>
 
-    <span class="k">def</span> <span class="nf">__to_bus__</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">__to_bus__</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
         <span class="k">return</span> <span class="nb">dict</span><span class="p">(</span>
             <span class="n">username</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">username</span><span class="p">,</span>
             <span class="n">name</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">name</span><span class="p">,</span>
@@ -1425,12 +1459,12 @@ in the same way as it supports <a href="#namedtuple-example">named tuples</a>. F
         <span class="p">)</span>
 
 
-<span class="k">class</span> <span class="nc">AuthApi</span><span class="p">(</span><span class="n">Api</span><span class="p">):</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">AuthApi</span><span class="p">(</span><span class="n">Api</span><span class="p">):</span>
 
-    <span class="k">class</span> <span class="nc">Meta</span><span class="p">:</span>
-        <span class="n">name</span> <span class="o">=</span> <span class="s1">&#39;auth&#39;</span>
+    <span class="k">class</span><span class="w"> </span><span class="nc">Meta</span><span class="p">:</span>
+        <span class="n">name</span> <span class="o">=</span> <span class="s1">'auth'</span>
 
-    <span class="k">def</span> <span class="nf">get_user</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">username</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">User</span><span class="p">:</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">get_user</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">username</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">User</span><span class="p">:</span>
         <span class="k">return</span> <span class="o">...</span>
 </code></pre></div>
                 
@@ -1505,7 +1539,7 @@ in the same way as it supports <a href="#namedtuple-example">named tuples</a>. F
     
       <script src="../../assets/javascripts/application.c33a9706.js"></script>
       
-      <script>app.initialize({version:"1.5.2",url:{base:"../.."}})</script>
+      <script>app.initialize({version:"1.6.1",url:{base:"../.."}})</script>
       
         <script src="../../static/js/version-select.js"></script>
       

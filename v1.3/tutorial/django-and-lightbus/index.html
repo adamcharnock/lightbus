@@ -38,7 +38,7 @@
         <meta name="lang:search.tokenizer" content="[\s\-]+">
       
       <link rel="shortcut icon" href="../..">
-      <meta name="generator" content="mkdocs-1.5.2, mkdocs-material-4.6.3">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-4.6.3">
     
     
       
@@ -1241,9 +1241,9 @@ within your <code>bus.py</code>:</p>
 <li>Calling <code>django.setup()</code></li>
 </ol>
 <div class="highlight"><pre><span></span><code><span class="c1"># bus.py</span>
-<span class="kn">import</span> <span class="nn">lightbus</span>
-<span class="kn">import</span> <span class="nn">django</span>
-<span class="kn">import</span> <span class="nn">os</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">lightbus</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">django</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
 <span class="c1"># Do NOT import your django models here</span>
 
 <span class="n">bus</span> <span class="o">=</span> <span class="n">lightbus</span><span class="o">.</span><span class="n">create</span><span class="p">()</span>
@@ -1251,11 +1251,11 @@ within your <code>bus.py</code>:</p>
 <span class="c1"># ...Define and register APIs here...</span>
 
 <span class="nd">@bus</span><span class="o">.</span><span class="n">client</span><span class="o">.</span><span class="n">on_start</span><span class="p">()</span>
-<span class="k">def</span> <span class="nf">on_start</span><span class="p">(</span><span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">on_start</span><span class="p">(</span><span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>
     <span class="c1"># DJANGO STEP 1: Set DJANGO_SETTINGS_MODULE\</span>
     <span class="c1"># Customise this value (if necessary) to point to your settings module. </span>
     <span class="c1"># This should be the same as the corresponding line in your manage.py file.</span>
-    <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">setdefault</span><span class="p">(</span><span class="s2">&quot;DJANGO_SETTINGS_MODULE&quot;</span><span class="p">,</span> <span class="s2">&quot;settings&quot;</span><span class="p">)</span>
+    <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">setdefault</span><span class="p">(</span><span class="s2">"DJANGO_SETTINGS_MODULE"</span><span class="p">,</span> <span class="s2">"settings"</span><span class="p">)</span>
 
     <span class="c1"># DJANGO STEP 2: Call django.setup()</span>
     <span class="c1"># We must do this before we import any of our django models</span>
@@ -1263,7 +1263,7 @@ within your <code>bus.py</code>:</p>
 
     <span class="c1"># You can now safely import your django models here if needed,</span>
     <span class="c1"># or within any event handlers we setup (see next example)</span>
-    <span class="kn">from</span> <span class="nn">my_app.models</span> <span class="kn">import</span> <span class="n">MyModel</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">my_app.models</span><span class="w"> </span><span class="kn">import</span> <span class="n">MyModel</span>
 </code></pre></div>
 <h2 id="practical-example">Practical example<a class="headerlink" href="#practical-example" title="Permanent link">&para;</a></h2>
 <p>Here we build upon the simple example (above). 
@@ -1274,25 +1274,25 @@ in the <a href="../quick-start/">quick start tutorial</a>. Here we demonstrate:<
 <li>Calling <code>django.setup()</code></li>
 <li>Applying <code>@uses_django_db</code> to an RPC and event handler</li>
 </ol>
-<div class="highlight"><pre><span></span><code><span class="kn">import</span> <span class="nn">lightbus</span>
-<span class="kn">from</span> <span class="nn">lightbus.utilities.django</span> <span class="kn">import</span> <span class="n">uses_django_db</span>
-<span class="kn">import</span> <span class="nn">django</span>
-<span class="kn">import</span> <span class="nn">os</span>
+<div class="highlight"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">lightbus</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">lightbus.utilities.django</span><span class="w"> </span><span class="kn">import</span> <span class="n">uses_django_db</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">django</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
 
 <span class="n">bus</span> <span class="o">=</span> <span class="n">lightbus</span><span class="o">.</span><span class="n">create</span><span class="p">()</span>
 
-<span class="k">class</span> <span class="nc">AuthApi</span><span class="p">(</span><span class="n">lightbus</span><span class="o">.</span><span class="n">Api</span><span class="p">):</span>
-    <span class="n">user_registered</span> <span class="o">=</span> <span class="n">lightbus</span><span class="o">.</span><span class="n">Event</span><span class="p">(</span><span class="n">parameters</span><span class="o">=</span><span class="p">(</span><span class="s1">&#39;username&#39;</span><span class="p">,</span> <span class="s1">&#39;email&#39;</span><span class="p">))</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">AuthApi</span><span class="p">(</span><span class="n">lightbus</span><span class="o">.</span><span class="n">Api</span><span class="p">):</span>
+    <span class="n">user_registered</span> <span class="o">=</span> <span class="n">lightbus</span><span class="o">.</span><span class="n">Event</span><span class="p">(</span><span class="n">parameters</span><span class="o">=</span><span class="p">(</span><span class="s1">'username'</span><span class="p">,</span> <span class="s1">'email'</span><span class="p">))</span>
 
-    <span class="k">class</span> <span class="nc">Meta</span><span class="p">:</span>
-        <span class="n">name</span> <span class="o">=</span> <span class="s1">&#39;auth&#39;</span>
+    <span class="k">class</span><span class="w"> </span><span class="nc">Meta</span><span class="p">:</span>
+        <span class="n">name</span> <span class="o">=</span> <span class="s1">'auth'</span>
 
     <span class="c1"># Decorating our RPC with @uses_django_db  </span>
     <span class="c1"># ensures database connections are cleaned up</span>
     <span class="nd">@uses_django_db</span>
-    <span class="k">def</span> <span class="nf">check_password</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">username</span><span class="p">,</span> <span class="n">password</span><span class="p">):</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">check_password</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">username</span><span class="p">,</span> <span class="n">password</span><span class="p">):</span>
         <span class="c1"># Import django models here, once django.setup() has been called</span>
-        <span class="kn">from</span> <span class="nn">django.contrib.auth.models</span> <span class="kn">import</span> <span class="n">User</span>
+        <span class="kn">from</span><span class="w"> </span><span class="nn">django.contrib.auth.models</span><span class="w"> </span><span class="kn">import</span> <span class="n">User</span>
         <span class="k">try</span><span class="p">:</span>
             <span class="n">user</span> <span class="o">=</span> <span class="n">User</span><span class="o">.</span><span class="n">objects</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">username</span><span class="o">=</span><span class="n">username</span><span class="p">)</span>
             <span class="k">return</span> <span class="n">user</span><span class="o">.</span><span class="n">check_password</span><span class="p">(</span><span class="n">password</span><span class="p">)</span>
@@ -1305,22 +1305,22 @@ in the <a href="../quick-start/">quick start tutorial</a>. Here we demonstrate:<
 <span class="c1"># Decorating our event handler with @uses_django_db  </span>
 <span class="c1"># ensures database connections are cleaned up</span>
 <span class="nd">@uses_django_db</span>
-<span class="k">def</span> <span class="nf">handle_new_user</span><span class="p">(</span><span class="n">event</span><span class="p">,</span> <span class="n">username</span><span class="p">,</span> <span class="n">email</span><span class="p">):</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">handle_new_user</span><span class="p">(</span><span class="n">event</span><span class="p">,</span> <span class="n">username</span><span class="p">,</span> <span class="n">email</span><span class="p">):</span>
     <span class="c1"># For example, we may want to create an audit log entry</span>
-    <span class="kn">from</span> <span class="nn">my_app.models</span> <span class="kn">import</span> <span class="n">AuditLogEntry</span>
-    <span class="n">AuditLogEntry</span><span class="o">.</span><span class="n">objects</span><span class="o">.</span><span class="n">create</span><span class="p">(</span><span class="n">message</span><span class="o">=</span><span class="sa">f</span><span class="s2">&quot;User </span><span class="si">{</span><span class="n">username</span><span class="si">}</span><span class="s2"> created&quot;</span><span class="p">)</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">my_app.models</span><span class="w"> </span><span class="kn">import</span> <span class="n">AuditLogEntry</span>
+    <span class="n">AuditLogEntry</span><span class="o">.</span><span class="n">objects</span><span class="o">.</span><span class="n">create</span><span class="p">(</span><span class="n">message</span><span class="o">=</span><span class="sa">f</span><span class="s2">"User </span><span class="si">{</span><span class="n">username</span><span class="si">}</span><span class="s2"> created"</span><span class="p">)</span>
 
 
 <span class="nd">@bus</span><span class="o">.</span><span class="n">client</span><span class="o">.</span><span class="n">on_start</span><span class="p">()</span>
-<span class="k">def</span> <span class="nf">on_start</span><span class="p">(</span><span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>
-    <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">setdefault</span><span class="p">(</span><span class="s2">&quot;DJANGO_SETTINGS_MODULE&quot;</span><span class="p">,</span> <span class="s2">&quot;my_company.a_project.settings&quot;</span><span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">on_start</span><span class="p">(</span><span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>
+    <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">setdefault</span><span class="p">(</span><span class="s2">"DJANGO_SETTINGS_MODULE"</span><span class="p">,</span> <span class="s2">"my_company.a_project.settings"</span><span class="p">)</span>
     <span class="n">django</span><span class="o">.</span><span class="n">setup</span><span class="p">()</span>
 
-    <span class="c1"># Setup a listener for the &#39;auth.user_registered&#39; event, to be </span>
+    <span class="c1"># Setup a listener for the 'auth.user_registered' event, to be </span>
     <span class="c1"># handled by handle_new_user() (above)</span>
     <span class="n">bus</span><span class="o">.</span><span class="n">auth</span><span class="o">.</span><span class="n">user_registered</span><span class="o">.</span><span class="n">listen</span><span class="p">(</span>
         <span class="n">handle_new_user</span><span class="p">,</span>
-        <span class="n">listener_name</span><span class="o">=</span><span class="s2">&quot;create_audit_entry&quot;</span>
+        <span class="n">listener_name</span><span class="o">=</span><span class="s2">"create_audit_entry"</span>
     <span class="p">)</span>
 </code></pre></div>
 <hr />
@@ -1409,7 +1409,7 @@ in the <a href="../quick-start/">quick start tutorial</a>. Here we demonstrate:<
     
       <script src="../../assets/javascripts/application.c33a9706.js"></script>
       
-      <script>app.initialize({version:"1.5.2",url:{base:"../.."}})</script>
+      <script>app.initialize({version:"1.6.1",url:{base:"../.."}})</script>
       
         <script src="../../static/js/version-select.js"></script>
       

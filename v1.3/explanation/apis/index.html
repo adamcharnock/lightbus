@@ -38,7 +38,7 @@
         <meta name="lang:search.tokenizer" content="[\s\-]+">
       
       <link rel="shortcut icon" href="../..">
-      <meta name="generator" content="mkdocs-1.5.2, mkdocs-material-4.6.3">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-4.6.3">
     
     
       
@@ -1222,13 +1222,15 @@
 <strong>All functionality on the bus is defined using APIs.</strong></p>
 <p>For example, consider an API for support tickets within a company's 
 help desk:</p>
-<div class="highlight"><pre><span></span><code><span class="k">class</span> <span class="nc">TicketApi</span><span class="p">(</span><span class="n">Api</span><span class="p">):</span>
-    <span class="n">ticket_created</span> <span class="o">=</span> <span class="n">Event</span><span class="p">(</span><span class="n">parameters</span><span class="o">=</span><span class="p">(</span><span class="s1">&#39;id&#39;</span><span class="p">,</span> <span class="s1">&#39;sender&#39;</span><span class="p">,</span> <span class="s1">&#39;subject&#39;</span><span class="p">,</span> <span class="s1">&#39;body&#39;</span><span class="p">))</span>
+<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">lightbus</span><span class="w"> </span><span class="kn">import</span> <span class="n">Api</span><span class="p">,</span> <span class="n">Event</span>
 
-    <span class="k">class</span> <span class="nc">Meta</span><span class="p">:</span>
-        <span class="n">name</span> <span class="o">=</span> <span class="s1">&#39;help_desk.ticket&#39;</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">TicketApi</span><span class="p">(</span><span class="n">Api</span><span class="p">):</span>
+    <span class="n">ticket_created</span> <span class="o">=</span> <span class="n">Event</span><span class="p">(</span><span class="n">parameters</span><span class="o">=</span><span class="p">(</span><span class="s1">'id'</span><span class="p">,</span> <span class="s1">'sender'</span><span class="p">,</span> <span class="s1">'subject'</span><span class="p">,</span> <span class="s1">'body'</span><span class="p">))</span>
 
-    <span class="k">def</span> <span class="nf">get</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="nb">id</span><span class="p">):</span>
+    <span class="k">class</span><span class="w"> </span><span class="nc">Meta</span><span class="p">:</span>
+        <span class="n">name</span> <span class="o">=</span> <span class="s1">'help_desk.ticket'</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">get</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="nb">id</span><span class="p">):</span>
         <span class="k">return</span> <span class="n">get_ticket_from_db</span><span class="p">(</span><span class="n">pk</span><span class="o">=</span><span class="nb">id</span><span class="p">)</span>
 </code></pre></div>
 <p>This API defines an event, a procedure, and the name used to address the API
@@ -1236,13 +1238,13 @@ on the bus. The help desk service could define multiple additional APIs as neede
 (perhaps for listing help desk staff or retrieving reports).</p>
 <h2 id="api-registration-authoritativenon-authoritative-apis">API registration &amp; authoritative/non-authoritative APIs<a class="headerlink" href="#api-registration-authoritativenon-authoritative-apis" title="Permanent link">&para;</a></h2>
 <p>An API can be registered with your service's bus client as follows:</p>
-<div class="highlight"><pre><span></span><code><span class="kn">import</span> <span class="nn">lightbus</span>
-<span class="kn">from</span> <span class="nn">my_apis</span> <span class="kn">import</span> <span class="n">HelpDeskApi</span>
+<div class="highlight"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">lightbus</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">my_apis</span><span class="w"> </span><span class="kn">import</span> <span class="n">TicketApi</span>
 
 <span class="n">bus</span> <span class="o">=</span> <span class="n">lightbus</span><span class="o">.</span><span class="n">create</span><span class="p">()</span>
 
-<span class="c1"># Register the API with your service&#39;s client</span>
-<span class="n">bus</span><span class="o">.</span><span class="n">client</span><span class="o">.</span><span class="n">register_api</span><span class="p">(</span><span class="n">HelpDeskApi</span><span class="p">())</span>
+<span class="c1"># Register the API with your service's client</span>
+<span class="n">bus</span><span class="o">.</span><span class="n">client</span><span class="o">.</span><span class="n">register_api</span><span class="p">(</span><span class="n">TicketApi</span><span class="p">())</span>
 </code></pre></div>
 <p>Registering an API will:</p>
 <ol>
@@ -1254,9 +1256,9 @@ on the bus. The help desk service could define multiple additional APIs as neede
 Services which do not register a given API are <em>non-authoritative</em> for the API.
 <strong>Both authoritative and non-authoritative services can listen for events on any API and 
 call remote procedures on any API.</strong></p>
-<p>For example, a separate online store service could not fire the <code>help_desk.ticket_created</code>
+<p>For example, a separate online store service could not fire the <code>help_desk.ticket.ticket_created</code>
 event on the API we defined above. Nor would you reasonably expect the online store to 
-services remote procedure calls for <code>help_desk.ticket_created()</code>.</p>
+service remote procedure calls for <code>help_desk.ticket.get()</code>.</p>
 <h2 id="why">Why?<a class="headerlink" href="#why" title="Permanent link">&para;</a></h2>
 <p>Preventing the online store service from responding to <strong>remote procedure calls</strong> for the 
 help desk service makes sense. There is no reason the online store should have any 
@@ -1347,7 +1349,7 @@ and consistency:</p>
     
       <script src="../../assets/javascripts/application.c33a9706.js"></script>
       
-      <script>app.initialize({version:"1.5.2",url:{base:"../.."}})</script>
+      <script>app.initialize({version:"1.6.1",url:{base:"../.."}})</script>
       
         <script src="../../static/js/version-select.js"></script>
       
