@@ -1,6 +1,9 @@
+import asyncio
+import os
 import threading
+import weakref
 from inspect import iscoroutinefunction, isasyncgenfunction
-from typing import NamedTuple, List, TypeVar, Type, Generic, TYPE_CHECKING
+from typing import Dict, Generic, List, NamedTuple, Set, Type, TypeVar, TYPE_CHECKING
 
 from lightbus.exceptions import (
     TransportPoolIsClosed,
@@ -20,30 +23,37 @@ else:
     VT = TypeVar("VT")
 
 
+# Per event loop. Above this number, transports are closed when they are no longer in use.
+MAX_IDLE = 100
+
+
+class LoopTransports(Generic[VT]):
+    """The transports which belong to one event loop"""
+
+    def __init__(self):
+        self.thread = threading.current_thread()
+        self.idle: List[VT] = []
+        self.in_use: Set[VT] = set()
+
+
 class TransportPool(Generic[VT]):
     """Pool for managing access to transports
 
-    This pool with function as a transparent proxy to the underlying transports.
-    In most cases you shouldn't need to access the underlying transports. If you
-    do you can use the context manage as follows:
+    The pool offers the async methods of its transports. Each call uses a transport which nobody
+    else is using at the time:
+
+        await transport_pool.send_event(...)
+
+    If you need the transport itself, then use the pool as a context manager:
 
         async with transport_pool as transport:
             transport.send_event(...)
 
-    Note that this pool will only perform pooling within the thread in which the
-    pool was created. If another thread uses the pool then the pool will be bypassed.
-    In this case, a new transport will always be created on checkout, and this
-    transport will then be immediately closed when checked back in.
+    Network connections only work in the event loop in which they were opened. The pool therefore
+    keeps the transports of each event loop apart. This is the only part of Lightbus which has to
+    know about event loops, and any thread can use the pool.
 
-    This is because the pool will normally be closed sometime after the thread has
-    completed, at which point each transport in the pool will be closed. However, closing
-    the transport requires access to the event loop for the specific transport, but that
-    loop would have been closed when the thread shutdown. It therefore becomes impossible to
-    the transport cleanly. Therefore, in the case of threads, we create new transports on
-    checkout, and close and discard the transport on checkin.
-
-    This will have some performance impact for non-async user-provided-callables which need to
-    access the bus. These callables area run in a thread, and so will need fresh connections.
+    Nobody has to wait for a transport. If none is idle then the pool creates another one.
     """
 
     def __init__(self, transport_class: Type[VT], transport_config: NamedTuple, config: "Config"):
@@ -52,11 +62,11 @@ class TransportPool(Generic[VT]):
         self.config = config
         self.closed = False
 
-        self.lock = threading.RLock()
-        self.pool: List[VT] = []
-        self.checked_out = set()
-        self.context_stack: List[VT] = []
-        self.home_thread = threading.current_thread()
+        self._loops: Dict[asyncio.AbstractEventLoop, LoopTransports[VT]] = {}
+        # Never held while waiting for something
+        self._lock = threading.Lock()
+        self._entered: Dict[asyncio.Task, List[VT]] = {}
+        _pools[id(self)] = self
 
     def __repr__(self):
         return f"<Pool of {self.transport_class.__name__} at 0x{id(self):02x} to {self}>"
@@ -74,53 +84,54 @@ class TransportPool(Generic[VT]):
         transport = self._instantiate_transport()
         return str(transport)
 
+    def _this_loop(self) -> LoopTransports[VT]:
+        loop = asyncio.get_running_loop()
+        with self._lock:
+            if loop not in self._loops:
+                # Forget the loops which will not run again. Their transports can no longer be
+                # closed properly, but Python closes the connections.
+                for other, transports in list(self._loops.items()):
+                    if other.is_closed() or not transports.thread.is_alive():
+                        del self._loops[other]
+                self._loops[loop] = LoopTransports()
+            return self._loops[loop]
+
     async def grow(self):
-        with self.lock:
-            new_transport = await self._create_transport()
-            self.pool.append(new_transport)
+        self._this_loop().idle.append(await self._create_transport())
 
     async def shrink(self):
-        with self.lock:
-            try:
-                old_transport = self.pool.pop(0)
-            except IndexError:
-                raise CannotShrinkEmptyPool(
-                    "Transport pool is already empty, cannot shrink it further"
-                )
-            await self._close_transport(old_transport)
+        try:
+            transport = self._this_loop().idle.pop()
+        except IndexError:
+            raise CannotShrinkEmptyPool("Transport pool is already empty, cannot shrink it further")
+        await self._close_transport(transport)
 
     async def checkout(self) -> VT:
         if self.closed:
             raise TransportPoolIsClosed("Cannot get a connection, transport pool is closed")
 
-        if threading.current_thread() != self.home_thread:
-            return await self._create_transport()
-        else:
-            with self.lock:
-                if not self.pool:
-                    await self.grow()
-
-                transport = self.pool.pop(0)
-                self.checked_out.add(transport)
-            return transport
+        transports = self._this_loop()
+        transport = transports.idle.pop() if transports.idle else await self._create_transport()
+        transports.in_use.add(transport)
+        return transport
 
     async def checkin(self, transport: VT):
-        if threading.current_thread() != self.home_thread:
-            return await self._close_transport(transport)
+        transports = self._this_loop()
+        transports.in_use.discard(transport)
+        if self.closed or len(transports.idle) >= MAX_IDLE:
+            await self._close_transport(transport)
         else:
-            with self.lock:
-                self.checked_out.discard(transport)
-                self.pool.append(transport)
-                if self.closed:
-                    await self._close_all()
+            transports.idle.append(transport)
 
     @property
     def free(self) -> int:
-        return len(self.pool)
+        with self._lock:
+            return sum(len(transports.idle) for transports in self._loops.values())
 
     @property
     def in_use(self) -> int:
-        return len(self.checked_out)
+        with self._lock:
+            return sum(len(transports.in_use) for transports in self._loops.values())
 
     @property
     def total(self) -> int:
@@ -128,22 +139,30 @@ class TransportPool(Generic[VT]):
 
     async def __aenter__(self) -> VT:
         transport = await self.checkout()
-        self.context_stack.append(transport)
+        self._entered.setdefault(asyncio.current_task(), []).append(transport)
         return transport
 
     async def __aexit__(self, exc_type, exc_val, exc_tb):
-        transport = self.context_stack.pop()
+        task = asyncio.current_task()
+        transport = self._entered[task].pop()
+        if not self._entered[task]:
+            del self._entered[task]
         await self.checkin(transport)
 
     async def close(self):
-        with self.lock:
-            self.closed = True
-            await self._close_all()
+        """Close the pool, and the idle transports of this event loop
 
-    async def _close_all(self):
-        with self.lock:
-            while self.pool:
-                await self._close_transport(self.pool.pop())
+        Transports which are in use are closed when they are checked in.
+        """
+        self.closed = True
+        idle = self._this_loop().idle
+        while idle:
+            await self._close_transport(idle.pop())
+
+    def _after_fork_in_child(self) -> Dict[asyncio.AbstractEventLoop, LoopTransports[VT]]:
+        """Start again without any transports, and return those of the parent process"""
+        inherited, self._loops, self._lock = self._loops, {}, threading.Lock()
+        return inherited
 
     def _instantiate_transport(self) -> VT:
         """Instantiate a transport without opening it"""
@@ -163,13 +182,21 @@ class TransportPool(Generic[VT]):
 
     def __getattr__(self, item):
         async def fn_pool_wrapper(*args, **kwargs):
-            async with self as transport:
+            transport = await self.checkout()
+            try:
                 return await getattr(transport, item)(*args, **kwargs)
+            finally:
+                await self.checkin(transport)
 
         async def gen_pool_wrapper(*args, **kwargs):
-            async with self as transport:
-                async for value in getattr(transport, item)(*args, **kwargs):
+            transport = await self.checkout()
+            values = getattr(transport, item)(*args, **kwargs)
+            try:
+                async for value in values:
                     yield value
+            finally:
+                await values.aclose()
+                await self.checkin(transport)
 
         attr = getattr(self.transport_class, item, None)
 
@@ -199,3 +226,33 @@ class TransportPool(Generic[VT]):
                     f"{self.transport_class.__name__}.{item}() is synchronous "
                     "and must be accessed directly and not via the pool"
                 )
+
+
+_pools: "weakref.WeakValueDictionary[int, TransportPool]" = weakref.WeakValueDictionary()
+_inherited = []
+
+
+def _after_fork_in_child():
+    """Do not touch the connections of the parent process
+
+    A forked process has the same sockets as its parent, and shares the parent's list of sockets to
+    watch (epoll). Closing a connection here would remove it from that list, and the parent would
+    wait for ever. So we keep all of them unused, and only close our access to the list.
+    """
+    needs_new_loop = False
+    for pool in list(_pools.values()):
+        inherited = pool._after_fork_in_child()
+        _inherited.append(inherited)
+        for loop, transports in inherited.items():
+            if transports.thread is threading.current_thread() and not loop.is_closed():
+                needs_new_loop = True
+            selector = getattr(loop, "_selector", None)
+            if selector:
+                selector.close()
+
+    if needs_new_loop:
+        asyncio.set_event_loop(asyncio.new_event_loop())
+
+
+if hasattr(os, "register_at_fork"):
+    os.register_at_fork(after_in_child=_after_fork_in_child)
