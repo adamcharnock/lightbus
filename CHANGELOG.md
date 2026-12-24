@@ -23,6 +23,14 @@
   configuration
 * `lightbus inspect --json-path` now uses the `jsonpath-ng` package, and reports an invalid query.
   Python expressions within a query are no longer supported
+* Bug: `lightbus inspect`:
+    * Wildcards in `--api` and `--event`, numbers in `--json-path`, and `--version` did not work
+    * `--follow` showed events again and again
+    * After an interrupted run, later runs left out older events. After a change of the Redis server,
+      they showed events of the former one. The cache now has new files; you can delete the old ones
+      in `~/.lightbus/inspect_cache`
+    * With `stream_use: per_event`, nothing was shown without `--event`
+    * `--show-casting` failed
 * Bug: `lightbus.create()` ignored `service_name` and `process_name`, also those of the command line,
   if it was given a configuration
 * Bug: Values and type hints which stopped the worker, or were refused, without need:

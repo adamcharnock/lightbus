@@ -27,6 +27,7 @@ WORKER_PYTHON = os.environ.get("LIGHTBUS_WORKER_PYTHON", sys.executable)
 CLIENT_PYTHON = os.environ.get("LIGHTBUS_CLIENT_PYTHON", sys.executable)
 REDIS_SERVER = os.environ.get("REDIS_SERVER", "redis-server")
 
+
 # Seen with 1.3.0a6: Decimal and similar types are taken for classes of the user
 def wait_for(condition, *, timeout=10, message="condition"):
     """Wait until condition() returns something true, and return it"""
@@ -143,6 +144,7 @@ class Service:
         self.redis_server = redis_server
         self.redis_url = None  # If different from that of the server
         self.processes = []
+        self.lightbus = str(Path(WORKER_PYTHON).parent / "lightbus")
 
     def config(self, **event_options) -> dict:
         """A configuration with short delays, which tests may change further"""
@@ -201,7 +203,7 @@ class Service:
         self.write(module, bus_module, config)
         worker = Worker(
             [
-                str(Path(WORKER_PYTHON).parent / "lightbus"),
+                self.lightbus,
                 *("run", "--bus", module, *arguments),
             ],
             log=self.directory / f"worker-{len(self.processes)}.log",
@@ -214,7 +216,7 @@ class Service:
     def run_command(self, *arguments, input=None, env=None) -> subprocess.CompletedProcess:
         """Run any `lightbus` command until it ends"""
         return subprocess.run(
-            [str(Path(WORKER_PYTHON).parent / "lightbus"), *arguments],
+            [self.lightbus, *arguments],
             cwd=self.directory,
             env=self.environment(**(env or {})),
             input=input,
