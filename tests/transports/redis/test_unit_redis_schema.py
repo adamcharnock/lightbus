@@ -13,7 +13,7 @@ async def test_store(redis_schema_transport: RedisSchemaTransport, redis_client)
     assert set(await redis_client.keys("*")) == {b"schemas", b"schema:my.api"}
 
     schemas = await redis_client.smembers("schemas")
-    assert schemas == [b"my.api"]
+    assert schemas == {b"my.api"}
 
     my_api_schema = await redis_client.get("schema:my.api")
     assert json.loads(my_api_schema) == {"key": "value"}
@@ -56,17 +56,18 @@ async def test_load_no_apis(redis_schema_transport: RedisSchemaTransport, redis_
 
 
 @pytest.mark.asyncio
-async def test_from_config(redis_client):
-    await redis_client.select(5)
-    host, port = redis_client.address
+async def test_from_config(create_redis_client, redis_server_config):
+    redis_client = await create_redis_client(db=5)
+    host, port = redis_server_config["address"]
     transport = RedisSchemaTransport.from_config(
         config=None, url=f"redis://127.0.0.1:{port}/5", connection_parameters=dict(maxsize=3)
     )
-    with await transport.connection_manager() as transport_client:
-        assert transport_client.connection.address == ("127.0.0.1", port)
-        assert transport_client.connection.db == 5
-        await transport_client.set("x", 1)
-        assert await redis_client.get("x")
+    transport_client = await transport.connection_manager()
+    connection_kwargs = transport_client.connection_pool.connection_kwargs
+    assert (connection_kwargs["host"], connection_kwargs["port"]) == ("127.0.0.1", port)
+    assert connection_kwargs["db"] == 5
+    await transport_client.set("x", 1)
+    assert await redis_client.get("x")
 
-    assert transport._redis_pool.connection.maxsize == 3
+    assert transport._redis_pool.connection_pool.max_connections == 3
     await transport.close()

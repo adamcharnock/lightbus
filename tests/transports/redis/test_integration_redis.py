@@ -107,11 +107,11 @@ async def test_event_simple(
     stream_name = (
         "my.dummy.my_event:stream" if stream_use == StreamUse.PER_EVENT else "my.dummy.*:stream"
     )
-    info = await redis_client.xinfo_groups(stream=stream_name)
+    info = await redis_client.xinfo_groups(stream_name)
     assert (
         len(info) == 1
     ), "There should only be one consumer group, that for out event listener above"
-    assert info[0][b"pending"] == 0
+    assert info[0]["pending"] == 0
 
 
 @pytest.mark.asyncio
@@ -405,11 +405,11 @@ async def test_event_exception_in_listener_realtime(
     # Messages 0 is the noop message used to create the stream
     message_ids = [id_ for id_, *_ in messages]
 
-    pending_messages = await redis_client.xpending(
+    pending_messages = await redis_client.xpending_range(
         "my.dummy.my_event:stream", "test_service-test_listener", "-", "+", 10, "test_consumer"
     )
 
-    pending_message_ids = [id_ for id_, *_ in pending_messages]
+    pending_message_ids = [m["message_id"] for m in pending_messages]
 
     # The erroneous message is still pending
     assert len(pending_message_ids) == 1
@@ -452,7 +452,7 @@ async def test_event_exception_in_listener_batch_fetch(
     # No message0 here because the stream already exists (because we've just added events to it)
     message1_id, message2_id, message3_id = [id_ for id_, *_ in messages]
 
-    pending_messages = await redis_client.xpending(
+    pending_messages = await redis_client.xpending_range(
         "my.dummy.my_event:stream", "test_service-test_listener", "-", "+", 10, "test_consumer"
     )
 

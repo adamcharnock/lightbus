@@ -2,7 +2,6 @@ import asyncio
 import json
 import os
 
-from lightbus_vendored import aioredis
 import pytest
 
 from lightbus import RedisRpcTransport
@@ -17,9 +16,8 @@ pytestmark = pytest.mark.unit
 @pytest.mark.asyncio
 async def test_connection_manager(redis_rpc_transport):
     """Does get_redis() provide a working redis connection"""
-    connection_manager = await redis_rpc_transport.connection_manager()
-    with await connection_manager as redis:
-        assert await redis.info()
+    redis = await redis_rpc_transport.connection_manager()
+    assert await redis.info()
 
 
 @pytest.mark.asyncio
@@ -35,7 +33,7 @@ async def test_call_rpc(redis_rpc_transport, redis_client):
     await redis_rpc_transport.call_rpc(rpc_message, options={})
     assert set(await redis_client.keys("*")) == {b"my.api:rpc_queue", b"rpc_expiry_key:123abc"}
 
-    messages = await redis_client.lrange("my.api:rpc_queue", start=0, stop=100)
+    messages = await redis_client.lrange("my.api:rpc_queue", 0, 100)
     assert len(messages) == 1
     message = json.loads(messages[0])
     assert message == {
@@ -63,7 +61,7 @@ async def test_consume_rpcs_no_expiry_key(redis_client, redis_rpc_transport, dum
         # NOT SETTING rpc_expiry_key:123abc
         return await redis_client.rpush(
             "my.dummy:rpc_queue",
-            value=json.dumps(
+            json.dumps(
                 {
                     "metadata": {
                         "id": "123abc",
@@ -90,7 +88,7 @@ async def test_consume_rpcs(redis_client, redis_rpc_transport, dummy_api):
         await redis_client.set("rpc_expiry_key:123abc", 1)
         return await redis_client.rpush(
             "my.dummy:rpc_queue",
-            value=json.dumps(
+            json.dumps(
                 {
                     "metadata": {
                         "id": "123abc",
@@ -116,9 +114,9 @@ async def test_consume_rpcs(redis_client, redis_rpc_transport, dummy_api):
 
 
 @pytest.mark.asyncio
-async def test_from_config(redis_client):
-    await redis_client.select(5)
-    host, port = redis_client.address
+async def test_from_config(create_redis_client, redis_server_config):
+    redis_client = await create_redis_client(db=5)
+    host, port = redis_server_config["address"]
     transport = RedisRpcTransport.from_config(
         config=None,
         url=f"redis://127.0.0.1:{port}/5",
@@ -128,13 +126,14 @@ async def test_from_config(redis_client):
         serializer="lightbus.serializers.BlobMessageSerializer",
         deserializer="lightbus.serializers.BlobMessageDeserializer",
     )
-    with await transport.connection_manager() as transport_client:
-        assert transport_client.connection.address == ("127.0.0.1", port)
-        assert transport_client.connection.db == 5
-        await transport_client.set("x", 1)
-        assert await redis_client.get("x")
+    transport_client = await transport.connection_manager()
+    connection_kwargs = transport_client.connection_pool.connection_kwargs
+    assert (connection_kwargs["host"], connection_kwargs["port"]) == ("127.0.0.1", port)
+    assert connection_kwargs["db"] == 5
+    await transport_client.set("x", 1)
+    assert await redis_client.get("x")
 
-    assert transport._redis_pool.connection.maxsize == 123
+    assert transport._redis_pool.connection_pool.max_connections == 123
     assert isinstance(transport.serializer, BlobMessageSerializer)
     assert isinstance(transport.deserializer, BlobMessageDeserializer)
 
@@ -185,7 +184,7 @@ async def test_consume_rpcs_only_once(redis_client, dummy_api, redis_pool):
 async def test_reconnect_upon_call_rpc(redis_rpc_transport, redis_client):
     """Does call_rpc() add a message to a stream"""
     # Kill the rpc transport's connection
-    await redis_client.execute(b"CLIENT", b"KILL", b"TYPE", b"NORMAL")
+    await redis_client.execute_command("CLIENT", "KILL", "TYPE", "NORMAL")
 
     # Now send a message and ensure it does so without complaint
     rpc_message = RpcMessage(
@@ -198,14 +197,17 @@ async def test_reconnect_upon_call_rpc(redis_rpc_transport, redis_client):
     await redis_rpc_transport.call_rpc(rpc_message, options={})
     assert set(await redis_client.keys("*")) == {b"my.api:rpc_queue", b"rpc_expiry_key:123abc"}
 
-    messages = await redis_client.lrange("my.api:rpc_queue", start=0, stop=100)
+    messages = await redis_client.lrange("my.api:rpc_queue", 0, 100)
     assert len(messages) == 1
 
 
 @pytest.mark.skipif(bool(os.environ.get("CI")), reason="This test does not pass reliably in CI")
 @pytest.mark.asyncio
 async def test_reconnect_consume_rpcs_dead_server(
-    standalone_redis_server: StandaloneRedisServer, create_redis_pool, dummy_api
+    standalone_redis_server: StandaloneRedisServer,
+    create_redis_pool,
+    create_redis_client,
+    dummy_api,
 ):
     """Start a redis server up then turn it off and on again during RPC consumption.
 
@@ -219,14 +221,14 @@ async def test_reconnect_consume_rpcs_dead_server(
     )
 
     async def co_enqeue():
-        redis_client = await aioredis.create_redis(address=redis_url)
+        redis_client = await create_redis_client(address=redis_url)
         try:
             while True:
                 await asyncio.sleep(0.01)
                 await redis_client.set("rpc_expiry_key:123abc", 1)
                 await redis_client.rpush(
                     "my.dummy:rpc_queue",
-                    value=json.dumps(
+                    json.dumps(
                         {
                             "metadata": {
                                 "id": "123abc",
@@ -239,7 +241,7 @@ async def test_reconnect_consume_rpcs_dead_server(
                     ),
                 )
         finally:
-            redis_client.close()
+            await redis_client.connection_pool.disconnect()
 
     total_messages = 0
 
@@ -289,7 +291,7 @@ async def test_reconnect_consume_rpcs_connection_dropped(
             await redis_client.set("rpc_expiry_key:123abc", 1)
             await redis_client.rpush(
                 "my.dummy:rpc_queue",
-                value=json.dumps(
+                json.dumps(
                     {
                         "metadata": {
                             "id": "123abc",
@@ -315,7 +317,7 @@ async def test_reconnect_consume_rpcs_connection_dropped(
 
     await asyncio.sleep(0.2)
     assert total_messages > 0
-    await redis_client.execute(b"CLIENT", b"KILL", b"TYPE", b"NORMAL")
+    await redis_client.execute_command("CLIENT", "KILL", "TYPE", "NORMAL")
     total_messages = 0
     await asyncio.sleep(0.2)
     assert total_messages > 0

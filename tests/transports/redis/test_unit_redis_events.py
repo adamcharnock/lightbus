@@ -7,8 +7,7 @@ from itertools import chain
 from uuid import UUID
 
 import pytest
-from lightbus_vendored import aioredis
-from lightbus_vendored.aioredis import Redis
+from redis.asyncio import Redis
 
 from lightbus.config import Config
 from lightbus.message import EventMessage
@@ -29,9 +28,8 @@ pytestmark = pytest.mark.unit
 @pytest.mark.asyncio
 async def test_connection_manager(redis_event_transport):
     """Does get_redis() provide a working redis connection"""
-    connection_manager = await redis_event_transport.connection_manager()
-    with await connection_manager as redis:
-        assert await redis.info()
+    redis = await redis_event_transport.connection_manager()
+    assert await redis.info()
 
 
 @pytest.mark.asyncio
@@ -140,7 +138,7 @@ async def test_consume_events_noop(
     )
 
     assert len(consumers) == 1
-    assert consumers[0][b"pending"] == 0
+    assert consumers[0]["pending"] == 0
 
 
 @pytest.mark.asyncio
@@ -159,14 +157,12 @@ async def test_consume_events_noop_reclaim(
 
     await redis_client.xadd("my.dummy.my_event:stream", fields={b"": b""})
     assert await redis_client.xgroup_create(
-        "my.dummy.my_event:stream", "test_service-test_listener", latest_id="0"
+        "my.dummy.my_event:stream", "test_service-test_listener", id="0"
     )
-    assert await redis_client.xread_group(
+    assert await redis_client.xreadgroup(
         "test_service-test_listener",
         "test_consumer",
-        ["my.dummy.my_event:stream"],
-        latest_ids=[">"],
-        timeout=None,
+        {"my.dummy.my_event:stream": ">"},
     )
 
     groups = await redis_client.xinfo_groups("my.dummy.my_event:stream")
@@ -174,7 +170,7 @@ async def test_consume_events_noop_reclaim(
         "my.dummy.my_event:stream", "test_service-test_listener"
     )
     # We now have one pending event
-    assert consumers[0][b"pending"] == 1
+    assert consumers[0]["pending"] == 1
 
     # Now consume it again (using the same consumer name)
     consume_task = asyncio.ensure_future(co_consume())
@@ -187,7 +183,7 @@ async def test_consume_events_noop_reclaim(
     )
 
     assert len(consumers) == 1
-    assert consumers[0][b"pending"] == 0
+    assert consumers[0]["pending"] == 0
 
 
 @pytest.mark.asyncio
@@ -281,7 +277,7 @@ async def test_consume_events_since_id(
             b"version": b"1",
             b":field": b'"1"',
         },
-        message_id="1515000001000-0",
+        id="1515000001000-0",
     )
     await redis_client.xadd(
         "my.dummy.my_event:stream",
@@ -292,7 +288,7 @@ async def test_consume_events_since_id(
             b"version": b"1",
             b":field": b'"2"',
         },
-        message_id="1515000002000-0",
+        id="1515000002000-0",
     )
     await redis_client.xadd(
         "my.dummy.my_event:stream",
@@ -303,7 +299,7 @@ async def test_consume_events_since_id(
             b"version": b"1",
             b":field": b'"3"',
         },
-        message_id="1515000003000-0",
+        id="1515000003000-0",
     )
 
     consumer = redis_event_transport.consume(
@@ -345,7 +341,7 @@ async def test_consume_events_since_datetime(
             b"version": b"1",
             b":field": b'"1"',
         },
-        message_id="1515000001000-0",
+        id="1515000001000-0",
     )
     await redis_client.xadd(
         "my.dummy.my_event:stream",
@@ -356,7 +352,7 @@ async def test_consume_events_since_datetime(
             b"version": b"1",
             b":field": b'"2"',
         },
-        message_id="1515000002000-0",
+        id="1515000002000-0",
     )
     await redis_client.xadd(
         "my.dummy.my_event:stream",
@@ -367,7 +363,7 @@ async def test_consume_events_since_datetime(
             b"version": b"1",
             b":field": b'"3"',
         },
-        message_id="1515000003000-0",
+        id="1515000003000-0",
     )
 
     # 1515000001500-0 -> 2018-01-03T17:20:01.500Z
@@ -397,9 +393,9 @@ async def test_consume_events_since_datetime(
 
 
 @pytest.mark.asyncio
-async def test_from_config(redis_client):
-    await redis_client.select(5)
-    host, port = redis_client.address
+async def test_from_config(create_redis_client, redis_server_config):
+    redis_client = await create_redis_client(db=5)
+    host, port = redis_server_config["address"]
     transport = RedisEventTransport.from_config(
         config=Config.load_dict({}),
         url=f"redis://127.0.0.1:{port}/5",
@@ -409,13 +405,14 @@ async def test_from_config(redis_client):
         serializer="lightbus.serializers.BlobMessageSerializer",
         deserializer="lightbus.serializers.BlobMessageDeserializer",
     )
-    with await transport.connection_manager() as transport_client:
-        assert transport_client.connection.address == ("127.0.0.1", port)
-        assert transport_client.connection.db == 5
-        await transport_client.set("x", 1)
-        assert await redis_client.get("x")
+    transport_client = await transport.connection_manager()
+    connection_kwargs = transport_client.connection_pool.connection_kwargs
+    assert (connection_kwargs["host"], connection_kwargs["port"]) == ("127.0.0.1", port)
+    assert connection_kwargs["db"] == 5
+    await transport_client.set("x", 1)
+    assert await redis_client.get("x")
 
-    assert transport._redis_pool.connection.maxsize == 123
+    assert transport._redis_pool.connection_pool.max_connections == 123
     assert isinstance(transport.serializer, BlobMessageSerializer)
     assert isinstance(transport.deserializer, BlobMessageDeserializer)
     await transport.close()
@@ -438,15 +435,15 @@ async def test_reclaim_lost_messages_one(redis_client: Redis, redis_pool):
     )
     # Create the consumer group
     await redis_client.xgroup_create(
-        stream="my.dummy.my_event:stream", group_name="test_service", latest_id="0"
+        name="my.dummy.my_event:stream", groupname="test_service", id="0"
     )
 
     # Claim it in the name of another consumer
-    result = await redis_client.xread_group(
-        group_name="test_service",
-        consumer_name="bad_consumer",
-        streams=["my.dummy.my_event:stream"],
-        latest_ids=[">"],
+    result = await redis_client.xreadgroup(
+        groupname="test_service",
+        consumername="bad_consumer",
+        streams={"my.dummy.my_event:stream": ">"},
+        block=0,
     )
     assert result, "Didn't actually manage to claim any message"
 
@@ -477,10 +474,10 @@ async def test_reclaim_lost_messages_one(redis_client: Redis, redis_pool):
     assert type(reclaimed_messages[0].native_id) == str
 
     result = await redis_client.xinfo_consumers("my.dummy.my_event:stream", "test_service")
-    consumer_info = {r[b"name"]: r for r in result}
+    consumer_info = {r["name"]: r for r in result}
 
-    assert consumer_info[b"bad_consumer"][b"pending"] == 0
-    assert consumer_info[b"good_consumer"][b"pending"] == 0
+    assert consumer_info[b"bad_consumer"]["pending"] == 0
+    assert consumer_info[b"good_consumer"]["pending"] == 0
 
 
 @pytest.mark.asyncio
@@ -504,16 +501,14 @@ async def test_reclaim_lost_messages_different_event(redis_client: Redis, redis_
         },
     )
     # Create the consumer group
-    await redis_client.xgroup_create(
-        stream="my.dummy.*:stream", group_name="test_service", latest_id="0"
-    )
+    await redis_client.xgroup_create(name="my.dummy.*:stream", groupname="test_service", id="0")
 
     # Claim it in the name of another consumer
-    result = await redis_client.xread_group(
-        group_name="test_service",
-        consumer_name="bad_consumer",
-        streams=["my.dummy.*:stream"],
-        latest_ids=[">"],
+    result = await redis_client.xreadgroup(
+        groupname="test_service",
+        consumername="bad_consumer",
+        streams={"my.dummy.*:stream": ">"},
+        block=0,
     )
     assert result, "Didn't actually manage to claim any message"
 
@@ -542,10 +537,10 @@ async def test_reclaim_lost_messages_different_event(redis_client: Redis, redis_
     assert len(reclaimed_messages) == 0
 
     result = await redis_client.xinfo_consumers("my.dummy.*:stream", "test_service")
-    consumer_info = {r[b"name"]: r for r in result}
+    consumer_info = {r["name"]: r for r in result}
 
-    assert consumer_info[b"bad_consumer"][b"pending"] == 0
-    assert consumer_info[b"good_consumer"][b"pending"] == 0
+    assert consumer_info[b"bad_consumer"]["pending"] == 0
+    assert consumer_info[b"good_consumer"]["pending"] == 0
 
 
 @pytest.mark.asyncio
@@ -567,15 +562,15 @@ async def test_reclaim_lost_messages_many(redis_client, redis_pool):
 
     # Create the consumer group
     await redis_client.xgroup_create(
-        stream="my.dummy.my_event:stream", group_name="test_service", latest_id="0"
+        name="my.dummy.my_event:stream", groupname="test_service", id="0"
     )
 
     # Claim them all in the name of another consumer
-    result = await redis_client.xread_group(
-        group_name="test_service",
-        consumer_name="bad_consumer",
-        streams=["my.dummy.my_event:stream"],
-        latest_ids=[">"],
+    result = await redis_client.xreadgroup(
+        groupname="test_service",
+        consumername="bad_consumer",
+        streams={"my.dummy.my_event:stream": ">"},
+        block=0,
         count=20,
     )
     assert result, "Didn't actually manage to claim any message"
@@ -620,15 +615,15 @@ async def test_reclaim_lost_messages_ignores_non_timed_out_messages(redis_client
     )
     # Create the consumer group
     await redis_client.xgroup_create(
-        stream="my.dummy.my_event:stream", group_name="test_service", latest_id="0"
+        name="my.dummy.my_event:stream", groupname="test_service", id="0"
     )
 
     # Claim it in the name of another consumer
-    await redis_client.xread_group(
-        group_name="test_service",
-        consumer_name="bad_consumer",
-        streams=["my.dummy.my_event:stream"],
-        latest_ids=[">"],
+    await redis_client.xreadgroup(
+        groupname="test_service",
+        consumername="bad_consumer",
+        streams={"my.dummy.my_event:stream": ">"},
+        block=0,
     )
     # Sleep a moment to fake a short timeout
     await asyncio.sleep(0.1)
@@ -670,15 +665,15 @@ async def test_reclaim_lost_messages_consume(redis_client, redis_pool, error_que
     )
     # Create the consumer group
     await redis_client.xgroup_create(
-        stream="my.dummy.my_event:stream", group_name="test_service-test_listener", latest_id="0"
+        name="my.dummy.my_event:stream", groupname="test_service-test_listener", id="0"
     )
 
     # Claim it in the name of another consumer
-    await redis_client.xread_group(
-        group_name="test_service-test_listener",
-        consumer_name="bad_consumer",
-        streams=["my.dummy.my_event:stream"],
-        latest_ids=[">"],
+    await redis_client.xreadgroup(
+        groupname="test_service-test_listener",
+        consumername="bad_consumer",
+        streams={"my.dummy.my_event:stream": ">"},
+        block=0,
     )
     # Sleep a moment to fake a short timeout
     await asyncio.sleep(0.1)
@@ -731,15 +726,15 @@ async def test_reclaim_pending_messages(redis_client, redis_pool, error_queue):
     )
     # Create the consumer group
     await redis_client.xgroup_create(
-        stream="my.dummy.my_event:stream", group_name="test_service-test_listener", latest_id="0"
+        name="my.dummy.my_event:stream", groupname="test_service-test_listener", id="0"
     )
 
     # Claim it in the name of ourselves
-    await redis_client.xread_group(
-        group_name="test_service-test_listener",
-        consumer_name="good_consumer",
-        streams=["my.dummy.my_event:stream"],
-        latest_ids=[">"],
+    await redis_client.xreadgroup(
+        groupname="test_service-test_listener",
+        consumername="good_consumer",
+        streams={"my.dummy.my_event:stream": ">"},
+        block=0,
     )
 
     event_transport = RedisEventTransport(
@@ -774,10 +769,10 @@ async def test_reclaim_pending_messages(redis_client, redis_pool, error_queue):
     assert type(messages[0].native_id) == str
 
     # Now check that redis believes the message has been consumed
-    total_pending, *_ = await redis_client.xpending(
-        stream="my.dummy.my_event:stream", group_name="test_service-test_listener"
+    pending = await redis_client.xpending(
+        name="my.dummy.my_event:stream", groupname="test_service-test_listener"
     )
-    assert total_pending == 0
+    assert pending["pending"] == 0
 
 
 @pytest.mark.asyncio
@@ -900,7 +895,7 @@ async def test_consume_events_per_api_stream(
 async def test_reconnect_upon_send_event(
     redis_event_transport: RedisEventTransport, redis_client, get_total_redis_connections
 ):
-    await redis_client.execute(b"CLIENT", b"KILL", b"TYPE", b"NORMAL")
+    await redis_client.execute_command("CLIENT", "KILL", "TYPE", "NORMAL")
     assert await get_total_redis_connections() == 1
 
     await redis_event_transport.send_event(
@@ -951,7 +946,7 @@ async def test_reconnect_while_listening_connection_dropped(
 
     await asyncio.sleep(0.2)
     assert total_messages > 0
-    await redis_client.execute(b"CLIENT", b"KILL", b"TYPE", b"NORMAL")
+    await redis_client.execute_command("CLIENT", "KILL", "TYPE", "NORMAL")
     total_messages = 0
     await asyncio.sleep(0.2)
 
@@ -962,7 +957,11 @@ async def test_reconnect_while_listening_connection_dropped(
 @pytest.mark.skipif(bool(os.environ.get("CI")), reason="This test does not pass reliably in CI")
 @pytest.mark.asyncio
 async def test_reconnect_while_listening_dead_server(
-    standalone_redis_server: StandaloneRedisServer, create_redis_pool, dummy_api, error_queue
+    standalone_redis_server: StandaloneRedisServer,
+    create_redis_pool,
+    create_redis_client,
+    dummy_api,
+    error_queue,
 ):
     redis_url = f"redis://127.0.0.1:{standalone_redis_server.port}/0"
     standalone_redis_server.start()
@@ -976,7 +975,7 @@ async def test_reconnect_while_listening_dead_server(
     )
 
     async def co_enqeue():
-        redis_client = await aioredis.create_redis(address=redis_url)
+        redis_client = await create_redis_client(address=redis_url)
         try:
             while True:
                 await asyncio.sleep(0.1)
@@ -992,7 +991,7 @@ async def test_reconnect_while_listening_dead_server(
                     },
                 )
         finally:
-            redis_client.close()
+            await redis_client.connection_pool.disconnect()
 
     total_messages = 0
 
@@ -1038,15 +1037,15 @@ async def test_reconnect_while_listening_dead_server(
 @pytest.mark.asyncio
 async def test_acknowledge(redis_event_transport: RedisEventTransport, redis_client, dummy_api):
     message_id = await redis_client.xadd("test_api.test_event:stream", fields={"a": 1})
-    await redis_client.xgroup_create("test_api.test_event:stream", "test_group", latest_id="0")
+    await redis_client.xgroup_create("test_api.test_event:stream", "test_group", id="0")
 
-    messages = await redis_client.xread_group(
-        "test_group", "test_consumer", ["test_api.test_event:stream"], latest_ids=[">"]
+    messages = await redis_client.xreadgroup(
+        "test_group", "test_consumer", {"test_api.test_event:stream": ">"}, block=0
     )
     assert len(messages) == 1
 
-    total_pending, *_ = await redis_client.xpending("test_api.test_event:stream", "test_group")
-    assert total_pending == 1
+    pending = await redis_client.xpending("test_api.test_event:stream", "test_group")
+    assert pending["pending"] == 1
 
     await redis_event_transport.acknowledge(
         RedisEventMessage(
@@ -1058,8 +1057,8 @@ async def test_acknowledge(redis_event_transport: RedisEventTransport, redis_cli
         )
     )
 
-    total_pending, *_ = await redis_client.xpending("test_api.test_event:stream", "test_group")
-    assert total_pending == 0
+    pending = await redis_client.xpending("test_api.test_event:stream", "test_group")
+    assert pending["pending"] == 0
 
 
 @pytest.mark.asyncio
@@ -1071,15 +1070,13 @@ async def test_cleanup_consumer_deleted_only(
     await redis_client.xadd("test_stream", {"noop": ""})
     await redis_client.xadd("test_stream", {"noop": ""})
     # Create the group
-    await redis_client.xgroup_create("test_stream", "test_group", latest_id="0")
+    await redis_client.xgroup_create("test_stream", "test_group", id="0")
 
     # Create group test_consumer_1 by performing a read.
-    await redis_client.xread_group(
-        group_name="test_group",
-        consumer_name="test_consumer_1",
-        streams=["test_stream"],
-        latest_ids=[">"],
-        timeout=None,
+    await redis_client.xreadgroup(
+        groupname="test_group",
+        consumername="test_consumer_1",
+        streams={"test_stream": ">"},
         count=1,
     )
 
@@ -1087,12 +1084,10 @@ async def test_cleanup_consumer_deleted_only(
     await asyncio.sleep(0.100)
 
     # Create group test_consumer_2 by performing a read.
-    await redis_client.xread_group(
-        group_name="test_group",
-        consumer_name="test_consumer_2",
-        streams=["test_stream"],
-        latest_ids=[">"],
-        timeout=None,
+    await redis_client.xreadgroup(
+        groupname="test_group",
+        consumername="test_consumer_2",
+        streams={"test_stream": ">"},
         count=1,
     )
 
@@ -1106,7 +1101,7 @@ async def test_cleanup_consumer_deleted_only(
     consumers = await redis_client.xinfo_consumers("test_stream", "test_group")
     assert len(groups) == 1, groups
     assert len(consumers) == 1, consumers
-    assert consumers[0][b"name"] == b"test_consumer_2"
+    assert consumers[0]["name"] == b"test_consumer_2"
 
 
 @pytest.mark.asyncio
@@ -1116,25 +1111,21 @@ async def test_cleanup_group_deleted(redis_event_transport: RedisEventTransport,
     await redis_client.xadd("test_stream", {"noop": ""})
     await redis_client.xadd("test_stream", {"noop": ""})
     # Create the group
-    await redis_client.xgroup_create("test_stream", "test_group", latest_id="0")
+    await redis_client.xgroup_create("test_stream", "test_group", id="0")
 
     # Create group test_consumer_1 by performing a read.
-    await redis_client.xread_group(
-        group_name="test_group",
-        consumer_name="test_consumer_1",
-        streams=["test_stream"],
-        latest_ids=[">"],
-        timeout=None,
+    await redis_client.xreadgroup(
+        groupname="test_group",
+        consumername="test_consumer_1",
+        streams={"test_stream": ">"},
         count=1,
     )
 
     # Create group test_consumer_2 by performing a read.
-    await redis_client.xread_group(
-        group_name="test_group",
-        consumer_name="test_consumer_2",
-        streams=["test_stream"],
-        latest_ids=[">"],
-        timeout=None,
+    await redis_client.xreadgroup(
+        groupname="test_group",
+        consumername="test_consumer_2",
+        streams={"test_stream": ">"},
         count=1,
     )
 
@@ -1157,11 +1148,11 @@ async def test_history_get_all_single_batch(
 ):
     message = EventMessage(native_id="", api_name="my_api", event_name="my_event")
     data = ByFieldMessageSerializer()(message)
-    await redis_client.xadd("my_api.my_event:stream", data, message_id=b"1-0")
-    await redis_client.xadd("my_api.my_event:stream", data, message_id=b"2-0")
-    await redis_client.xadd("my_api.my_event:stream", data, message_id=b"3-0")
-    await redis_client.xadd("my_api.my_event:stream", data, message_id=b"4-0")
-    await redis_client.xadd("my_api.my_event:stream", data, message_id=b"5-0")
+    await redis_client.xadd("my_api.my_event:stream", data, id=b"1-0")
+    await redis_client.xadd("my_api.my_event:stream", data, id=b"2-0")
+    await redis_client.xadd("my_api.my_event:stream", data, id=b"3-0")
+    await redis_client.xadd("my_api.my_event:stream", data, id=b"4-0")
+    await redis_client.xadd("my_api.my_event:stream", data, id=b"5-0")
 
     messages = redis_event_transport.history("my_api", "my_event", batch_size=100)
     message_ids = {m.native_id async for m in messages}
@@ -1174,11 +1165,11 @@ async def test_history_get_all_multiple_batches(
 ):
     message = EventMessage(native_id="", api_name="my_api", event_name="my_event")
     data = ByFieldMessageSerializer()(message)
-    await redis_client.xadd("my_api.my_event:stream", data, message_id=b"1-0")
-    await redis_client.xadd("my_api.my_event:stream", data, message_id=b"2-0")
-    await redis_client.xadd("my_api.my_event:stream", data, message_id=b"3-0")
-    await redis_client.xadd("my_api.my_event:stream", data, message_id=b"4-0")
-    await redis_client.xadd("my_api.my_event:stream", data, message_id=b"5-0")
+    await redis_client.xadd("my_api.my_event:stream", data, id=b"1-0")
+    await redis_client.xadd("my_api.my_event:stream", data, id=b"2-0")
+    await redis_client.xadd("my_api.my_event:stream", data, id=b"3-0")
+    await redis_client.xadd("my_api.my_event:stream", data, id=b"4-0")
+    await redis_client.xadd("my_api.my_event:stream", data, id=b"5-0")
 
     messages = redis_event_transport.history("my_api", "my_event", batch_size=2)
     message_ids = {m.native_id async for m in messages}
@@ -1191,11 +1182,11 @@ async def test_history_get_subset_single_batch(
 ):
     message = EventMessage(native_id="", api_name="my_api", event_name="my_event")
     data = ByFieldMessageSerializer()(message)
-    await redis_client.xadd("my_api.my_event:stream", data, message_id=b"1-0")
-    await redis_client.xadd("my_api.my_event:stream", data, message_id=b"2-0")
-    await redis_client.xadd("my_api.my_event:stream", data, message_id=b"3-0")
-    await redis_client.xadd("my_api.my_event:stream", data, message_id=b"4-0")
-    await redis_client.xadd("my_api.my_event:stream", data, message_id=b"5-0")
+    await redis_client.xadd("my_api.my_event:stream", data, id=b"1-0")
+    await redis_client.xadd("my_api.my_event:stream", data, id=b"2-0")
+    await redis_client.xadd("my_api.my_event:stream", data, id=b"3-0")
+    await redis_client.xadd("my_api.my_event:stream", data, id=b"4-0")
+    await redis_client.xadd("my_api.my_event:stream", data, id=b"5-0")
 
     messages = redis_event_transport.history(
         "my_api",
@@ -1214,11 +1205,11 @@ async def test_history_get_subset_multiple_batches(
 ):
     message = EventMessage(native_id="", api_name="my_api", event_name="my_event")
     data = ByFieldMessageSerializer()(message)
-    await redis_client.xadd("my_api.my_event:stream", data, message_id=b"1-0")
-    await redis_client.xadd("my_api.my_event:stream", data, message_id=b"2-0")
-    await redis_client.xadd("my_api.my_event:stream", data, message_id=b"3-0")
-    await redis_client.xadd("my_api.my_event:stream", data, message_id=b"4-0")
-    await redis_client.xadd("my_api.my_event:stream", data, message_id=b"5-0")
+    await redis_client.xadd("my_api.my_event:stream", data, id=b"1-0")
+    await redis_client.xadd("my_api.my_event:stream", data, id=b"2-0")
+    await redis_client.xadd("my_api.my_event:stream", data, id=b"3-0")
+    await redis_client.xadd("my_api.my_event:stream", data, id=b"4-0")
+    await redis_client.xadd("my_api.my_event:stream", data, id=b"5-0")
 
     messages = redis_event_transport.history(
         "my_api",
@@ -1247,7 +1238,7 @@ async def test_lag_no_consumer(
     redis_event_transport: RedisEventTransport, redis_client, error_queue
 ):
     """No consumer exists"""
-    await redis_client.xadd("my_api.my_event:stream", {"a": 1}, message_id=b"1-0")
+    await redis_client.xadd("my_api.my_event:stream", {"a": 1}, id=b"1-0")
     lag = await redis_event_transport.lag(
         api_name="my_api",
         event_name="my_event",
@@ -1261,8 +1252,8 @@ async def test_lag_no_matching_group(
     redis_event_transport: RedisEventTransport, redis_client, error_queue
 ):
     """A group exists but it is the wrong group"""
-    await redis_client.xadd("my_api.my_event:stream", {"a": 1}, message_id=b"1-0")
-    await redis_client.xgroup_create("my_api.my_event:stream", "another_listener", latest_id="0")
+    await redis_client.xadd("my_api.my_event:stream", {"a": 1}, id=b"1-0")
+    await redis_client.xgroup_create("my_api.my_event:stream", "another_listener", id="0")
     lag = await redis_event_transport.lag(
         api_name="my_api",
         event_name="my_event",
@@ -1274,10 +1265,8 @@ async def test_lag_no_matching_group(
 @pytest.mark.asyncio
 async def test_lag_no_lag(redis_event_transport: RedisEventTransport, redis_client, error_queue):
     """The stream & group exist, and there is no lag"""
-    await redis_client.xadd("my_api.my_event:stream", {"a": 1}, message_id=b"1-0")
-    await redis_client.xgroup_create(
-        "my_api.my_event:stream", "test_service-my_listener", latest_id="1-0"
-    )
+    await redis_client.xadd("my_api.my_event:stream", {"a": 1}, id=b"1-0")
+    await redis_client.xgroup_create("my_api.my_event:stream", "test_service-my_listener", id="1-0")
     lag = await redis_event_transport.lag(
         api_name="my_api",
         event_name="my_event",
@@ -1291,12 +1280,10 @@ async def test_lag_has_lag_no_pending(
     redis_event_transport: RedisEventTransport, redis_client, error_queue
 ):
     """The stream & group exist, there is lag, and there are no pending messages"""
-    await redis_client.xadd("my_api.my_event:stream", {"a": 1}, message_id=b"1-0")
-    await redis_client.xadd("my_api.my_event:stream", {"a": 1}, message_id=b"2-0")
-    await redis_client.xadd("my_api.my_event:stream", {"a": 1}, message_id=b"3-0")
-    await redis_client.xgroup_create(
-        "my_api.my_event:stream", "test_service-my_listener", latest_id="1-0"
-    )
+    await redis_client.xadd("my_api.my_event:stream", {"a": 1}, id=b"1-0")
+    await redis_client.xadd("my_api.my_event:stream", {"a": 1}, id=b"2-0")
+    await redis_client.xadd("my_api.my_event:stream", {"a": 1}, id=b"3-0")
+    await redis_client.xgroup_create("my_api.my_event:stream", "test_service-my_listener", id="1-0")
     lag = await redis_event_transport.lag(
         api_name="my_api",
         event_name="my_event",
@@ -1310,10 +1297,8 @@ async def test_lag_no_lag_latest_message_missing(
     redis_event_transport: RedisEventTransport, redis_client, error_queue
 ):
     """The stream & group exist, there is no lag, and the message pointed to by latest_id does not exist"""
-    await redis_client.xadd("my_api.my_event:stream", {"a": 1}, message_id=b"1-0")
-    await redis_client.xgroup_create(
-        "my_api.my_event:stream", "test_service-my_listener", latest_id="2-0"
-    )
+    await redis_client.xadd("my_api.my_event:stream", {"a": 1}, id=b"1-0")
+    await redis_client.xgroup_create("my_api.my_event:stream", "test_service-my_listener", id="2-0")
     lag = await redis_event_transport.lag(
         api_name="my_api",
         event_name="my_event",
@@ -1327,19 +1312,17 @@ async def test_lag_has_lag_has_pending(
     redis_event_transport: RedisEventTransport, redis_client, error_queue
 ):
     """The stream & group exist, there is lag, and there are pending messages"""
-    await redis_client.xadd("my_api.my_event:stream", {"a": 1}, message_id=b"1-0")
-    await redis_client.xadd("my_api.my_event:stream", {"a": 2}, message_id=b"2-0")
-    await redis_client.xadd("my_api.my_event:stream", {"a": 3}, message_id=b"3-0")
-    await redis_client.xgroup_create(
-        "my_api.my_event:stream", "test_service-my_listener", latest_id="1-0"
-    )
+    await redis_client.xadd("my_api.my_event:stream", {"a": 1}, id=b"1-0")
+    await redis_client.xadd("my_api.my_event:stream", {"a": 2}, id=b"2-0")
+    await redis_client.xadd("my_api.my_event:stream", {"a": 3}, id=b"3-0")
+    await redis_client.xgroup_create("my_api.my_event:stream", "test_service-my_listener", id="1-0")
     # Do the read. The message will therefore be pending, but the
     # consumer groups latest_id will point to 2-0
-    message = await redis_client.xread_group(
-        group_name="test_service-my_listener",
-        consumer_name="test_consumer",
-        streams=["my_api.my_event:stream"],
-        latest_ids=[">"],
+    message = await redis_client.xreadgroup(
+        groupname="test_service-my_listener",
+        consumername="test_consumer",
+        streams={"my_api.my_event:stream": ">"},
+        block=0,
         count=1,
     )
     lag = await redis_event_transport.lag(
@@ -1355,18 +1338,16 @@ async def test_lag_no_lag_has_pending(
     redis_event_transport: RedisEventTransport, redis_client, error_queue
 ):
     """The stream & group exist, there is no lag, and there are pending messages"""
-    await redis_client.xadd("my_api.my_event:stream", {"a": 1}, message_id=b"1-0")
-    await redis_client.xadd("my_api.my_event:stream", {"a": 2}, message_id=b"2-0")
-    await redis_client.xgroup_create(
-        "my_api.my_event:stream", "test_service-my_listener", latest_id="1-0"
-    )
+    await redis_client.xadd("my_api.my_event:stream", {"a": 1}, id=b"1-0")
+    await redis_client.xadd("my_api.my_event:stream", {"a": 2}, id=b"2-0")
+    await redis_client.xgroup_create("my_api.my_event:stream", "test_service-my_listener", id="1-0")
     # Do the read. The message will therefore be pending, but the
     # consumer groups latest_id will point to 2-0
-    message = await redis_client.xread_group(
-        group_name="test_service-my_listener",
-        consumer_name="test_consumer",
-        streams=["my_api.my_event:stream"],
-        latest_ids=[">"],
+    message = await redis_client.xreadgroup(
+        groupname="test_service-my_listener",
+        consumername="test_consumer",
+        streams={"my_api.my_event:stream": ">"},
+        block=0,
         count=1,
     )
     lag = await redis_event_transport.lag(
@@ -1385,9 +1366,7 @@ async def test_lag_max_count_set(
     for _ in range(0, 20):
         await redis_client.xadd("my_api.my_event:stream", {"a": 1})
 
-    await redis_client.xgroup_create(
-        "my_api.my_event:stream", "test_service-my_listener", latest_id="1-0"
-    )
+    await redis_client.xgroup_create("my_api.my_event:stream", "test_service-my_listener", id="1-0")
     lag = await redis_event_transport.lag(
         api_name="my_api", event_name="my_event", listener_name="my_listener", max_count=15
     )
@@ -1402,9 +1381,7 @@ async def test_lag_max_count_none(
     for _ in range(0, 20):
         await redis_client.xadd("my_api.my_event:stream", {"a": 1})
 
-    await redis_client.xgroup_create(
-        "my_api.my_event:stream", "test_service-my_listener", latest_id="1-0"
-    )
+    await redis_client.xgroup_create("my_api.my_event:stream", "test_service-my_listener", id="1-0")
     lag = await redis_event_transport.lag(
         api_name="my_api", event_name="my_event", listener_name="my_listener", max_count=None
     )
@@ -1420,9 +1397,7 @@ async def test_lag_max_count_none_latest_id_doesnt_exist(
     for _ in range(0, 20):
         await redis_client.xadd("my_api.my_event:stream", {"a": 1})
 
-    await redis_client.xgroup_create(
-        "my_api.my_event:stream", "test_service-my_listener", latest_id="0-0"
-    )
+    await redis_client.xgroup_create("my_api.my_event:stream", "test_service-my_listener", id="0-0")
     lag = await redis_event_transport.lag(
         api_name="my_api", event_name="my_event", listener_name="my_listener", max_count=None
     )

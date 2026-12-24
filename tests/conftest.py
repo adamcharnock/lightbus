@@ -1,6 +1,6 @@
 """ Setup pytest
 
-This initial version of this setup has been pulled from lightbus_vendored.aioredis,
+This initial version of this setup has been pulled from aioredis,
 as that provides fixtures for both asyncio and redis. Some
 will is still required to organise the setup code below.
 
@@ -30,11 +30,12 @@ import tempfile
 
 from collections import namedtuple
 
-from lightbus_vendored import aioredis
+from redis.asyncio import Redis
 from tempfile import NamedTemporaryFile, TemporaryDirectory
 
 import lightbus
 import lightbus.creation
+import lightbus.transports.redis.connection
 from lightbus import (
     RedisSchemaTransport,
     DebugRpcTransport,
@@ -90,36 +91,23 @@ def loop(event_loop):
 
 
 @pytest.fixture
-def create_redis_connection(_closable):
-    """Wrapper around aioredis.create_connection."""
-
-    @asyncio.coroutine
-    def f(*args, **kw):
-        conn = yield from lightbus_vendored.aioredis.create_connection(*args, **kw)
-        _closable(conn)
-        return conn
-
-    return f
-
-
-@pytest.fixture
 async def redis_server_url():
     # We use 127.0.0.1 rather than 'localhost' as this bypasses some
     # problems we encounter with getaddrinfo when performing tests
     # which create a lot of connections (e.g. the reliability tests)
     url = os.environ.get("REDIS_URL", "") or "redis://127.0.0.1:6379/10"
-    redis = await aioredis.create_redis(url)
+    redis = Redis.from_url(url)
     await redis.flushdb()
-    redis.close()
+    await redis.connection_pool.disconnect()
     return url
 
 
 @pytest.fixture
 async def redis_server_b_url():
     url = os.environ.get("REDIS_URL_B", "") or "redis://127.0.0.1:6379/11"
-    redis = await aioredis.create_redis(url)
+    redis = Redis.from_url(url)
     await redis.flushdb()
-    redis.close()
+    await redis.connection_pool.disconnect()
     return url
 
 
@@ -141,14 +129,20 @@ def redis_server_b_config(redis_server_b_url):
 
 @pytest.fixture
 def create_redis_client(_closable, redis_server_config, loop, request):
-    """Wrapper around aioredis.create_redis."""
+    """Create a client which has a single connection, and connect it."""
 
-    async def f(*args, **kw):
+    async def f(**kw):
         kwargs = {}
         kwargs.update(redis_server_config)
         kwargs.update(kw)
-        redis = await aioredis.create_redis(*args, **kwargs)
+        address = kwargs.pop("address")
+        if isinstance(address, str):
+            redis = Redis.from_url(address, single_connection_client=True, **kwargs)
+        else:
+            host, port = address
+            redis = Redis(host=host, port=port, single_connection_client=True, **kwargs)
         _closable(redis)
+        await redis.ping()
         return redis
 
     return f
@@ -156,15 +150,16 @@ def create_redis_client(_closable, redis_server_config, loop, request):
 
 @pytest.fixture
 def create_redis_pool(_closable, redis_server_config, loop, redis_client):
-    """Wrapper around aioredis.create_redis_pool."""
+    """Create a client which has a pool of connections, and open the first connection."""
     # We use the redis_client fixture to ensure that redis is flushed before each test
 
-    async def f(*args, **kw):
+    async def f(**kw):
         kwargs = {}
         kwargs.update(redis_server_config)
         kwargs.update(kw)
-        redis = await aioredis.create_redis_pool(*args, **kwargs)
+        redis = lightbus.transports.redis.connection.create_redis_client(**kwargs)
         _closable(redis)
+        await redis.ping()
         return redis
 
     return f
@@ -172,17 +167,14 @@ def create_redis_pool(_closable, redis_server_config, loop, redis_client):
 
 @pytest.fixture
 async def redis_pool(create_redis_pool, loop):
-    """Returns RedisPool instance."""
+    """Returns Redis client instance with a pool of connections."""
     return await create_redis_pool()
 
 
 @pytest.fixture
 async def redis_client(create_redis_client, loop):
     """Returns Redis client instance."""
-    redis = await create_redis_client()
-    yield redis
-    redis.close()
-    await redis.wait_closed()
+    return await create_redis_client()
 
 
 @pytest.fixture
@@ -201,7 +193,7 @@ def new_redis_pool(_closable, create_redis_pool, loop):
 def get_total_redis_connections(redis_client):
     async def _get_total_redis_connections():
         info = await redis_client.info()
-        return int(info["clients"]["connected_clients"])
+        return int(info["connected_clients"])
 
     return _get_total_redis_connections
 
@@ -213,13 +205,11 @@ def _closable(loop):
     try:
         yield conns.append
     finally:
-        waiters = []
-        while conns:
-            conn = conns.pop(0)
-            conn.close()
-            waiters.append(conn.wait_closed())
-        if waiters:
-            loop.run_until_complete(asyncio.gather(*waiters))
+        for conn in conns:
+            # Version 4 of redis-py has no aclose()
+            close = getattr(conn, "aclose", conn.close)
+            loop.run_until_complete(close())
+            loop.run_until_complete(conn.connection_pool.disconnect())
 
 
 # Lightbus fixtures
@@ -561,7 +551,7 @@ async def redis_config_file(loop, redis_server_url, redis_client):
         f.write(config.encode("utf8"))
         f.flush()
         yield f.name
-        await redis_client.execute(b"CLIENT", b"KILL", b"TYPE", b"NORMAL")
+        await redis_client.execute_command("CLIENT", "KILL", "TYPE", "NORMAL")
 
 
 @pytest.fixture()

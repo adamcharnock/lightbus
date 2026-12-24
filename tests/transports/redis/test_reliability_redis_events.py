@@ -56,7 +56,7 @@ async def test_listener_failures(
 
     await asyncio.sleep(0.1)
 
-    info = await redis_client.xinfo_groups(stream="my.dummy.my_event:stream")
+    info = await redis_client.xinfo_groups("my.dummy.my_event:stream")
 
     duplicate_calls = [n for n, v in event_ok_ids.items() if v > 1]
     assert len(event_ok_ids) == 50, event_ok_ids
@@ -65,4 +65,4 @@ async def test_listener_failures(
     assert (
         len(info) == 1
     ), "There should only be one consumer group which was reused by every listener above"
-    assert info[0][b"pending"] == 0
+    assert info[0]["pending"] == 0

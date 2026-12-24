@@ -133,7 +133,7 @@ async def test_add_api(loop, schema, redis_client):
 
     await schema.add_api(TestApi())
     assert await redis_client.exists("schemas")
-    assert await redis_client.smembers("schemas") == [b"my.test_api"]
+    assert await redis_client.smembers("schemas") == {b"my.test_api"}
 
 
 @pytest.mark.asyncio
@@ -141,7 +141,7 @@ async def test_store(loop, schema, redis_client):
     schema.local_schemas["my.test_api"] = {"foo": "bar"}
     await schema.save_to_bus()
     assert await redis_client.exists("schemas")
-    assert await redis_client.smembers("schemas") == [b"my.test_api"]
+    assert await redis_client.smembers("schemas") == {b"my.test_api"}
     assert json.loads(await redis_client.get("schema:my.test_api")) == {"foo": "bar"}
 
 
@@ -157,10 +157,10 @@ async def test_monitor_store(loop, schema, redis_client):
 
     monitor_task = asyncio.ensure_future(schema.monitor(interval=0.1))
 
-    assert await redis_client.smembers("schemas") == []
+    assert await redis_client.smembers("schemas") == set()
     await schema.add_api(TestApi())
     await asyncio.sleep(0.2)
-    assert await redis_client.smembers("schemas") == [b"my.test_api"]
+    assert await redis_client.smembers("schemas") == {b"my.test_api"}
 
     await cancel(monitor_task)
 
@@ -170,11 +170,11 @@ async def test_monitor_load(loop, schema, redis_client):
     """Check the monitor will load new data from redis"""
     monitor_task = asyncio.ensure_future(schema.monitor(interval=0.1))
 
-    assert await redis_client.smembers("schemas") == []
+    assert await redis_client.smembers("schemas") == set()
     await redis_client.sadd("schemas", "my.test_api")
     await redis_client.set("schemas:my.test_api", '{"foo": "bar"}')
     await asyncio.sleep(0.2)
-    assert await redis_client.smembers("schemas") == [b"my.test_api"]
+    assert await redis_client.smembers("schemas") == {b"my.test_api"}
     assert json.loads(await redis_client.get("schemas:my.test_api")) == {"foo": "bar"}
 
     await cancel(monitor_task)
