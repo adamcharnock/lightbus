@@ -199,6 +199,12 @@ class RedisEventTransport(RedisTransportMixin, EventTransport):
     ) -> AsyncGenerator[List[RedisEventMessage], None]:
         """Consume events for the given APIs"""
         self._sanity_check_listen_for(listen_for)
+        if self.stream_use == StreamUse.PER_EVENT and any(name == "*" for _, name in listen_for):
+            logger.warning(
+                f"Listener '{listener_name}' listens for all events ('*') of an API whose"
+                " stream_use option is 'per_event'. It will receive nothing. Either list the"
+                " events by name, or set stream_use to 'per_api'."
+            )
 
         consumer_group = f"{self.service_name}-{listener_name}"
 

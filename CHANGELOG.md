@@ -42,6 +42,8 @@
     * Dataclasses with a property, or with a field which has `init=False`
     * Decimals such as `Decimal("0.00000000")`, which are now sent without an exponent
     * Default values such as an `Enum`, `Decimal` or `datetime`
+* Bug: `lightbus run --schema` stored the schemas of the file in Redis, over those of other services
+* A listener for `*` with `stream_use: per_event`, which receives nothing, now logs a warning
 * Bug: An invalid item in a list gave a `TypeError` in place of a `ValidationError`
 * Bug: `Dict[str, int]` and similar type hints no longer log a warning with the whole value each time
 * Bug: `event.datetime` and `history()` failed for stream IDs with a large second part

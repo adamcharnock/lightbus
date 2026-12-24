@@ -66,6 +66,7 @@ class Schema:
         # Schemas which have been provided locally. These will either be locally-available
         # APIs, or schemas which have been loaded from local files
         self.local_schemas = {}
+        self._apis_from_files = set()
 
         # Schemas which have been retrieved from the bus. This will also contain local
         # schemas which have been stored onto the bus. The storing and retrieving of
@@ -79,6 +80,7 @@ class Schema:
         """Adds an API locally, and sends to the transport"""
         schema = api_to_schema(api)
         self.local_schemas[api.meta.name] = schema
+        self._apis_from_files.discard(api.meta.name)
         await self.schema_transport.store(api.meta.name, schema, ttl_seconds=self.max_age_seconds)
 
     def get_api_schema(self, api_name) -> Optional[dict]:
@@ -257,12 +259,16 @@ class Schema:
                     rpcs.append((api_name, event_name))
         return rpcs
 
+    def _get_own_schemas(self) -> Dict[str, dict]:
+        """The schemas of our own APIs. Those from files may belong to other services."""
+        return {k: v for k, v in self.local_schemas.items() if k not in self._apis_from_files}
+
     async def save_to_bus(self):
         """Save the schema onto the bus
 
         This will be done using the `schema_transport` provided to `__init__()`
         """
-        for api_name, schema in self.local_schemas.items():
+        for api_name, schema in self._get_own_schemas().items():
             await self.schema_transport.store(api_name, schema, ttl_seconds=self.max_age_seconds)
 
     async def load_from_bus(self):
@@ -310,7 +316,7 @@ class Schema:
                     return
 
                 # Keep alive our local schemas
-                for api_name, schema in self.local_schemas.items():
+                for api_name, schema in self._get_own_schemas().items():
                     await self.schema_transport.ping(
                         api_name, schema, ttl_seconds=self.max_age_seconds
                     )
@@ -375,6 +381,7 @@ class Schema:
 
         for api_name, api_schema in schema.items():
             self.local_schemas[api_name] = api_schema
+            self._apis_from_files.add(api_name)
 
         return schema
 

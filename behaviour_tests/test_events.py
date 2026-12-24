@@ -318,6 +318,26 @@ def test_listen_for_several_events(service, wait_until_listening, events):
     ]
 
 
+@pytest.mark.fixed_after_1_3_0a6
+def test_wildcard_with_one_stream_per_event(service, wait_until_listening):
+    """This never worked, but at least it is in the log"""
+    worker = service.start_worker(
+        """
+        bus = lightbus.create()
+
+        @bus.client.on_start()
+        async def on_start(client):
+            client.listen_for_events([("my.shop", "*")], handle, listener_name="all")
+
+        def handle(event_message, **kwargs):
+            pass
+        """,
+        config=service.config(stream_use="per_event"),
+    )
+    wait_until_listening(events=1)
+    assert "It will receive nothing" in worker.output
+
+
 def test_what_a_handler_receives(service, redis_client, wait_until_listening):
     """Handlers get the message, then arguments converted to their type hints"""
     service.start_worker("""

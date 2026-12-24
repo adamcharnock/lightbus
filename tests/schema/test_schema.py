@@ -256,6 +256,19 @@ async def test_load_local_file_path(tmp_file, schema):
 
 
 @pytest.mark.asyncio
+async def test_schemas_from_files_are_not_stored(tmp_file, schema, redis_client):
+    tmp_file.write('{"other.api": {"events": {}, "rpcs": {}}}')
+    tmp_file.flush()
+    schema.load_local(tmp_file.name)
+
+    await schema.save_to_bus()
+    monitor = asyncio.ensure_future(schema.monitor(interval=0.01))
+    await asyncio.sleep(0.1)
+    await cancel(monitor)
+    assert await redis_client.keys("*") == []
+
+
+@pytest.mark.asyncio
 async def test_load_local_file_path_pathlib(tmp_file, schema):
     tmp_file.write('{"a": 1}')
     tmp_file.flush()
