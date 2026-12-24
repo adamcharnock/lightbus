@@ -85,6 +85,7 @@ class RedisRpcTransport(RedisTransportMixin, RpcTransport):
             connection_parameters=connection_parameters,
             batch_size=batch_size,
             rpc_timeout=rpc_timeout,
+            rpc_retry_delay=rpc_retry_delay,
             consumption_restart_delay=consumption_restart_delay,
         )
 

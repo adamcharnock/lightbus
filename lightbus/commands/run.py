@@ -16,7 +16,7 @@ from lightbus.utilities.async_tools import (
     block,
     thread_pool_executors,
 )
-from lightbus.utilities.features import Feature, ALL_FEATURES
+from lightbus.utilities.features import Feature
 from lightbus.utilities.logging import log_welcome_message
 
 logger = logging.getLogger(__name__)
@@ -128,9 +128,11 @@ class Command:
         elif os.environ.get("LIGHTBUS_FEATURES"):
             features = csv_type(os.environ.get("LIGHTBUS_FEATURES"))
         else:
-            features = ALL_FEATURES
+            # Keep those given to lightbus.create()
+            features = None
 
-        bus.client.set_features(features)
+        if features is not None:
+            bus.client.set_features(features)
 
         # TODO: Move to lightbus.create()?
         if args.schema:

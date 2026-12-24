@@ -152,6 +152,18 @@ def test_features(service, redis_client, wait_until_listening, arguments, env, e
     assert f"Enabled features ({bool(events) + bool(rpcs) + tasks})" in worker.output
 
 
+@pytest.mark.fixed_after_1_3_0a6
+@pytest.mark.parametrize("arguments,events", [([], 0), (["--only=events"], 1)])
+def test_features_given_to_create(service, wait_until_listening, arguments, events):
+    """They count, unless the command line says otherwise"""
+    bus_module = TASKS.replace("lightbus.create()", "lightbus.create(features=['rpcs'])")
+    worker = service.start_worker(bus_module, *arguments)
+    wait_for(lambda: "on_start hooks was successful" in worker.output)
+    wait_until_listening(events=events, rpcs=1 - events)
+    assert "Enabled features (1)" in worker.output
+    assert not service.records("task")
+
+
 def test_names_from_arguments_environment_and_configuration(
     service, redis_client, wait_until_listening
 ):

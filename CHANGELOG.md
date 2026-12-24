@@ -108,6 +108,10 @@
   stopped the worker. Only `bus.client.listen_for_events()` respected it
 * Bug: With `ACKNOWLEDGE_AND_LOG`, a plain (not async) listener logged a `TypeError` for each event, and
   held up the whole worker while it ran. It now runs in a thread, as other plain listeners do
+* Bug: These documented options had no effect: `features` of `lightbus.create()`, and `rpc_retry_delay`
+  in the configuration of the RPC transport. `validate_response()` checked the parameters in place of
+  the response
+* Newer versions of `python-dateutil` can now be used, and `pyyaml` must be 5.4 or later
 * A worker no longer handles an event a second time because its own handler took longer than
   `acknowledgement_timeout`. Another worker still does
 * Bug: A starting worker removed the consumer group of a living one which had received no event for

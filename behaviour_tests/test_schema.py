@@ -225,3 +225,15 @@ def test_schemas_away(service, redis_client):
         result.append(attempt(bus.my.shop.order_placed.fire, order_id=2))
         """)
     assert result == ["ok", "ok"]
+
+
+@pytest.mark.fixed_after_1_3_0a6
+def test_validate_response(service):
+    """It checks the response, not the parameters"""
+    result = service.run_client("""
+        from lightbus.utilities.async_tools import block
+
+        block(bus.client.lazy_load_now())
+        result = [attempt(bus.my.shop.add.validate_response, response=r) for r in (3, "x")]
+        """)
+    assert result == ["ok", "ValidationError"]

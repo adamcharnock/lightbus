@@ -94,7 +94,7 @@ class BusClient:
         self._background_tasks = []
 
         self.features: List[Union[Feature, str]] = []
-        self.set_features(ALL_FEATURES)
+        self.set_features(features)
 
         self.exit_code = 0
         self._this_thread = threading.local()

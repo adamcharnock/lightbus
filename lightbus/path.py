@@ -213,4 +213,4 @@ class BusPath:
 
         See Also: https://lightbus.org/reference/schema/
         """
-        self.client.schema.validate_parameters(self.api_name, self.name, response)
+        self.client.schema.validate_response(self.api_name, self.name, response)
