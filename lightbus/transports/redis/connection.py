@@ -166,6 +166,18 @@ def parse_redis_url(url: str) -> Tuple[Address, dict]:
 
     The user name in a URL is ignored. Anything without a scheme is the path of a unix socket.
     """
+    try:
+        return _parse_redis_url(url)
+    except ValueError:
+        # Leave out the details, as they can hold a part of the password
+        raise ValueError(
+            "Invalid Redis URL. Expected a form such as redis://:password@host:6379/0. If the "
+            "password contains one of the characters /?#[] then provide it as 'password' in the "
+            "connection_parameters instead."
+        ) from None
+
+
+def _parse_redis_url(url: str) -> Tuple[Address, dict]:
     parsed = urlparse(url)
     if parsed.scheme == "":
         return url, {}

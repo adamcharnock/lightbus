@@ -7,8 +7,8 @@ from pathlib import Path
 import pytest
 import redis
 
-from harness import RedisServer, Service, free_port
-from test_events import STREAM
+from harness import RedisServer, Service, free_port, wait_for
+from test_events import LISTENER, STREAM
 
 
 def fire(service, url, **connection_parameters):
@@ -133,3 +133,41 @@ def test_tls_with_certificate_for_another_name(
 
 def test_name_which_does_not_exist(service):
     assert fire(service, "redis://redis.invalid:6379/0") == "gaierror"
+
+
+@pytest.mark.fixed_after_1_3_0a6
+def test_password_is_not_shown(service, redis_server, redis_client, wait_until_listening):
+    """Not even in debug messages, while connections fail"""
+    redis_client.config_set("requirepass", "hidden-word")
+    redis_client.connection_pool.connection_kwargs["password"] = "hidden-word"
+    service.redis_url = f"redis://user:hidden-word@127.0.0.1:{redis_server.port}/0"
+    worker = service.start_worker(LISTENER, "--log-level=debug")
+    wait_until_listening(events=1, rpcs=1)
+    redis_server.drop_connections()
+    wait_for(lambda: "connection lost while consuming events" in worker.output)
+    redis_server.stop()
+    wait_for(lambda: "connection refused while consuming events" in worker.output)
+    assert f"redis://127.0.0.1:{redis_server.port}/0" in worker.output
+    assert "hidden-word" not in worker.output
+
+    client = service.start_client("bus.my.shop.order_placed.fire(order_id=1)")
+    assert client.wait() == 1
+    assert "hidden-word" not in client.output
+
+
+@pytest.mark.fixed_after_1_3_0a6
+@pytest.mark.parametrize(
+    "url,option,error",
+    [
+        ("redis://:hidden-word@127.0.0.1/0", {"batch_sizee": 1}, "event_transport"),
+        ("redis://:hidden-word/x@127.0.0.1/0", {}, "Invalid Redis URL"),
+        ("redis://:123/hidden-word@127.0.0.1/0", {}, "Invalid Redis URL"),
+        ("redis://127.0.0.1/0?password=hidden-word", {"batch_size": "x"}, "event_transport"),
+    ],
+)
+def test_password_is_not_shown_in_errors(service, url, option, error):
+    service.redis_url = url
+    worker = service.start_worker(LISTENER, config=service.config(**option))
+    assert worker.wait() == 1
+    assert error in worker.output
+    assert "hidden-word" not in worker.output

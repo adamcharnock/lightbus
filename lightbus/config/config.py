@@ -11,6 +11,7 @@ from lightbus.exceptions import UnexpectedConfigurationFormat
 from lightbus.schema.hints_to_schema import python_type_to_json_schemas, SCHEMA_URI
 from lightbus.utilities.casting import cast_to_hint
 from lightbus.utilities.deforming import deform_to_bus
+from lightbus.utilities.human import without_password
 
 if TYPE_CHECKING:
     # pylint: disable=unused-import,cyclic-import
@@ -121,7 +122,17 @@ class Config:
 def validate_config(config: dict):
     """Validate the provided config dictionary against the config json schema"""
     json_schema = config_as_json_schema()
-    jsonschema.validate(config, json_schema)
+    try:
+        jsonschema.validate(config, json_schema)
+    except jsonschema.ValidationError as e:
+        # The original error shows a large part of the configuration, including any passwords
+        message = e.message
+        if isinstance(e.instance, (dict, list)):
+            message = message.replace(repr(e.instance), "This section")
+        path = ".".join(map(str, e.absolute_path)) or "the top level"
+        raise jsonschema.ValidationError(
+            f"Invalid configuration at {path}: {without_password(message)}"
+        ) from None
 
 
 def config_as_json_schema() -> dict:
@@ -129,7 +140,7 @@ def config_as_json_schema() -> dict:
     # pylint: disable=import-outside-toplevel
     from .structure import RootConfig
 
-    schema, = python_type_to_json_schemas(RootConfig)
+    (schema,) = python_type_to_json_schemas(RootConfig)
     # Some of the default values will still be python types,
     # so let's use deform_to_bus to turn them into something
     # that'll be json safe

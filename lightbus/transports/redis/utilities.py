@@ -10,6 +10,7 @@ from lightbus.transports.base import EventMessage
 from lightbus.exceptions import LightbusException, TransportIsClosed
 from lightbus.transports.redis.connection import create_redis_client, use_redis_pool
 from lightbus.utilities.frozendict import frozendict
+from lightbus.utilities.human import without_password
 
 logger = logging.getLogger("lightbus.transports.redis")
 
@@ -124,7 +125,7 @@ class RedisTransportMixin:
             pool = redis_pool.connection_pool if isinstance(redis_pool, Redis) else redis_pool
             if not isinstance(pool, ConnectionPool):
                 raise InvalidRedisPool(
-                    f"Invalid Redis connection provided: {redis_pool}. Provide an instance of "
+                    f"Invalid Redis connection provided: {type(redis_pool)}. Provide an instance of "
                     "redis.asyncio.Redis or redis.asyncio.ConnectionPool."
                 )
             if isinstance(redis_pool, Redis) and redis_pool.single_connection_client:
@@ -172,7 +173,7 @@ class RedisTransportMixin:
             address = parameters.get("path") or f"{host}:{port}"
             return f"redis://{address}/{parameters.get('db') or 0}"
         else:
-            return self.connection_parameters.get("address", "Unknown URL")
+            return without_password(str(self.connection_parameters.get("address", "Unknown URL")))
 
 
 async def retry_on_redis_connection_failure(fn, *, args=tuple(), retry_delay: int, action: str):
