@@ -105,9 +105,7 @@ def test_group_by_pool_with_connection_parameters():
     def pool(maxsize):
         return TransportPool(
             transport_class=RedisEventTransport,
-            transport_config=RedisEventTransport.Config(
-                connection_parameters={"maxsize": maxsize}
-            ),
+            transport_config=RedisEventTransport.Config(connection_parameters={"maxsize": maxsize}),
             config=Config.default(),
         )
 

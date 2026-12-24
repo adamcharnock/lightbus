@@ -79,6 +79,11 @@ async def cancel(*tasks):
         raise ex
 
 
+def of_this_loop(tasks) -> list:
+    """Tasks can only be cancelled and awaited in the event loop which runs them"""
+    return [task for task in tasks if task.get_loop() is asyncio.get_running_loop()]
+
+
 async def cancel_and_log_exceptions(*tasks):
     """Cancel tasks and log any exceptions
 
@@ -98,32 +103,18 @@ async def cancel_and_log_exceptions(*tasks):
 
 # A global collection of thread pool executors we use
 # when operating `lightbus run`. These are long-lived
-# as each thread gets its own bus client, with its own
-# various network connections. We then access this collection
+# as each thread has its own network connections. We then access this collection
 # within `lightbus run` to gracefully tear it down.
 thread_pool_executors: dict[str, ThreadPoolExecutor] = {}
 
 
 def shutdown_thread_pool_executor(type_name: str):
-    """Wait for the threads of this type to finish, and close the bus client of each"""
-    from lightbus.creation import thread_cleanup
-
+    """Wait for the threads of this type to finish"""
     executor = thread_pool_executors.get(type_name)
-    if not executor:
-        return
-
-    futures = []
-    # Submitting can start another thread, so iterate over a copy
-    for thread in list(executor._threads):
-        logger.info(f"Shutdown of {thread.name}")
-        # TODO: Actually send to a specific thread, rather than just
-        #       assuming each worker will pick up a single task
-        futures.append(executor.submit(thread_cleanup))
-
-    for future in futures:
-        future.result()
-
-    executor.shutdown(wait=True)
+    if executor:
+        for thread in list(executor._threads):
+            logger.info(f"Shutdown of {thread.name}")
+        executor.shutdown(wait=True)
 
 
 async def run_user_provided_callable(callable_, args, kwargs, type_name):

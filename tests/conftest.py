@@ -240,7 +240,6 @@ def dummy_bus(loop, redis_server_url):
         plugins=[],
     )
     # fmt: on
-    dummy_bus.client.disable_proxy()
 
     yield dummy_bus
     try:
@@ -411,7 +410,7 @@ def make_test_bus_module():
 
     def inner(code: str = None):
         if code is None:
-            code = "bus = lightbus.create()\nbus.client.disable_proxy()"
+            code = "bus = lightbus.create()"
 
         project_name = f"test_project_{randint(1000000, 9999999)}"
         d = Path(tempfile.mkdtemp())
@@ -712,7 +711,7 @@ class Worker:
 
     def __call__(self, bus: Optional[BusPath] = None, raise_errors=True):
         bus = bus or self.bus_factory()
-        bus.client.proxied_client.stop_loop = MagicMock()
+        bus.client.stop_loop = MagicMock()
 
         @asynccontextmanager
         async def worker_context(bus):
@@ -767,7 +766,6 @@ def new_bus(loop, redis_server_url):
             ),
             plugins=[],
         )
-        bus.client.disable_proxy()
         return bus
     return _new_bus
 # fmt: on

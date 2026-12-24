@@ -80,7 +80,8 @@ class TransportPool(Generic[VT]):
         self.transport_class = transport_class
         self.transport_config = transport_config
         self.config = config
-        self.closed = False
+        self._closed = False
+        self._this_thread = threading.local()
 
         self._loops: Dict[asyncio.AbstractEventLoop, LoopTransports[VT]] = {}
         # Never held while waiting for something
@@ -107,6 +108,11 @@ class TransportPool(Generic[VT]):
         # for debugging output.
         transport = self._instantiate_transport()
         return str(transport)
+
+    @property
+    def closed(self) -> bool:
+        """Is the pool closed for the current thread?"""
+        return self._closed or getattr(self._this_thread, "closed", False)
 
     async def _this_loop(self) -> LoopTransports[VT]:
         loop = asyncio.get_running_loop()
@@ -212,12 +218,14 @@ class TransportPool(Generic[VT]):
             del self._entered[task]
         await self.checkin(transport)
 
-    async def close(self):
-        """Close the pool, and the idle transports of this event loop
+    async def close(self, all_threads: bool = False):
+        """Close the pool for the current thread, and the idle transports of its event loop
 
-        Transports which are in use are closed when they are checked in.
+        Transports which are in use are closed when they are checked in. With `all_threads` nobody
+        can use the pool any more. The idle transports of a thread are then closed if it has ended.
         """
-        self.closed = True
+        self._this_thread.closed = True
+        self._closed = self._closed or all_threads
         await self._drop_unused(await self._this_loop())
 
     def _after_fork_in_child(self) -> Dict[asyncio.AbstractEventLoop, LoopTransports[VT]]:

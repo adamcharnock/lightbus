@@ -17,7 +17,7 @@ from lightbus.exceptions import (
 from lightbus.log import L, Bold
 from lightbus.message import ResultMessage, RpcMessage
 from lightbus.transports.pool import TransportPool
-from lightbus.utilities.async_tools import run_user_provided_callable, cancel
+from lightbus.utilities.async_tools import cancel, of_this_loop, run_user_provided_callable
 from lightbus.utilities.casting import cast_to_signature
 from lightbus.utilities.deforming import deform_to_bus
 from lightbus.utilities.frozendict import frozendict
@@ -84,7 +84,7 @@ class RpcResultClient(BaseSubClient):
 
         start_time = time.monotonic()
 
-        validate_outgoing(self.config, self.schema, rpc_message)
+        await self._validate(validate_outgoing, rpc_message)
 
         await self.hook_registry.execute("before_rpc_call", rpc_message=rpc_message)
 
@@ -138,7 +138,7 @@ class RpcResultClient(BaseSubClient):
                 )
             )
 
-        validate_incoming(self.config, self.schema, result_message)
+        await self._validate(validate_incoming, result_message)
 
         return result_message.result
 
@@ -189,18 +189,18 @@ class RpcResultClient(BaseSubClient):
             )
             return result
 
-    async def close(self):
-        await cancel(*self._consumer_tasks)
+    async def close(self, all_threads: bool = False):
+        await cancel(*of_this_loop(self._consumer_tasks))
         for transport in (
             *self.transport_registry.get_all_rpc_transports(),
             *self.transport_registry.get_all_result_transports(),
         ):
-            await transport.close()
+            await transport.close(all_threads)
 
     async def _execute_rpc(self, rpc_message: RpcMessage):
         """An RPC call has been received and must be executed locally"""
         await self.schema.ensure_loaded_from_bus()
-        validate_incoming(self.config, self.schema, rpc_message)
+        await self._validate(validate_incoming, rpc_message)
 
         await self.hook_registry.execute("before_rpc_execution", rpc_message=rpc_message)
         try:
@@ -230,7 +230,7 @@ class RpcResultClient(BaseSubClient):
         )
 
         if not result_message.error:
-            validate_outgoing(self.config, self.schema, result_message)
+            await self._validate(validate_outgoing, result_message)
 
         result_transport = self.transport_registry.get_result_transport(rpc_message.api_name)
         await result_transport.send_result(rpc_message, result_message, rpc_message.return_path)

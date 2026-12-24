@@ -3,10 +3,8 @@
 import logging
 import os
 import sys
-import threading
 import weakref
-from functools import partial
-from typing import Union, Mapping, Type, List, Optional, Callable
+from typing import Union, Mapping, Type, List, Optional
 
 from lightbus import Schema
 from lightbus.api import ApiRegistry
@@ -24,7 +22,7 @@ from lightbus.log import Bold
 from lightbus.path import BusPath
 from lightbus.client.bus_client import BusClient
 from lightbus.config import Config
-from lightbus.exceptions import FailedToImportBusModule, BusAlreadyClosed
+from lightbus.exceptions import FailedToImportBusModule
 from lightbus.transports.registry import TransportRegistry
 from lightbus.utilities.importing import import_module_from_string
 from lightbus.utilities.logging import log_welcome_message
@@ -184,99 +182,19 @@ def create(
     **kwargs,
 ) -> BusPath:
     logger.debug("Creating BusClient")
-    client_proxy = ThreadLocalClientProxy(
-        partial(
-            create_client,
-            config,
-            config_file=config_file,
-            service_name=service_name,
-            process_name=process_name,
-            features=features,
-            client_class=client_class,
-            node_class=node_class,
-            plugins=plugins,
-            flask=flask,
-            **kwargs,
-        )
+    client = create_client(
+        config,
+        config_file=config_file,
+        service_name=service_name,
+        process_name=process_name,
+        features=features,
+        client_class=client_class,
+        node_class=node_class,
+        plugins=plugins,
+        flask=flask,
+        **kwargs,
     )
-
-    return node_class(name="", parent=None, client=client_proxy)
-
-
-class ThreadLocalClientProxy:
-    """A proxy which wraps around the BusClient
-
-    This proxy will ensure a bus client is created for each thread.
-    """
-
-    local = threading.local()
-
-    def __init__(self, client_factory: Callable):
-        self.client_factory = client_factory
-        # Create the client from the main thread. We'll assume the current
-        # thread is the main thread, even if that is not strictly the case
-        self.main_client: Optional[BusClient] = self.client_factory()
-        # Make the main client available in the current thread's
-        # local storage. We do this because the current thread is the 'main' thread
-        self.local.client = self.main_client
-        self.local.clean_me_up = False
-        self.enabled = True
-
-    def _create_client(self) -> BusClient:
-        """Create a bus client using our client_factory"""
-        # Create another client, as the bus has been accessed
-        # from a thread. Pass this new client the hook & api
-        # registry which would have been configured post-instantiation,
-        # and therefore our client_factory will not be aware of this state.
-        # TODO: Consider copying this rather than passing a reference
-        return self.client_factory(
-            hook_registry=self.main_client.hook_registry,
-            api_registry=self.main_client.api_registry,
-        )
-
-    @property
-    def proxied_client(self):
-        """Directly access the BusClient instance
-
-        Useful in some edge-cases, such as mocking within the tests
-        """
-        if not self.enabled:
-            return self.main_client
-
-        thread_name = threading.current_thread().name
-        if thread_name.startswith("hook_"):
-            # Hooks also get direct access to the main client so they can
-            # setup listeners
-            return self.main_client
-
-        if not hasattr(self.local, "client"):
-            logger.debug(f"Creating new client for thread {threading.current_thread().name}")
-            self.local.client = self._create_client()
-
-        return self.local.client
-
-    def disable_proxy(self):
-        """Disable the proxying and always use self.main_client
-
-        This is useful in tests.
-        """
-        self.enabled = False
-
-    def __getattr__(self, item):
-        return getattr(self.proxied_client, item)
-
-
-def thread_cleanup():
-    """Cleanup any bus clients created for the current thread"""
-    local = ThreadLocalClientProxy.local
-    client: BusClient = getattr(local, "client", None)
-    clean_me_up = getattr(local, "clean_me_up", True)
-    logger.debug(f"Cleaning up thread {threading.current_thread().name}. {clean_me_up=} {client=}")
-    if clean_me_up and client:
-        try:
-            client.close()
-        except BusAlreadyClosed:
-            pass
+    return node_class(name="", parent=None, client=client)
 
 
 def load_config(

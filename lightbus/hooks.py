@@ -1,8 +1,7 @@
-import asyncio
 from collections import defaultdict
 from typing import Dict, NamedTuple, List, Callable, Optional
 
-from lightbus.client.utilities import queue_exception_checker, ErrorQueueType
+from lightbus.client.utilities import ErrorQueueType
 from lightbus.utilities.async_tools import run_user_provided_callable
 
 

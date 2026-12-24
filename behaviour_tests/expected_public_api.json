@@ -645,7 +645,7 @@
         "__init__": "(self, schema_transport, max_age_seconds=60, human_readable=True)",
         "add_api": "async (self, api)",
         "api_names": "property",
-        "close": "async (self)",
+        "close": "async (self, all_threads=False)",
         "ensure_loaded_from_bus": "async (self)",
         "events": "property",
         "get_api_schema": "(self, api_name)",
@@ -975,13 +975,6 @@
         "render": "(self, parent_style='', style='', tty=True, additional_line_prefix='', msg_cb=None)"
       }
     },
-    "BusAlreadyClosed": {
-      "bases": [
-        "LightbusException",
-        "Exception"
-      ],
-      "members": {}
-    },
     "BusClient": {
       "bases": [],
       "members": {
@@ -1060,7 +1053,7 @@
       ],
       "members": {
         "__init__": "(self, **kwargs)",
-        "close": "async (self)",
+        "close": "async (self, all_threads=False)",
         "fire_event": "async (self, api_name, name, kwargs=None, options=None)",
         "get_event_listener": "(self, api_name, listener_name)",
         "listen": "(self, events, listener, listener_name, options=None, on_error=<OnError.SHUTDOWN: 'shutdown'>)",
@@ -1146,7 +1139,7 @@
       "members": {
         "__init__": "(self, **kwargs)",
         "call_rpc_remote": "async (self, api_name, name, kwargs=<frozendict {}>, options=<frozendict {}>)",
-        "close": "async (self)",
+        "close": "async (self, all_threads=False)",
         "consume_rpcs": "async (self, apis=None)"
       }
     },
@@ -1156,7 +1149,7 @@
         "__init__": "(self, schema_transport, max_age_seconds=60, human_readable=True)",
         "add_api": "async (self, api)",
         "api_names": "property",
-        "close": "async (self)",
+        "close": "async (self, all_threads=False)",
         "ensure_loaded_from_bus": "async (self)",
         "events": "property",
         "get_api_schema": "(self, api_name)",
@@ -1172,14 +1165,6 @@
         "save_to_bus": "async (self)",
         "validate_parameters": "(self, api_name, event_or_rpc_name, parameters)",
         "validate_response": "(self, api_name, rpc_name, response)"
-      }
-    },
-    "ThreadLocalClientProxy": {
-      "bases": [],
-      "members": {
-        "__init__": "(self, client_factory)",
-        "disable_proxy": "(self)",
-        "proxied_client": "property"
       }
     },
     "TransportRegistry": {
@@ -1214,8 +1199,7 @@
     "import_bus_module": "(bus_module_name=None)",
     "import_module_from_string": "(name)",
     "load_config": "(from_file=None, service_name=None, process_name=None, quiet=False)",
-    "log_welcome_message": "(logger, transport_registry, schema, plugin_registry, config)",
-    "thread_cleanup": "()"
+    "log_welcome_message": "(logger, transport_registry, schema, plugin_registry, config)"
   },
   "lightbus.exceptions": {
     "ApisMustUseSameTransport": {
@@ -1656,7 +1640,6 @@
         "set_extra_parameter": "(self, name, value)"
       }
     },
-    "queue_exception_checker": "(coroutine, error_queue, help='')",
     "run_user_provided_callable": "async (callable_, args, kwargs, type_name)"
   },
   "lightbus.internal_apis": {
@@ -1933,7 +1916,7 @@
         "__init__": "(self, schema_transport, max_age_seconds=60, human_readable=True)",
         "add_api": "async (self, api)",
         "api_names": "property",
-        "close": "async (self)",
+        "close": "async (self, all_threads=False)",
         "ensure_loaded_from_bus": "async (self)",
         "events": "property",
         "get_api_schema": "(self, api_name)",
@@ -2005,7 +1988,7 @@
         "__init__": "(self, schema_transport, max_age_seconds=60, human_readable=True)",
         "add_api": "async (self, api)",
         "api_names": "property",
-        "close": "async (self)",
+        "close": "async (self, all_threads=False)",
         "ensure_loaded_from_bus": "async (self)",
         "events": "property",
         "get_api_schema": "(self, api_name)",
@@ -2036,7 +2019,7 @@
         "__init__": "(self, transport_class, transport_config, config)",
         "checkin": "async (self, transport)",
         "checkout": "async (self)",
-        "close": "async (self)",
+        "close": "async (self, all_threads=False)",
         "free": "property",
         "grow": "async (self)",
         "in_use": "property",

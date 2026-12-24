@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import threading
 from datetime import timedelta
 from typing import List, Tuple, Coroutine, Union, Sequence, TYPE_CHECKING, Callable
 
@@ -18,6 +19,7 @@ from lightbus.utilities.async_tools import (
     call_on_schedule,
     cancel_and_log_exceptions,
     delayed_startup,
+    of_this_loop,
 )
 from lightbus.utilities.features import Feature, ALL_FEATURES
 from lightbus.utilities.frozendict import frozendict
@@ -48,6 +50,8 @@ class BusClient:
     but does allow for more control in some situations.
 
     All functionality in `BusPath` is provided by `BusClient`.
+
+    All threads use the same client. Each event loop has its own connections, see `TransportPool`.
     """
 
     def __init__(
@@ -85,32 +89,43 @@ class BusClient:
         self.set_features(ALL_FEATURES)
 
         self.exit_code = 0
-        self._closed = False
+        self._this_thread = threading.local()
         self._worker_tasks = set()
-        self._lazy_load_complete = False
+        self._error_monitor_task = None
+        # The names of the APIs which have been added to the schema
+        self._apis_in_schema = set()
 
     def close(self):
-        """Close the bus client
+        """Close the bus client for the current thread
 
-        This will cancel all tasks and close all transports/connections
+        This will cancel all tasks and close all transports/connections of this thread. Other
+        threads can still use the client.
         """
         block(self.close_async())
 
     async def close_async(self):
         """Async version of close()"""
-        if self._closed:
+        await self._close()
+
+    async def _close(self, all_threads: bool = False):
+        if getattr(self._this_thread, "closed", False):
             raise BusAlreadyClosed()
 
-        await cancel_and_log_exceptions(*self._background_tasks)
+        await cancel_and_log_exceptions(*of_this_loop(self._background_tasks))
 
-        await self.event_client.close()
-        await self.rpc_result_client.close()
-        await self.schema.close()
+        await self.event_client.close(all_threads)
+        await self.rpc_result_client.close(all_threads)
+        await self.schema.close(all_threads)
 
-        while not self.error_queue.empty():
-            logger.error(self.error_queue.get_nowait())
+        # If another thread runs the worker, then the errors are for that thread
+        if not self._error_monitor_task or of_this_loop([self._error_monitor_task]):
+            while not self.error_queue.empty():
+                logger.error(self.error_queue.get_nowait())
 
-        self._closed = True
+        self._this_thread.closed = True
+
+    def disable_proxy(self):
+        """Does nothing. All threads use the same client, there is no proxy any more."""
 
     @property
     def loop(self):
@@ -128,7 +143,7 @@ class BusClient:
 
         # Close down the client
         logger.debug("Closing bus")
-        block(self.close_async())
+        block(self._close(all_threads=True))
 
         return self.exit_code
 
@@ -140,8 +155,7 @@ class BusClient:
         self._worker_tasks = set()
 
         # Start monitoring for errors on the error queue
-        error_monitor_task = asyncio.ensure_future(self.error_monitor())
-        self._error_monitor_task = error_monitor_task
+        self._error_monitor_task = asyncio.ensure_future(self.error_monitor())
         self._worker_tasks.add(self._error_monitor_task)
 
         # Features setup & logging
@@ -172,8 +186,7 @@ class BusClient:
         )
 
         # Push all registered APIs into the global schema
-        for api in self.api_registry.all():
-            await self.schema.add_api(api)
+        await self._add_apis_to_schema()
 
         # We're running as a worker now (e.g. lightbus run), so
         # do the lazy loading immediately
@@ -270,37 +283,27 @@ class BusClient:
         (or perform them at a known point). In which case you can call this
         method to execute them immediately.
         """
-        if self._lazy_load_complete:
-            return
-
-        # 1. Load the schema
-        logger.debug("Loading schema...")
+        is_first_time = not self.schema.is_loaded
         await self.schema.ensure_loaded_from_bus()
+        await self._add_apis_to_schema()
 
-        logger.info(
-            LBullets(
-                "Loaded the following remote schemas ({})".format(len(self.schema.remote_schemas)),
-                items=self.schema.remote_schemas.keys(),
-            )
-        )
+        if is_first_time:
+            for kind, schemas in (
+                ("remote", self.schema.remote_schemas),
+                ("local", self.schema.local_schemas),
+            ):
+                logger.info(
+                    LBullets(
+                        f"Loaded the following {kind} schemas ({len(schemas)})",
+                        items=list(schemas),
+                    )
+                )
 
-        # 2. Ensure the schema transport is loaded (other transports will be
-        #    loaded as the need arises, but we need schema information from the get-go)
-        await self.schema.ensure_loaded_from_bus()
-
-        # 3. Add any local APIs to the schema
+    async def _add_apis_to_schema(self):
         for api in self.api_registry.all():
-            await self.schema.add_api(api)
-
-        logger.info(
-            LBullets(
-                "Loaded the following local schemas ({})".format(len(self.schema.remote_schemas)),
-                items=self.schema.local_schemas.keys(),
-            )
-        )
-
-        # 4. Done
-        self._lazy_load_complete = True
+            if api.meta.name not in self._apis_in_schema:
+                await self.schema.add_api(api)
+                self._apis_in_schema.add(api.meta.name)
 
     # RPCs
 

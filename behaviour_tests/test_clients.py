@@ -196,15 +196,15 @@ def test_threads_leave_nothing_behind(service, redis_client):
         wait_until_released("client")
         """)
     service.wait_for_records("fired")
-    others = 2
-    assert redis_client.info("clients")["connected_clients"] <= others
+    # The connections of a thread are closed when the next one fires. So one remains of the last
+    # thread, and one of the thread which loaded the schema. The third is of this test.
+    wait_for(lambda: redis_client.info("clients")["connected_clients"] <= 3)
     service.release("client")
     client.result()
     assert "Task was destroyed" not in client.output
     assert redis_client.xlen(STREAM) == 10
 
 
-@rework
 def test_hook_after_a_thread_has_ended(service, redis_client):
     result = service.run_client("""
         @bus.client.before_event_sent()
@@ -224,7 +224,6 @@ def test_hook_after_a_thread_has_ended(service, redis_client):
     assert len(service.records("hook")) == 3
 
 
-@rework
 def test_bus_mocker_sees_other_threads(service, redis_client):
     result = service.run_client("""
         from lightbus.utilities.testing import BusMocker
@@ -239,7 +238,46 @@ def test_bus_mocker_sees_other_threads(service, redis_client):
     assert not redis_client.exists(STREAM)
 
 
+def test_threads_share_what_is_registered(service, redis_client):
+    result = service.run_client("""
+        def register():
+            bus.client.register_api(OtherApi())
+            bus.my.shop.order_placed.listen(lambda event, order_id: None, listener_name="one")
+
+        thread = threading.Thread(target=register)
+        thread.start()
+        thread.join()
+        def listen():
+            bus.my.shop.order_placed.listen(lambda event, order_id: None, listener_name="one")
+        result = [bus.client.api_registry.names(), attempt(listen)]
+        """)
+    assert "my.other" in result[0]
+    assert result[1] == "DuplicateListenerName"
+
+
 # Closing
+
+
+def test_close_in_one_thread(service, redis_client):
+    """Other threads can go on. Closing twice is an error."""
+    result = service.run_client("""
+        def fire(order_id):
+            return attempt(bus.my.shop.order_placed.fire, order_id=order_id)
+
+        def run_thread():
+            result.append(fire(1))
+            bus.client.close()
+            result.append(fire(2))
+            result.append(attempt(bus.client.close))
+
+        result = [fire(0)]
+        thread = threading.Thread(target=run_thread)
+        thread.start()
+        thread.join()
+        result.append(fire(3))
+        """)
+    assert result == ["ok", "ok", "TransportPoolIsClosed", "BusAlreadyClosed", "ok"]
+    assert redis_client.xlen(STREAM) == 3
 
 
 def test_use_after_close(service, redis_client):

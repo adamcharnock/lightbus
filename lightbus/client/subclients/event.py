@@ -17,7 +17,11 @@ from lightbus.exceptions import (
     DuplicateListenerName,
 )
 from lightbus.log import L, Bold
-from lightbus.utilities.async_tools import run_user_provided_callable, cancel_and_log_exceptions
+from lightbus.utilities.async_tools import (
+    run_user_provided_callable,
+    cancel_and_log_exceptions,
+    of_this_loop,
+)
 from lightbus.transports.pool import TransportPool
 from lightbus.utilities.casting import cast_to_signature
 from lightbus.utilities.deforming import deform_to_bus
@@ -99,7 +103,7 @@ class EventClient(BaseSubClient):
             api_name=api.meta.name, event_name=name, kwargs=kwargs, version=api.meta.version
         )
 
-        validate_outgoing(self.config, self.schema, event_message)
+        await self._validate(validate_outgoing, event_message)
 
         await self.hook_registry.execute("before_event_sent", event_message=event_message)
         logger.info(
@@ -178,7 +182,7 @@ class EventClient(BaseSubClient):
             )
         )
 
-        validate_incoming(self.config, self.schema, event_message)
+        await self._validate(validate_incoming, event_message)
 
         await self.hook_registry.execute("before_event_execution", event_message=event_message)
 
@@ -219,10 +223,10 @@ class EventClient(BaseSubClient):
                 # Log here. Acknowledgement will follow in below
                 logger.exception(e)
 
-    async def close(self):
-        await cancel_and_log_exceptions(*self._event_listener_tasks)
+    async def close(self, all_threads: bool = False):
+        await cancel_and_log_exceptions(*of_this_loop(self._event_listener_tasks))
         for event_transport in self.transport_registry.get_all_event_transports():
-            await event_transport.close()
+            await event_transport.close(all_threads)
 
     async def start_registered_listeners(self):
         """Start all listeners which have been previously registered via listen()"""

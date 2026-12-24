@@ -56,6 +56,21 @@
     * `rpc_timeout` limits the whole call, including the sending
     * `EventDock`, `RpcResultDock`, the commands, `BusClient.raise_errors()`, and the tools to mock
       internal queues in `lightbus.utilities.testing` are gone. `BusMocker` stays
+* All threads now use the same bus client, in place of one for each thread. Each thread still has its
+  own connections. This is what you may notice:
+    * `bus.client.close()` closes the connections of the current thread, as before
+    * Listeners, hooks and background tasks can be registered in any thread. Previously, those of
+      other threads were accepted and never ran. As in the main thread, it is now an error to use the
+      name of a listener twice, or to add a listener once the worker has started
+    * `bus.client.request_shutdown()` works in every thread
+    * `BusMocker` also mocks what other threads send
+    * Several buses in one thread are now separate. Previously, the last one was used for all
+    * `ThreadLocalClientProxy` and `thread_cleanup()` are gone. `bus.client.disable_proxy()` does
+      nothing
+* Bug: Hooks failed with a `ReferenceError` after a thread which had used the bus came to its end
+* Schemas are loaded again when they are older than the `ttl` in the configuration, and before a
+  message is refused. Previously a listener refused events with a parameter which was added while it
+  was running
 * Bug: Each event or RPC which timed out left a connection to Redis open for ever
 * Bug: A worker with a dictionary in the configuration of its transports did not close its connections
 * Bug: `BusMocker` failed after about 250 uses in one process, and a mocker within another one

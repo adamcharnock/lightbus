@@ -7,6 +7,7 @@ from typing import Optional, TextIO, Union, ChainMap, List, Tuple, Dict, TYPE_CH
 import asyncio
 import itertools
 import sys
+import time
 
 import jsonschema
 from jsonschema_specifications import REGISTRY
@@ -36,6 +37,9 @@ if TYPE_CHECKING:
     from lightbus.transports.base import SchemaTransport
 
 logger = logging.getLogger(__name__)
+
+# In seconds. We already have schemas when we load them again, so we do not wait for long
+REFRESH_TIMEOUT = 5
 
 
 class Schema:
@@ -72,6 +76,7 @@ class Schema:
         # schemas which have been stored onto the bus. The storing and retrieving of
         # remote schemas is mediated by the schema transport.
         self._remote_schemas: Optional[Dict[str, dict]] = None
+        self._loaded_at = 0.0
 
     def __contains__(self, item):
         return item in self.local_schemas or item in self.remote_schemas
@@ -261,7 +266,9 @@ class Schema:
 
     def _get_own_schemas(self) -> Dict[str, dict]:
         """The schemas of our own APIs. Those from files may belong to other services."""
-        return {k: v for k, v in self.local_schemas.items() if k not in self._apis_from_files}
+        # Another thread can add an API while we iterate, so iterate over a copy
+        schemas = dict(self.local_schemas)
+        return {k: v for k, v in schemas.items() if k not in self._apis_from_files}
 
     async def save_to_bus(self):
         """Save the schema onto the bus
@@ -277,10 +284,27 @@ class Schema:
         This will be done using the `schema_transport` provided to `__init__()`
         """
         self._remote_schemas = await self.schema_transport.load()
+        self._loaded_at = time.monotonic()
+
+    @property
+    def is_loaded(self) -> bool:
+        return self._remote_schemas is not None
 
     async def ensure_loaded_from_bus(self):
+        """Load the schemas if we have none, or if they are older than `max_age_seconds`"""
         if self._remote_schemas is None:
             await self.load_from_bus()
+        elif self.max_age_seconds and time.monotonic() - self._loaded_at > self.max_age_seconds:
+            await self.refresh()
+
+    async def refresh(self):
+        """Load the schemas again. If that fails then we go on with those we have."""
+        # Others who need a schema in the meantime do not have to load it too
+        self._loaded_at = time.monotonic()
+        try:
+            await asyncio.wait_for(self.load_from_bus(), timeout=REFRESH_TIMEOUT)
+        except Exception as e:  # pylint: disable=broad-except
+            logger.warning(f"Could not load the schemas again, will use the former ones: {e!r}")
 
     @property
     def remote_schemas(self) -> Dict[str, Dict]:
@@ -402,8 +426,8 @@ class Schema:
         indent = 2 if self.human_readable else None
         return json_encode(schema, indent=indent)
 
-    async def close(self):
-        await self.schema_transport.close()
+    async def close(self, all_threads: bool = False):
+        await self.schema_transport.close(all_threads)
 
 
 class Parameter(inspect.Parameter):

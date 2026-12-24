@@ -3,14 +3,28 @@
 import pytest
 
 
-@pytest.mark.questionable
-def test_two_buses_in_one_thread(service):
-    """The last bus created is used for both"""
+@pytest.mark.fixed_after_1_3_0a6
+def test_two_buses_in_one_thread(service, redis_client):
+    """Each has its own configuration, APIs and hooks"""
     result = service.run_client("""
         other = lightbus.create(service_name="other")
-        result = [bus.client.config.service_name, other.client.config.service_name]
+        other.client.register_api(OtherApi())
+
+        @bus.client.before_event_sent()
+        async def hook(event_message, client):
+            record("hook", service_name=client.config.service_name)
+
+        bus.my.shop.order_placed.fire(order_id=1)
+        result = [
+            bus.client.config.service_name != "other",
+            other.client.config.service_name,
+            attempt(other.my.shop.order_placed.fire, order_id=2),
+        ]
         """)
-    assert result == ["other", "other"]
+    assert result == [True, "other", "UnknownApi"]
+    [hook] = service.records("hook")
+    assert hook["service_name"] != "other"
+    assert redis_client.xlen("my.shop.*:stream") == 1
 
 
 def test_bus_mocker(service, redis_client):

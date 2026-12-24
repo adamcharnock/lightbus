@@ -180,7 +180,6 @@ async def test_multiple_rpc_transports(loop, redis_server_url, redis_server_b_ur
     )
 
     bus = lightbus.create(config=config)
-    bus.client.disable_proxy()
     bus.client.register_api(ApiA())
     bus.client.register_api(ApiB())
 
@@ -225,7 +224,6 @@ async def test_multiple_event_transports(
     )
 
     bus = lightbus.create(config=config)
-    bus.client.disable_proxy()
     bus.client.register_api(ApiA())
     bus.client.register_api(ApiB())
     await asyncio.sleep(0.1)
@@ -341,7 +339,6 @@ async def test_listen_to_multiple_events_across_multiple_transports(
     )
 
     bus = lightbus.create(config=config)
-    bus.client.disable_proxy()
     bus.client.register_api(ApiA())
     bus.client.register_api(ApiB())
     await asyncio.sleep(0.1)
@@ -380,7 +377,7 @@ async def test_event_exception_in_listener_realtime(
         raise Exception()
 
     worker_bus = new_bus()
-    bus.client.proxied_client.stop_loop = MagicMock()
+    bus.client.stop_loop = MagicMock()
     worker_bus.my.dummy.my_event.listen(
         listener, listener_name="test_listener", bus_options={"since": "0"}
     )
