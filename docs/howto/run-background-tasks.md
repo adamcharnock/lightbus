@@ -31,4 +31,4 @@ Important points to note are:
 
     If you wish to schedule a recurring task then you should probably use 
     `@bus.client.every()` or `@bus.client.schedule()`. See 
-    [how to schedule recurring tasks](run-background-tasks.md).
+    [how to schedule recurring tasks](schedule-recurring-tasks.md).

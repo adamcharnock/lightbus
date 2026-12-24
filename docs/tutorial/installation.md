@@ -1,38 +1,38 @@
 {!docs/includes/if-you-get-stuck.md!}
 
-## 1.1. Preface: Installing Python 3.7 (or above)
+## 1.1. Preface: Installing Python 3.9 (or above)
 
-Lightbus requires Python 3.7 or newer. This is available
+Lightbus requires Python 3.9 or newer. This is available
 for all major operating systems.
 
-### Python 3.7 on macOS
+### Python 3.9 on macOS
 
 You can check your current version of Python as follows:
 
     $ python3 --version
-    Python 3.7.2
+    Python 3.12.3
 
-You need version 3.7 or above to run Lightbus.
+You need version 3.9 or above to run Lightbus.
 
 If you are running an older version of Python you can install a newer
 version via one of the following methods:
 
-1. [Install Python 3.7 using Homebrew][vincent] – This is the easiest option, you will
+1. [Install Python 3 using Homebrew][vincent] – This is the easiest option, you will
    install that latest version of Python 3.
-2. [Install Python 3.7 using Homebrew + pyenv][gardner] – This option has some additional
+2. [Install Python 3 using Homebrew + pyenv][gardner] – This option has some additional
    steps, but you will have complete control over the Python versions available to you.
    If you work on multiple Python projects this may be more suitable.
-3. [Install Python 3.7 manually][download] – Not recommended
+3. [Install Python 3 manually][download] – Not recommended
 
-### Python 3.7 on Linux
+### Python 3.9 on Linux
 
-Your Linux distribution may already come with Python 3.7 installed. You can check your
+Your Linux distribution may already come with Python 3.9 installed. You can check your
 Python version as follows:
 
     $ python3 --version
-    Python 3.7.2
+    Python 3.12.3
 
-You need version 3.7 or above to run Lightbus. Digital Ocean has a
+You need version 3.9 or above to run Lightbus. Digital Ocean has a
 [beginner-suitable guide][digital-ocean] on installing Python 3 which you may find useful.
 
 If you require more granular control of your python versions you may find [pyenv] more suitable.
@@ -53,7 +53,7 @@ The Hitchhiker's Guide to Python covers [installing Python 3 on Windows][god-hel
 This will clone the bleeding-edge version Lightbus and install it ready to use. This is useful
 if you need the latest (albeit unstable) changes, or if you wish to modify the Lightbus source.
 
-    $ pip install https://github.com/adamcharnock/lightbus.git#egg=lightbus
+    $ pip install git+https://github.com/adamcharnock/lightbus.git
 
 ## 1.3. Installing Redis
 
@@ -68,12 +68,12 @@ You can install Redis on macOS by either:
 
 You should now have:
 
-1. Python 3.7 or above installed
+1. Python 3.9 or above installed
 2. Lightbus installed
 3. Redis installed and running
 
 You can check everything is setup correctly by starting up lightbus. First create a file 
-name `bus.py` which contains:
+named `bus.py` which contains:
 
 ```python
 # Create a bus.py file with the following contents

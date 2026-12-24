@@ -2,7 +2,7 @@ Plugins provide hooks into Lightbus' inner workings.
 
 For example, the bundled [StatePlugin]
  hooks into the `before_worker_start` and `after_worker_stopped` hooks. 
-The plugin uses these hooks to bus events indicating the state of the worker. 
+The plugin uses these hooks to fire events indicating the state of the worker. 
 A `internal.state.worker_started` event indicates a worker has started, and a 
 `internal.state.worker_stopped` event indicates a worker has stopped. Consuming 
 these events will provide a picture of the current state of workers on the bus.
@@ -10,7 +10,7 @@ these events will provide a picture of the current state of workers on the bus.
 ## Example plugin
 
 Let's create a simple plugin which will print a configurable message to the 
-console every time a message is sent.
+console every time an event is sent.
 
 This requires three steps:
 
@@ -27,7 +27,7 @@ from lightbus.plugins import LightbusPlugin
 
 
 class GreetingPlugin(LightbusPlugin):
-    """Print a greeting after every event it sent"""
+    """Print a greeting after every event is sent"""
     
     priority = 200
 
@@ -72,13 +72,8 @@ This will setup the `entry_points` you have specified
 You can configure your plugin in your bus' configuration YAML file 
 (see the [configuration reference](configuration.md)). For example:
 
+<!-- not run: needs the plugin to be installed -->
 ```yaml
-bus:
-  ...
-
-apis:
-  ...
-
 plugins:
   greeting_plugin:
     

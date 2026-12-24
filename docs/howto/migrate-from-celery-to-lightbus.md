@@ -50,6 +50,7 @@ def bus_start(**kwargs):
 
 Then, within our web server code we can send an email as follows:
 
+<!-- not run: needs a web framework -->
 ```python3
 # Your web server code
 
@@ -68,7 +69,7 @@ def register():
             email=request.form['email']
         )
     else:
-        # ...
+        ...  # show the form
 ```
 
 This will fire an event on the bus, and our `lightbus run` process will receive this event and send the 
@@ -112,6 +113,7 @@ def bus_start(**kwargs):
 
 We can then use this within our web server as follows:
 
+<!-- not run: needs a web framework -->
 ```python3
 # Your web server code
 

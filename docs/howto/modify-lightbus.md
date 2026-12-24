@@ -35,6 +35,8 @@ This is set using the `REDIS_URL` and `REDIS_URL_B` environment variables:
     REDIS_URL=redis://127.0.0.1:6379/10
     REDIS_URL_B=redis://127.0.0.1:6379/11
 
+**The tests delete everything in these databases.**
+
 ## Installation
 
 You will need to install Lightbus' standard dependencies, as well as Lightbus' development 
@@ -72,6 +74,11 @@ You can view the documentation of your local Lightbus install as follows:
 
 You can now view the documentation http://127.0.0.1:8000. 
 The documentation source can be found in `docs/`.
+
+The test `tests/test_docs.py` runs the Python examples and loads the YAML examples. If an example cannot
+work on its own, then put a comment with the reason in the line above it:
+
+    <!-- not run: needs a web framework -->
 
 You can also check for broken links within the docs by running the 
 `check_links.sh` script:
