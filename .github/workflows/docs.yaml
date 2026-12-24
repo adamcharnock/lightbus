@@ -2,6 +2,9 @@ name: Docs
 
 on:
   push:
+    # This publishes the docs, so never run it for other branches
+    branches:
+      - master
     paths:
       - '.github/workflows/docs.yaml'
       - 'docs/**'
@@ -9,18 +12,22 @@ on:
   # TODO: Trigger on release tag creation
   # TODO: Also create workflow for creating releases
 
+permissions:
+  # To push to the branch gh-pages
+  contents: write
+
 jobs:
   docs:
     name: Build docs
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
 
     steps:
       - name: Checkout
-        uses: actions/checkout@master
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
-      - uses: actions/setup-python@v3
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97  # v7.0.0
         with:
-          python-version: 3.9
+          python-version: '3.12'
 
       - name: "Configure git"
         run: |

@@ -1,23 +1,21 @@
 """Utility functions relating to bus creation"""
+
 import logging
 import os
 import sys
-import threading
 import weakref
-from functools import partial
-from typing import Union, Mapping, Type, List, Optional, Callable
+from copy import copy
+from typing import Union, Mapping, Type, List, Optional
 
 from lightbus import Schema
 from lightbus.api import ApiRegistry
-from lightbus.client.docks.event import EventDock
-from lightbus.client.docks.rpc_result import RpcResultDock
 from lightbus.client.subclients.event import EventClient
 from lightbus.client.subclients.rpc_result import RpcResultClient
 from lightbus.client.utilities import ErrorQueueType
 from lightbus.hooks import HookRegistry
 from lightbus.internal_apis import LightbusStateApi, LightbusMetricsApi
 from lightbus.plugins import PluginRegistry
-from lightbus.utilities.async_tools import get_event_loop, block
+from lightbus.utilities.async_tools import get_event_loop
 from lightbus.utilities.internal_queue import InternalQueue
 from lightbus.utilities.features import ALL_FEATURES, Feature
 from lightbus.config.structure import RootConfig
@@ -25,7 +23,7 @@ from lightbus.log import Bold
 from lightbus.path import BusPath
 from lightbus.client.bus_client import BusClient
 from lightbus.config import Config
-from lightbus.exceptions import FailedToImportBusModule, BusAlreadyClosed
+from lightbus.exceptions import FailedToImportBusModule
 from lightbus.transports.registry import TransportRegistry
 from lightbus.utilities.importing import import_module_from_string
 from lightbus.utilities.logging import log_welcome_message
@@ -81,7 +79,7 @@ def create_client(
             # Flask has a reloader process that shouldn't start a lightbus client
             return
 
-    # Ensure an event loop exists, as creating InternalQueue
+    # Ensure an event loop exists, as creating an InternalQueue
     # objects requires that we have one.
     get_event_loop()
 
@@ -95,14 +93,20 @@ def create_client(
     process_name = COMMAND_PARSED_ARGS.get("process_name", None) or process_name
 
     if config is None:
-        config = load_config(
-            from_file=config_file, service_name=service_name, process_name=process_name
-        )
+        config = load_config(from_file=config_file)
 
     if isinstance(config, Mapping):
         config = Config.load_dict(config or {})
     elif isinstance(config, RootConfig):
         config = Config(config)
+
+    if service_name or process_name:
+        # The caller may use the same configuration for another bus
+        config = Config(copy(config._config))
+    if service_name:
+        config._config.set_service_name(service_name)
+    if process_name:
+        config._config.set_process_name(process_name)
 
     transport_registry = kwargs.pop("transport_registry", None) or TransportRegistry().load_config(
         config
@@ -138,48 +142,13 @@ def create_client(
         api_registry.add(LightbusStateApi())
         api_registry.add(LightbusMetricsApi())
 
-    events_queue_client_to_dock = InternalQueue()
-    events_queue_dock_to_client = InternalQueue()
-
-    event_client = EventClient(
+    subclient_arguments = dict(
         api_registry=api_registry,
         hook_registry=hook_registry,
+        transport_registry=transport_registry,
         config=config,
         schema=schema,
         error_queue=error_queue,
-        consume_from=events_queue_dock_to_client,
-        produce_to=events_queue_client_to_dock,
-    )
-
-    event_dock = EventDock(
-        transport_registry=transport_registry,
-        api_registry=api_registry,
-        config=config,
-        error_queue=error_queue,
-        consume_from=events_queue_client_to_dock,
-        produce_to=events_queue_dock_to_client,
-    )
-
-    rpcs_queue_client_to_dock = InternalQueue()
-    rpcs_queue_dock_to_client = InternalQueue()
-
-    rpc_result_client = RpcResultClient(
-        api_registry=api_registry,
-        hook_registry=hook_registry,
-        config=config,
-        schema=schema,
-        error_queue=error_queue,
-        consume_from=rpcs_queue_dock_to_client,
-        produce_to=rpcs_queue_client_to_dock,
-    )
-
-    rpc_result_dock = RpcResultDock(
-        transport_registry=transport_registry,
-        api_registry=api_registry,
-        config=config,
-        error_queue=error_queue,
-        consume_from=rpcs_queue_client_to_dock,
-        produce_to=rpcs_queue_dock_to_client,
     )
 
     client = client_class(
@@ -189,8 +158,8 @@ def create_client(
         features=features,
         schema=schema,
         api_registry=api_registry,
-        event_client=event_client,
-        rpc_result_client=rpc_result_client,
+        event_client=EventClient(**subclient_arguments),
+        rpc_result_client=RpcResultClient(**subclient_arguments),
         error_queue=error_queue,
         transport_registry=transport_registry,
         **kwargs,
@@ -199,22 +168,6 @@ def create_client(
     # Pass the client to any hooks
     # (use a weakref to prevent circular references)
     hook_registry.set_extra_parameter("client", weakref.proxy(client))
-
-    # We don't do this normally as the docks do not need to be
-    # accessed directly, but this is useful in testing
-    # TODO: Testing flag removed, but these are only needed in testing.
-    #       Perhaps wrap them up in a way that makes this obvious
-    client.event_dock = event_dock
-    client.rpc_result_dock = rpc_result_dock
-
-    # Wait until the docks are ready to go
-    if not get_event_loop().is_running():
-        # If the event loop is running then we can assume that this setup
-        # will happen momentarily anyway. Plus, if an event loop is running
-        # then we cannot block. This is mainly to make sure everything
-        # starts up in a sensible fashion when we are in non-worker-mode.
-        block(event_dock.wait_until_ready(), timeout=2)
-        block(rpc_result_dock.wait_until_ready(), timeout=2)
 
     return client
 
@@ -233,99 +186,19 @@ def create(
     **kwargs,
 ) -> BusPath:
     logger.debug("Creating BusClient")
-    client_proxy = ThreadLocalClientProxy(
-        partial(
-            create_client,
-            config,
-            config_file=config_file,
-            service_name=service_name,
-            process_name=process_name,
-            features=features,
-            client_class=client_class,
-            node_class=node_class,
-            plugins=plugins,
-            flask=flask,
-            **kwargs,
-        )
+    client = create_client(
+        config,
+        config_file=config_file,
+        service_name=service_name,
+        process_name=process_name,
+        features=features,
+        client_class=client_class,
+        node_class=node_class,
+        plugins=plugins,
+        flask=flask,
+        **kwargs,
     )
-
-    return node_class(name="", parent=None, client=client_proxy)
-
-
-class ThreadLocalClientProxy:
-    """A proxy which wraps around the BusClient
-
-    This proxy will ensure a bus client is created for each thread.
-    """
-
-    local = threading.local()
-
-    def __init__(self, client_factory: Callable):
-        self.client_factory = client_factory
-        # Create the client from the main thread. We'll assume the current
-        # thread is the main thread, even if that is not strictly the case
-        self.main_client: Optional[BusClient] = self.client_factory()
-        # Make the main client available in the current thread's
-        # local storage. We do this because the current thread is the 'main' thread
-        self.local.client = self.main_client
-        self.local.clean_me_up = False
-        self.enabled = True
-
-    def _create_client(self) -> BusClient:
-        """Create a bus client using our client_factory"""
-        # Create another client, as the bus has been accessed
-        # from a thread. Pass this new client the hook & api
-        # registry which would have been configured post-instantiation,
-        # and therefore our client_factory will not be aware of this state.
-        # TODO: Consider copying this rather than passing a reference
-        return self.client_factory(
-            hook_registry=self.main_client.hook_registry,
-            api_registry=self.main_client.api_registry,
-        )
-
-    @property
-    def proxied_client(self):
-        """Directly access the BusClient instance
-
-        Useful in some edge-cases, such as mocking within the tests
-        """
-        if not self.enabled:
-            return self.main_client
-
-        thread_name = threading.current_thread().name
-        if thread_name.startswith("hook_"):
-            # Hooks also get direct access to the main client so they can
-            # setup listeners
-            return self.main_client
-
-        if not hasattr(self.local, "client"):
-            logger.debug(f"Creating new client for thread {threading.current_thread().name}")
-            self.local.client = self._create_client()
-
-        return self.local.client
-
-    def disable_proxy(self):
-        """Disable the proxying and always use self.main_client
-
-        This is useful in tests.
-        """
-        self.enabled = False
-
-    def __getattr__(self, item):
-        return getattr(self.proxied_client, item)
-
-
-def thread_cleanup():
-    """Cleanup any bus clients created for the current thread"""
-    local = ThreadLocalClientProxy.local
-    client: BusClient = getattr(local, "client", None)
-    clean_me_up = getattr(local, "clean_me_up", True)
-    logger.debug(f"Cleaning up thread {threading.current_thread().name}. {clean_me_up=} {client=}")
-    if clean_me_up and client:
-        try:
-            client.close()
-        except BusAlreadyClosed:
-            pass
+    return node_class(name="", parent=None, client=client)
 
 
 def load_config(

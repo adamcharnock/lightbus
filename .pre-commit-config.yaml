@@ -1,9 +1,8 @@
 repos:
--   repo: https://github.com/ambv/black
-    rev: 23.7.0
+-   repo: https://github.com/psf/black
+    rev: 26.12.0
     hooks:
     - id: black
       args: [--line-length=100, --safe]
-      language_version: python3.11
       verbose: true
-      exclude: ^lightbus_(experiments|vendored)/
+      exclude: ^lightbus_experiments/

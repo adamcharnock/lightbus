@@ -1,8 +1,9 @@
-""" Serializers suitable for transports which require a single serialised value
+"""Serializers suitable for transports which require a single serialised value
 
 These serializers handle moving data to/from a string-based format.
 
 """
+
 from typing import Union, TYPE_CHECKING
 
 from lightbus.serializers.base import (
@@ -25,7 +26,7 @@ class BlobMessageSerializer(MessageSerializer):
 
 class BlobMessageDeserializer(MessageDeserializer):
     def __call__(self, serialized: Union[str, dict], *, native_id=None, **extra):
-        """ Takes a serialised string representation and returns a Message object
+        """Takes a serialised string representation and returns a Message object
 
         Reverse of BlobMessageSerializer
         """

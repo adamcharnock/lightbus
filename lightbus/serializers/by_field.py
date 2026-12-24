@@ -1,4 +1,4 @@
-""" Serializers suitable for transports which support multiple fields per message
+"""Serializers suitable for transports which support multiple fields per message
 
 These serializers handle moving data to/from a dictionary
 format. The format looks like this::
@@ -14,6 +14,7 @@ format. The format looks like this::
     kw:password: '"secret"'
 
 """
+
 from typing import TYPE_CHECKING
 
 from lightbus.serializers.base import (

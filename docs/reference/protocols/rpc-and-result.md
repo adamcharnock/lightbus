@@ -12,9 +12,12 @@ protocol in order to use Lightbus**.
 
 The following Redis commands will send a remote procedure call:
 
+    SET "rpc_expiry_key:{rpc_call_message_id}" 1 PX {rpc_timeout_milliseconds}
     RPUSH "{api_name}:rpc_queue" "{blob_serialized_message}"
-    SET "rpc_expiry_key:{rpc_call_message_id}"
-    EXPIRE "rpc_expiry_key:{rpc_call_message_id}" {rpc_timeout_seconds:5}
+
+The timeout is the one of this call, or the `rpc_timeout` of the transport if that is longer.
+If the connection is lost after this was sent, then do not send it again. The call would be executed
+twice if it has arrived.
 
 See [message serialisation & encoding](#message-serialisation-encoding) for the format of 
 `{blob_serialized_message}`.
@@ -23,7 +26,7 @@ See [message serialisation & encoding](#message-serialisation-encoding) for the 
 
 Each RPC message must specify a `return_path` in its metadata. This states how the client 
 expects to receive the result of the RPC. Both the client and the server must be able to 
-comprehend and act up the provided return path, otherwise results will fail to be communicated.
+comprehend and act upon the provided return path, otherwise results will fail to be communicated.
 
 Assuming you are using the built-in Redis RPC result transport, the return path 
 should be in the following format:
@@ -37,9 +40,9 @@ The server will place the RPC result into a Redis key. The value following
 
 The following Redis commands will block and await the result of an RPC call:
 
-    BLPOP "{api_name}.{rpc_name}:result:{rpc_call_message_id}"
+    BLPOP "{api_name}.{rpc_name}:result:{rpc_call_message_id}" {timeout_seconds}
 
-This simply waits from a value to appear within the key specified by the `return_path`
+This simply waits for a value to appear within the key specified by the `return_path`
 in the sent RPC message.
 
 See [message serialisation & encoding](#message-serialisation-encoding) for the format of 
@@ -50,7 +53,7 @@ the returned RPC result.
 RPCs are consumed as follows:
 
     # Blocks until a RPC message is received
-    BLPOP "{api_name}:rpc_queue"
+    BLPOP "{api_name}:rpc_queue" {timeout_seconds}
     
     DEL "rpc_expiry_key:{rpc_call_message_id}"
     # If DEL returns 1 (key deleted) then execute the RPC
@@ -83,21 +86,20 @@ returned.
 ```python3
 {
     "metadata": {
-        # Unique base64-encoded UUID
-        "id": "KrXz5EUXEem2gazeSAARIg==",
+        # Unique ID. Lightbus uses a UUID
+        "id": "1bff06d0-fa9b-11e9-b8ca-f218986bf8ce",
         # Fully qualified API name
         "api_name": "my_company.auth",
         # The name of the remote procedure call
         "procedure_name": "check_password",
         # How and where should the result be sent
-        "return_path": "redis+key://my_company.auth.check_password:result:KrXz5EUXEem2gazeSAARIg==",
+        "return_path": "redis+key://my_company.auth.check_password:result:1bff06d0-fa9b-11e9-b8ca-f218986bf8ce",
     },
     
-    # Key/value arguments potentiually needed to execute the remote procedure call
+    # Key/value arguments potentially needed to execute the remote procedure call
     "kwargs": {
         "username": "adam",
         "password": "secret",
-        ...
     }
 }
 ```
@@ -111,18 +113,20 @@ This is the response message indicating an RPC has been
 {
     "metadata": {
         # The newly randomly generated ID of this RPC result message.
-        # (base64-encoded UUID)
-        "id": "L4iXaEUgEemnBazeSAARIg==",
+        "id": "2c8e5f3a-fa9b-11e9-b8ca-f218986bf8ce",
         # The ID of the received RPC call message
-        "rpc_message_id": "KrXz5EUXEem2gazeSAARIg==",
-        # String representation of any error which occurred
-        "error": "",
+        "rpc_message_id": "1bff06d0-fa9b-11e9-b8ca-f218986bf8ce",
+        # Did an error occur? (a JSON boolean)
+        "error": False,
         # Error stack trace. Only used in event of error, may be omitted otherwise
         "trace": "{error_stack_trace}",
     },
     
-    # The result as returned by the executed RPC
-    "result": ...
+    "kwargs": {
+        # The result as returned by the executed RPC, or
+        # the string representation of the error
+        "result": True,
+    }
 }
 ```
 
@@ -147,7 +151,7 @@ validation of outgoing parameters is recommended as sending of RPC messages whic
 result in the message being rejected by the Lightbus worker.  
 
 This validation can be 
-performed using the using the schema available through the [schema protocol].
+performed using the schema available through the [schema protocol].
 
 ## Data deformation & casting
 

@@ -1,10 +1,11 @@
-""" Setup pytest
+"""Setup pytest
 
-This initial version of this setup has been pulled from lightbus_vendored.aioredis,
+This initial version of this setup has been pulled from aioredis,
 as that provides fixtures for both asyncio and redis. Some
 will is still required to organise the setup code below.
 
 """
+
 import asyncio
 import resource
 import signal
@@ -16,11 +17,12 @@ from functools import lru_cache
 from pathlib import Path
 from queue import Queue
 from random import randint
-from typing import Type, Optional, Callable
+from typing import List, Type, Optional, Callable
 from unittest.mock import MagicMock
 from urllib.parse import urlparse
 
 import pytest
+import pytest_asyncio
 import subprocess
 import sys
 import contextlib
@@ -30,11 +32,12 @@ import tempfile
 
 from collections import namedtuple
 
-from lightbus_vendored import aioredis
+from redis.asyncio import Redis
 from tempfile import NamedTemporaryFile, TemporaryDirectory
 
 import lightbus
 import lightbus.creation
+import lightbus.transports.redis.connection
 from lightbus import (
     RedisSchemaTransport,
     DebugRpcTransport,
@@ -57,17 +60,20 @@ from lightbus.config.structure import (
 )
 from lightbus.exceptions import BusAlreadyClosed
 from lightbus.path import BusPath
-from lightbus.message import EventMessage
+from lightbus.message import EventMessage, ResultMessage
 from lightbus.plugins import PluginRegistry
 from lightbus.transports.redis.event import StreamUse
 from lightbus.utilities.internal_queue import InternalQueue
-from lightbus.utilities.testing import BusQueueMockerContext
 
 TCPAddress = namedtuple("TCPAddress", "host port")
 
 RedisServer = namedtuple("RedisServer", "name tcp_address unixsocket version")
 
 logger = logging.getLogger(__file__)
+
+# Processes which a shell starts in the background ignore Ctrl-C, and so do their children.
+# Some tests stop a command with it.
+signal.signal(signal.SIGINT, signal.default_int_handler)
 
 
 def pytest_sessionstart(session):
@@ -82,24 +88,10 @@ def pytest_sessionstart(session):
 # Public fixtures
 
 
-@pytest.fixture
-def loop(event_loop):
-    # An alias for event_loop as we have a log of tests
-    # which expect the fixtured to be called loop, not event_loop
-    return event_loop
-
-
-@pytest.fixture
-def create_redis_connection(_closable):
-    """Wrapper around aioredis.create_connection."""
-
-    @asyncio.coroutine
-    def f(*args, **kw):
-        conn = yield from lightbus_vendored.aioredis.create_connection(*args, **kw)
-        _closable(conn)
-        return conn
-
-    return f
+@pytest_asyncio.fixture
+async def loop():
+    """The event loop of the test. It is also the current one in tests which are not async."""
+    return asyncio.get_running_loop()
 
 
 @pytest.fixture
@@ -108,18 +100,18 @@ async def redis_server_url():
     # problems we encounter with getaddrinfo when performing tests
     # which create a lot of connections (e.g. the reliability tests)
     url = os.environ.get("REDIS_URL", "") or "redis://127.0.0.1:6379/10"
-    redis = await aioredis.create_redis(url)
+    redis = Redis.from_url(url)
     await redis.flushdb()
-    redis.close()
+    await redis.connection_pool.disconnect()
     return url
 
 
 @pytest.fixture
 async def redis_server_b_url():
     url = os.environ.get("REDIS_URL_B", "") or "redis://127.0.0.1:6379/11"
-    redis = await aioredis.create_redis(url)
+    redis = Redis.from_url(url)
     await redis.flushdb()
-    redis.close()
+    await redis.connection_pool.disconnect()
     return url
 
 
@@ -141,14 +133,20 @@ def redis_server_b_config(redis_server_b_url):
 
 @pytest.fixture
 def create_redis_client(_closable, redis_server_config, loop, request):
-    """Wrapper around aioredis.create_redis."""
+    """Create a client which has a single connection, and connect it."""
 
-    async def f(*args, **kw):
+    async def f(**kw):
         kwargs = {}
         kwargs.update(redis_server_config)
         kwargs.update(kw)
-        redis = await aioredis.create_redis(*args, **kwargs)
+        address = kwargs.pop("address")
+        if isinstance(address, str):
+            redis = Redis.from_url(address, single_connection_client=True, **kwargs)
+        else:
+            host, port = address
+            redis = Redis(host=host, port=port, single_connection_client=True, **kwargs)
         _closable(redis)
+        await redis.ping()
         return redis
 
     return f
@@ -156,15 +154,16 @@ def create_redis_client(_closable, redis_server_config, loop, request):
 
 @pytest.fixture
 def create_redis_pool(_closable, redis_server_config, loop, redis_client):
-    """Wrapper around aioredis.create_redis_pool."""
+    """Create a client which has a pool of connections, and open the first connection."""
     # We use the redis_client fixture to ensure that redis is flushed before each test
 
-    async def f(*args, **kw):
+    async def f(**kw):
         kwargs = {}
         kwargs.update(redis_server_config)
         kwargs.update(kw)
-        redis = await aioredis.create_redis_pool(*args, **kwargs)
+        redis = lightbus.transports.redis.connection.create_redis_client(**kwargs)
         _closable(redis)
+        await redis.ping()
         return redis
 
     return f
@@ -172,17 +171,14 @@ def create_redis_pool(_closable, redis_server_config, loop, redis_client):
 
 @pytest.fixture
 async def redis_pool(create_redis_pool, loop):
-    """Returns RedisPool instance."""
+    """Returns Redis client instance with a pool of connections."""
     return await create_redis_pool()
 
 
 @pytest.fixture
 async def redis_client(create_redis_client, loop):
     """Returns Redis client instance."""
-    redis = await create_redis_client()
-    yield redis
-    redis.close()
-    await redis.wait_closed()
+    return await create_redis_client()
 
 
 @pytest.fixture
@@ -201,7 +197,7 @@ def new_redis_pool(_closable, create_redis_pool, loop):
 def get_total_redis_connections(redis_client):
     async def _get_total_redis_connections():
         info = await redis_client.info()
-        return int(info["clients"]["connected_clients"])
+        return int(info["connected_clients"])
 
     return _get_total_redis_connections
 
@@ -213,13 +209,11 @@ def _closable(loop):
     try:
         yield conns.append
     finally:
-        waiters = []
-        while conns:
-            conn = conns.pop(0)
-            conn.close()
-            waiters.append(conn.wait_closed())
-        if waiters:
-            loop.run_until_complete(asyncio.gather(*waiters))
+        for conn in conns:
+            # Version 4 of redis-py has no aclose()
+            close = getattr(conn, "aclose", conn.close)
+            loop.run_until_complete(close())
+            loop.run_until_complete(conn.connection_pool.disconnect())
 
 
 # Lightbus fixtures
@@ -246,7 +240,6 @@ def dummy_bus(loop, redis_server_url):
         plugins=[],
     )
     # fmt: on
-    dummy_bus.client.disable_proxy()
 
     yield dummy_bus
     try:
@@ -417,7 +410,7 @@ def make_test_bus_module():
 
     def inner(code: str = None):
         if code is None:
-            code = "bus = lightbus.create()\nbus.client.disable_proxy()"
+            code = "bus = lightbus.create()"
 
         project_name = f"test_project_{randint(1000000, 9999999)}"
         d = Path(tempfile.mkdtemp())
@@ -561,7 +554,7 @@ async def redis_config_file(loop, redis_server_url, redis_client):
         f.write(config.encode("utf8"))
         f.flush()
         yield f.name
-        await redis_client.execute(b"CLIENT", b"KILL", b"TYPE", b"NORMAL")
+        await redis_client.execute_command("CLIENT", "KILL", "TYPE", "NORMAL")
 
 
 @pytest.fixture()
@@ -573,7 +566,7 @@ def debug_config_file():
 
 
 @pytest.fixture()
-def run_lightbus_command(make_test_bus_module, redis_config_file):
+def run_lightbus_command(make_test_bus_module, redis_config_file, tmp_path):
     processes = []
 
     def inner(
@@ -590,6 +583,9 @@ def run_lightbus_command(make_test_bus_module, redis_config_file):
         env.setdefault("LIGHTBUS_MODULE", make_test_bus_module(code=bus_module_code))
         # Set the python path so we can load the bus module we've just create
         env.setdefault("PYTHONPATH", ":".join(sys.path))
+
+        # Keep out of the user's home directory
+        env.setdefault("HOME", str(tmp_path))
 
         # Set the PATH so the 'lightbus' command can be found
         env.setdefault("PATH", os.environ.get("PATH", ""))
@@ -653,9 +649,38 @@ def run_lightbus_command(make_test_bus_module, redis_config_file):
         assert p.returncode == 0, f"Child process running 'lightbus {cmd}' exited abnormally"
 
 
+class Sent:
+    """What was given to the debug transports, and the events which they will give to listeners"""
+
+    def __init__(self):
+        self.events: List[EventMessage] = []
+        self.results: List[ResultMessage] = []
+        self.acknowledged: List[EventMessage] = []
+        self.consumed = asyncio.Queue()
+
+
 @pytest.fixture
-def queue_mocker() -> Type[BusQueueMockerContext]:
-    return BusQueueMockerContext
+async def sent(monkeypatch) -> Sent:
+    sent = Sent()
+
+    async def send_event(self, event_message, options):
+        sent.events.append(event_message)
+
+    async def acknowledge(self, *event_messages):
+        sent.acknowledged.extend(event_messages)
+
+    async def consume(self, *args, **kwargs):
+        while True:
+            yield await sent.consumed.get()
+
+    async def send_result(self, rpc_message, result_message, return_path):
+        sent.results.append(result_message)
+
+    monkeypatch.setattr(DebugEventTransport, "send_event", send_event)
+    monkeypatch.setattr(DebugEventTransport, "acknowledge", acknowledge)
+    monkeypatch.setattr(DebugEventTransport, "consume", consume)
+    monkeypatch.setattr(DebugResultTransport, "send_result", send_result)
+    return sent
 
 
 @pytest.fixture()
@@ -686,7 +711,7 @@ class Worker:
 
     def __call__(self, bus: Optional[BusPath] = None, raise_errors=True):
         bus = bus or self.bus_factory()
-        bus.client.proxied_client.stop_loop = MagicMock()
+        bus.client.stop_loop = MagicMock()
 
         @asynccontextmanager
         async def worker_context(bus):
@@ -741,15 +766,23 @@ def new_bus(loop, redis_server_url):
             ),
             plugins=[],
         )
-        bus.client.disable_proxy()
         return bus
     return _new_bus
 # fmt: on
 
 
+async def wait_until(condition: Callable[[], bool], timeout: float = 5):
+    deadline = time.monotonic() + timeout
+    while not condition():
+        assert time.monotonic() < deadline, f"Still waiting after {timeout} seconds"
+        await asyncio.sleep(0.01)
+
+
 class StandaloneRedisServer:
     def __init__(self):
-        self.port = randint(16384, 65535)
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            self.port = s.getsockname()[1]
         self.p: Optional[subprocess.Popen] = None
         self.args = ["docker", "run", "--rm", "-p", f"{self.port}:6379", "redis:5"]
 

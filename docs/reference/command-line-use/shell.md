@@ -49,7 +49,7 @@ usage: lightbus shell [-h] [--bus BUS_MODULE] [--service-name SERVICE_NAME]
                       [--process-name PROCESS_NAME] [--config FILE]
                       [--log-level LOG_LEVEL]
 
-optional arguments:
+options:
   -h, --help            show this help message and exit
 
 Common arguments:

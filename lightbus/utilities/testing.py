@@ -1,10 +1,8 @@
-import asyncio
 import logging
 from contextlib import ContextDecorator
 from functools import wraps
-from unittest.mock import patch, _patch
 
-from typing import List, Dict, Tuple, TypeVar, Type, NamedTuple, Optional, Set
+from typing import List, Dict, Tuple, TypeVar, Type
 
 from lightbus import (
     RpcTransport,
@@ -15,12 +13,9 @@ from lightbus import (
     ResultMessage,
     EventMessage,
 )
-from lightbus.client.commands import SendEventCommand, CallRpcCommand
 from lightbus.config import Config
 from lightbus.path import BusPath
-from lightbus.client import BusClient
 from lightbus.transports.registry import TransportRegistry
-from lightbus.utilities.internal_queue import InternalQueue
 
 _registry: Dict[str, List] = {}
 logger = logging.getLogger(__name__)
@@ -40,12 +35,12 @@ class MockResult:
 
     """
 
-    def __init__(
-        self, mocker_context: "BusQueueMockerContext", mock_responses: dict, mock_events: set
-    ):
-        self.mocker_context = mocker_context
+    def __init__(self, mock_responses: dict, mock_events: set):
         self.mock_responses = mock_responses
         self.mock_events = mock_events
+        # All messages sent, including those which the mocker did not expect and has refused
+        self.event_messages: List[EventMessage] = []
+        self.rpc_messages: List[RpcMessage] = []
 
     def assertEventFired(self, full_event_name, *, times=None):
         event_names_fired = self.eventNamesFired
@@ -71,11 +66,11 @@ class MockResult:
     assert_event_not_fired = assertEventNotFired
 
     def getEventMessages(self, full_event_name=None) -> List[EventMessage]:
-        commands = self.mocker_context.event.to_transport.commands.get_all(SendEventCommand)
-        if full_event_name is None:
-            return [c.message for c in commands]
-        else:
-            return [c.message for c in commands if c.message.canonical_name == full_event_name]
+        return [
+            message
+            for message in self.event_messages
+            if full_event_name in (None, message.canonical_name)
+        ]
 
     get_event_messages = getEventMessages
 
@@ -108,11 +103,11 @@ class MockResult:
     assert_rpc_not_called = assertRpcNotCalled
 
     def getRpcMessages(self, full_rpc_name=None) -> List[RpcMessage]:
-        commands = self.mocker_context.rpc_result.to_transport.commands.get_all(CallRpcCommand)
-        if full_rpc_name is None:
-            return [c.message for c in commands]
-        else:
-            return [c.message for c in commands if c.message.canonical_name == full_rpc_name]
+        return [
+            message
+            for message in self.rpc_messages
+            if full_rpc_name in (None, message.canonical_name)
+        ]
 
     get_rpc_messages = getRpcMessages
 
@@ -140,9 +135,8 @@ class MockResult:
 class BusMocker(ContextDecorator):
     def __init__(self, bus: BusPath, require_mocking=True):
         self.bus = bus
-        self.old_transport_registry = None
         self.require_mocking = require_mocking
-        self.stack: List[BusQueueMockerContext] = []
+        self.old_transport_registries: List[TransportRegistry] = []
 
     def __call__(self, func):
         # Overriding ContextDecorator.__call__ to pass the mock
@@ -158,28 +152,24 @@ class BusMocker(ContextDecorator):
     def __enter__(self):
         """Start of a context where all the bus' transports have been replaced with mocks"""
 
-        # Mutable structures which we will use this to get the mocked data into
-        # the transports
-
-        # RPC
-        mock_responses = {}
-        # Events
-        mock_events = set()
+        old_registry = self.bus.client.event_client.transport_registry
+        mock_result = MockResult(mock_responses={}, mock_events=set())
+        # A mocker around this one sees the same messages
+        results = [*getattr(old_registry, "mock_results", []), mock_result]
 
         # Create our transport classes, into which we inject our mutable structures
-        TestRpcTransport = make_test_rpc_transport()
-        TestResultTransport = make_test_result_transport(mock_responses)
-        TestEventTransport = make_test_event_transport(mock_events)
+        TestRpcTransport = make_test_rpc_transport(results)
+        TestResultTransport = make_test_result_transport(mock_result.mock_responses)
+        TestEventTransport = make_test_event_transport(mock_result.mock_events, results)
         TestSchemaTransport = make_test_schema_transport()
 
         new_registry = TransportRegistry()
+        new_registry.mock_results = results
         new_registry.set_schema_transport(
             TestSchemaTransport, TestSchemaTransport.Config(), self.bus.client.config
         )
 
-        self.old_transport_registry = self.bus.client.transport_registry
-
-        for api_name, entry in self.old_transport_registry._registry.items():
+        for api_name in old_registry._registry:
             new_registry.set_rpc_transport(
                 api_name, TestRpcTransport, TestRpcTransport.Config(), self.bus.client.config
             )
@@ -196,27 +186,17 @@ class BusMocker(ContextDecorator):
                 self.bus.client.config,
             )
 
-        # The docs are only available on the bus client during testing
-        self.bus.client.event_dock.transport_registry = new_registry
-        self.bus.client.rpc_result_dock.transport_registry = new_registry
-
-        queue_mocker = BusQueueMockerContext(client=self.bus.client)
-        bus_with_mocked_queues = queue_mocker.__enter__()
-        self.stack.append(queue_mocker)
-        return MockResult(
-            bus_with_mocked_queues, mock_responses=mock_responses, mock_events=mock_events
-        )
+        self.old_transport_registries.append(old_registry)
+        self._use_transports(new_registry)
+        return mock_result
 
     def __exit__(self, exc_type, exc, exc_tb):
         """Restores the bus back to its original state"""
-        bus_with_mocked_queues = self.stack.pop()
-        bus_with_mocked_queues.__exit__(exc_type, exc, exc_tb)
+        self._use_transports(self.old_transport_registries.pop())
 
-        # The docs are only available on the bus client during testing
-        bus_with_mocked_queues.client.event_dock.transport_registry = self.old_transport_registry
-        bus_with_mocked_queues.client.rpc_result_dock.transport_registry = (
-            self.old_transport_registry
-        )
+    def _use_transports(self, transport_registry: TransportRegistry):
+        self.bus.client.event_client.transport_registry = transport_registry
+        self.bus.client.rpc_result_client.transport_registry = transport_registry
 
 
 bus_mocker = BusMocker
@@ -224,13 +204,11 @@ bus_mocker = BusMocker
 T = TypeVar("T")
 
 
-def make_test_rpc_transport():
+def make_test_rpc_transport(mock_results: List[MockResult]):
     class TestRpcTransport(RpcTransport):
-        def __init__(self):
-            self.rpcs: List[Tuple[RpcMessage, dict]] = []
-
         async def call_rpc(self, rpc_message, options: dict):
-            pass
+            for mock_result in mock_results:
+                mock_result.rpc_messages.append(rpc_message)
 
         async def consume_rpcs(self, apis):
             raise NotImplementedError("Not yet supported by mocks")
@@ -281,13 +259,12 @@ def make_test_result_transport(mock_responses: Dict[str, dict]):
     return TestResultTransport
 
 
-def make_test_event_transport(mock_events: set):
+def make_test_event_transport(mock_events: set, mock_results: List[MockResult]):
     class TestEventTransport(EventTransport):
         _mock_events: set = mock_events
 
         def __init__(self, require_mocking=True):
             super().__init__()
-            self.events = []
             self.mock_events = mock_events
             self.require_mocking = require_mocking
 
@@ -296,6 +273,9 @@ def make_test_event_transport(mock_events: set):
             return cls(require_mocking=require_mocking)
 
         async def send_event(self, event_message, options):
+            for mock_result in mock_results:
+                mock_result.event_messages.append(event_message)
+
             if self.require_mocking:
                 assert event_message.canonical_name in self.mock_events, (
                     f"Event {event_message.canonical_name} unexpectedly fired. "
@@ -324,142 +304,3 @@ def make_test_schema_transport():
             return self.schemas
 
     return TestSchemaTransport
-
-
-# Command mocking
-# These tools are not part of the public API, but are used for internal testing,
-# and to power the above BusMocker (which is part of the public API)
-
-
-class CommandList(list):
-    def types(self):
-        return [type(i for i in self)]
-
-    def get_all(self, type_: Type[T]) -> List[T]:
-        commands = []
-        for i in self:
-            if type(i) == type_:
-                commands.append(i)
-        return commands
-
-    def get(self, type_: Type[T], multiple_ok=False) -> T:
-        commands = self.get_all(type_)
-        if not commands:
-            raise ValueError(f"No command found of type {type_}")
-        elif len(commands) > 1 and not multiple_ok:
-            raise ValueError(f"Multiple ({len(commands)}) commands found of type {type_}")
-        else:
-            return commands[0]
-
-    def has(self, type_: Type[T]):
-        return any(type(i) == type_ for i in self)
-
-    def count(self, type_: Type[T]):
-        len(self.get_all(type_))
-
-
-Command = TypeVar("Command", bound=NamedTuple)
-
-
-class QueueMockContext:
-    def __init__(self, queue: InternalQueue):
-        self.queue = queue
-        self.put_items: List[Tuple[Command, asyncio.Event]] = []
-        self.got_items: List[Tuple[Command, asyncio.Event]] = []
-
-        self._patched_put_nowait: Optional[_patch] = None
-        self._patched_get_nowait: Optional[_patch] = None
-
-        self._blackhole: Set[Type[Command]] = set()
-
-    def __enter__(self) -> "QueueMockContext":
-        self.put_items = []
-        self.got_items = []
-
-        self._orig_put_nowait = self.queue.put_nowait
-        self._orig_get_nowait = self.queue.get_nowait
-
-        self._patched_put_nowait = patch.object(self.queue, "put_nowait", wraps=self._put_nowait)
-        self._patched_get_nowait = patch.object(self.queue, "get_nowait", wraps=self._get_nowait)
-
-        self._patched_put_nowait.start()
-        self._patched_get_nowait.start()
-
-        return self
-
-    def blackhole(self, *command_types):
-        self._blackhole = self._blackhole.union(set(command_types))
-
-    def __exit__(self, exc_type, exc_val, exc_tb):
-        self._patched_put_nowait.stop()
-        self._patched_get_nowait.stop()
-
-    def _put_nowait(self, item, *args, **kwargs):
-        self.put_items.append(item)
-
-        try:
-            command, event = item
-        except ValueError:
-            # The item being added isn't a command
-            pass
-        else:
-            # Don't call blackholed commands
-            if type(command) in self._blackhole:
-                return
-
-        return self._orig_put_nowait(item, *args, **kwargs)
-
-    def _get_nowait(self, *args, **kwargs):
-        item = self._orig_get_nowait(*args, **kwargs)
-        self.got_items.append(item)
-        return item
-
-    @property
-    def put_commands(self) -> CommandList:
-        return CommandList([i[0] for i in self.put_items])
-
-    @property
-    def got_commands(self) -> CommandList:
-        return CommandList([i[0] for i in self.got_items])
-
-    @property
-    def items(self):
-        # Just a little shortcut for the common use case
-        return self.put_items
-
-    @property
-    def commands(self):
-        # Just a little shortcut for the common use case
-        return self.put_commands
-
-
-class BusQueueMockerContext:
-    class Queues(NamedTuple):
-        to_transport: QueueMockContext
-        from_transport: QueueMockContext
-
-    def __init__(self, client: BusClient):
-        self.client = client
-        self.event: Optional[BusQueueMockerContext.Queues] = None
-        self.rpc_result: Optional[BusQueueMockerContext.Queues] = None
-        self.errors: Optional[QueueMockContext] = None
-
-    def __enter__(self):
-        self.event = BusQueueMockerContext.Queues(
-            to_transport=QueueMockContext(self.client.event_client.producer.queue).__enter__(),
-            from_transport=QueueMockContext(self.client.event_client.consumer.queue).__enter__(),
-        )
-        self.rpc_result = BusQueueMockerContext.Queues(
-            to_transport=QueueMockContext(self.client.rpc_result_client.producer.queue).__enter__(),
-            from_transport=QueueMockContext(
-                self.client.rpc_result_client.consumer.queue
-            ).__enter__(),
-        )
-        self.errors = QueueMockContext(self.client.error_queue).__enter__()
-        return self
-
-    def __exit__(self, exc_type, exc_val, exc_tb):
-        self.event.to_transport.__exit__(exc_type, exc_val, exc_tb)
-        self.event.from_transport.__exit__(exc_type, exc_val, exc_tb)
-        self.rpc_result.to_transport.__exit__(exc_type, exc_val, exc_tb)
-        self.rpc_result.from_transport.__exit__(exc_type, exc_val, exc_tb)

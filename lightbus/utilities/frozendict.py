@@ -1,8 +1,9 @@
-""" An immutable dictionary
+"""An immutable dictionary
 
 This has been vendored from [python-frozendict](https://github.com/slezica/python-frozendict)
 and subsequently modified.
 """
+
 import collections.abc
 
 

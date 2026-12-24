@@ -13,8 +13,8 @@ This is in comparison to RPCs which are called [at most once](../explanation/rpc
 This is not Lightbus trying to be awkward, rather it is because it is theoretically impossible to ensure exactly-once 
 delivery.
 
-Lightbus therefore guarantees you that events will always arrive, but with the trade-off that sometimes the event 
-may arrive multiple times. **In the wost case, your event handlers will be executed multiple times.**
+Lightbus therefore delivers events again if it is not sure that they were handled, with the trade-off that sometimes
+an event may arrive multiple times. **In the worst case, your event handlers will be executed multiple times.**
 
 In some cases this will not cause a problem. For example, an event handler which performs a 
 simple **update** to a record with a specific ID. Executing this update a second time will leave the 
@@ -35,7 +35,7 @@ Take the following event handler as an example:
 ```python
 # BAD, not idempotent
 def handle_page_view(event, url):
-    db.execute("INSERT INTO views (url)")
+    db.execute("INSERT INTO views (url) VALUES (%s)", [url])
 ```
 
 This is not an idempotent event handler because multiple invocations for the same event will 
@@ -48,7 +48,7 @@ An idempotent version of the above can be rewritten as:
 def handle_page_view(event, uuid, url):
     try:
         # Try to perform an insert first (this should normally work fine)
-        db.execute("INSERT INTO views (%s, %s)", [uuid, url])
+        db.execute("INSERT INTO views (view_uuid, url) VALUES (%s, %s)", [uuid, url])
     except IntegrityError:
         # UUID already exists, so do an update
         db.execute("UPDATE views SET url = %s WHERE view_uuid = %s", [url, uuid])
@@ -57,9 +57,12 @@ def handle_page_view(event, uuid, url):
 This handler can be executed any number of times for the same parameters without ever 
 creating duplicate records. It is idempotent.
 
-Note that the `views` table must include a `UUID` column which is `UNIQUE`, otherwise an error 
+Note that the `views` table must include a `view_uuid` column which is `UNIQUE`, otherwise an error 
 would not be raised. Additionally, the code which fires the event must now provide a value 
 for the UUID parameter.
+
+You can also use the ID which Lightbus gives to each event, `event.id`. It is the same each time the event is delivered. 
+But if the sender fires twice, then these are two events with different IDs.
 
 Many databases and frameworks provide direct support for performing upsert operations 
 which will make the above simpler (and therefore less error prone).

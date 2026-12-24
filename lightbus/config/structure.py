@@ -1,4 +1,4 @@
-""" Configuration structure generation
+"""Configuration structure generation
 
 We do some pretty exciting things here to generate the configuration
 structure.
@@ -18,6 +18,7 @@ Benefits of this are:
 
 See Also: https://lightbus.org/reference/configuration/
 """
+
 import logging
 import os
 import socket

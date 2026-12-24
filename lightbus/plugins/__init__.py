@@ -47,7 +47,7 @@ class LightbusPlugin(metaclass=PluginMetaclass):
         return "{}.{}".format(self.__class__.__module__, self.__class__.__name__)
 
     async def before_parse_args(self, *, parser: ArgumentParser, subparsers: _ArgumentGroup):
-        """ Setup command line argument parser
+        """Setup command line argument parser
 
         Configuration is not available within the before_parse_args()
         hook. This hooks will be called in a separate throw-away instance of this Plugin.
@@ -58,7 +58,7 @@ class LightbusPlugin(metaclass=PluginMetaclass):
         pass
 
     async def receive_args(self, args: Namespace):
-        """ Received the parsed command line arguments
+        """Received the parsed command line arguments
 
         This will be called once the plugins have been instantiated. You can therefore
         safely modify your plugins state at this time (unlike in before_parse_args)
@@ -144,8 +144,7 @@ def instantiate_plugin(config: "Config", plugin_config: NamedTuple, cls: Type[Li
 
 
 def find_plugins() -> Dict[str, Type[LightbusPlugin]]:
-    """Discover available plugin classes using the 'lightbus_plugins' entrypoint
-    """
+    """Discover available plugin classes using the 'lightbus_plugins' entrypoint"""
     available_plugin_classes = load_entrypoint_classes(ENTRYPOINT_NAME)
     available_plugin_classes = sorted(available_plugin_classes, key=lambda v: v[-1].priority)
 

@@ -1,20 +1,18 @@
 import asyncio
 import logging
 from typing import Type
-from unittest.mock import MagicMock
+from unittest.mock import ANY, MagicMock
 
 import jsonschema
 import pytest
 
 import lightbus
 import lightbus.path
-from lightbus.client.commands import SendResultCommand
 from lightbus.config import Config
 from lightbus.exceptions import LightbusTimeout, LightbusWorkerError
 from lightbus.transports.redis.event import StreamUse
 from lightbus.utilities.async_tools import cancel
 from lightbus.utilities.features import Feature
-from lightbus.utilities.testing import BusQueueMockerContext
 from tests.conftest import Worker
 
 pytestmark = pytest.mark.integration
@@ -107,30 +105,33 @@ async def test_event_simple(
     stream_name = (
         "my.dummy.my_event:stream" if stream_use == StreamUse.PER_EVENT else "my.dummy.*:stream"
     )
-    info = await redis_client.xinfo_groups(stream=stream_name)
+    info = await redis_client.xinfo_groups(stream_name)
     assert (
         len(info) == 1
     ), "There should only be one consumer group, that for out event listener above"
-    assert info[0][b"pending"] == 0
+    assert info[0]["pending"] == 0
 
 
 @pytest.mark.asyncio
-async def test_ids(
-    bus: lightbus.path.BusPath, dummy_api, queue_mocker: Type[BusQueueMockerContext]
-):
+async def test_ids(bus: lightbus.path.BusPath, dummy_api, monkeypatch):
     """Ensure the id comes back correctly"""
     bus.client.register_api(dummy_api)
+    sent = []
+    send_result = lightbus.RedisResultTransport.send_result
+
+    async def spy(self, rpc_message, result_message, return_path):
+        sent.append((rpc_message, result_message))
+        await send_result(self, rpc_message, result_message, return_path)
+
+    monkeypatch.setattr(lightbus.RedisResultTransport, "send_result", spy)
 
     await bus.client.consume_rpcs(apis=[dummy_api])
+    await bus.my.dummy.my_proc.call_async(field="foo")
 
-    with queue_mocker(bus.client) as q:
-        await bus.my.dummy.my_proc.call_async(field="foo")
-
-    send_result_command = q.rpc_result.to_transport.commands.get(SendResultCommand)
-
-    assert send_result_command.rpc_message.id
-    assert send_result_command.message.id
-    assert send_result_command.message.rpc_message_id == send_result_command.rpc_message.id
+    [(rpc_message, result_message)] = sent
+    assert rpc_message.id
+    assert result_message.id
+    assert result_message.rpc_message_id == rpc_message.id
 
 
 class ApiA(lightbus.Api):
@@ -179,7 +180,6 @@ async def test_multiple_rpc_transports(loop, redis_server_url, redis_server_b_ur
     )
 
     bus = lightbus.create(config=config)
-    bus.client.disable_proxy()
     bus.client.register_api(ApiA())
     bus.client.register_api(ApiB())
 
@@ -224,7 +224,6 @@ async def test_multiple_event_transports(
     )
 
     bus = lightbus.create(config=config)
-    bus.client.disable_proxy()
     bus.client.register_api(ApiA())
     bus.client.register_api(ApiB())
     await asyncio.sleep(0.1)
@@ -276,6 +275,7 @@ async def test_validation_rpc(loop, bus: lightbus.path.BusPath, dummy_api, mocke
             "title": "RPC my.dummy.my_proc() response",
             "type": "string",
         },
+        registry=ANY,
     )
 
 
@@ -314,6 +314,7 @@ async def test_validation_event(
             "required": ["field"],
             "title": "Event my.dummy.my_event parameters",
         },
+        registry=ANY,
     )
 
 
@@ -338,7 +339,6 @@ async def test_listen_to_multiple_events_across_multiple_transports(
     )
 
     bus = lightbus.create(config=config)
-    bus.client.disable_proxy()
     bus.client.register_api(ApiA())
     bus.client.register_api(ApiB())
     await asyncio.sleep(0.1)
@@ -377,7 +377,7 @@ async def test_event_exception_in_listener_realtime(
         raise Exception()
 
     worker_bus = new_bus()
-    bus.client.proxied_client.stop_loop = MagicMock()
+    bus.client.stop_loop = MagicMock()
     worker_bus.my.dummy.my_event.listen(
         listener, listener_name="test_listener", bus_options={"since": "0"}
     )
@@ -405,11 +405,11 @@ async def test_event_exception_in_listener_realtime(
     # Messages 0 is the noop message used to create the stream
     message_ids = [id_ for id_, *_ in messages]
 
-    pending_messages = await redis_client.xpending(
+    pending_messages = await redis_client.xpending_range(
         "my.dummy.my_event:stream", "test_service-test_listener", "-", "+", 10, "test_consumer"
     )
 
-    pending_message_ids = [id_ for id_, *_ in pending_messages]
+    pending_message_ids = [m["message_id"] for m in pending_messages]
 
     # The erroneous message is still pending
     assert len(pending_message_ids) == 1
@@ -452,7 +452,7 @@ async def test_event_exception_in_listener_batch_fetch(
     # No message0 here because the stream already exists (because we've just added events to it)
     message1_id, message2_id, message3_id = [id_ for id_, *_ in messages]
 
-    pending_messages = await redis_client.xpending(
+    pending_messages = await redis_client.xpending_range(
         "my.dummy.my_event:stream", "test_service-test_listener", "-", "+", 10, "test_consumer"
     )
 

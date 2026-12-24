@@ -1,6 +1,7 @@
 import functools
 import inspect
 import logging
+from dataclasses import dataclass
 from decimal import Decimal
 from typing import Union, Optional, NamedTuple, Tuple, Any, Mapping, Set, Dict
 from collections import namedtuple
@@ -17,6 +18,7 @@ from lightbus.schema.hints_to_schema import (
     make_response_schema,
     make_rpc_parameter_schema,
 )
+from lightbus.utilities.deforming import deform_to_bus
 
 pytestmark = pytest.mark.unit
 
@@ -600,3 +602,61 @@ def test_validation_cycle(test_input, type_):
             return
 
     raise AssertionError(f"No schemas validated value {repr(test_input)}. Schemas: {schemas}")
+
+
+def test_tuple_with_any_number_of_items():
+    assert python_type_to_json_schemas(Tuple[int, ...]) == [
+        {"type": "array", "items": {"type": "integer"}}
+    ]
+
+
+def test_defaults_can_be_stored():
+    class Colour(Enum):
+        red = "r"
+
+    def func(colour: Colour = Colour.red, price: Decimal = Decimal("1.5"), day=date(2020, 1, 2)):
+        pass
+
+    properties = make_rpc_parameter_schema("api_name", "rpc_name", func)["properties"]
+    assert [p["default"] for p in properties.values()] == ["r", "1.5", "2020-01-02"]
+
+
+def test_dataclass_with_properties():
+    """The properties are not sent"""
+
+    @dataclass
+    class Order:
+        price: int
+        note: str = ""
+
+        @property
+        def double(self):
+            return self.price * 2
+
+        @functools.cached_property
+        def triple(self):
+            return self.price * 3
+
+    [schema] = python_type_to_json_schemas(Order)
+    assert schema["required"] == ["price"]
+    assert schema["properties"]["double"] == {}
+    jsonschema.validate(deform_to_bus(Order(price=1)), schema)
+
+
+def test_dataclass_with_slots():
+    @dataclass
+    class Order:
+        __slots__ = ("price",)
+        price: int
+
+    [schema] = python_type_to_json_schemas(Order)
+    assert schema["required"] == ["price"]
+    assert schema["properties"] == {"price": {"type": "integer"}}
+
+
+@pytest.mark.parametrize("value", ["0.00000000", "1E+2", "-1.50"])
+def test_decimals_match_their_schema(value):
+    [schema] = python_type_to_json_schemas(Decimal)
+    sent = deform_to_bus(Decimal(value))
+    jsonschema.validate(sent, schema)
+    assert Decimal(sent) == Decimal(value)

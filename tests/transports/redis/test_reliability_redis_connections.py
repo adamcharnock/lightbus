@@ -2,7 +2,6 @@ import asyncio
 import logging
 
 import pytest
-from lightbus_vendored.aioredis import create_redis_pool
 
 import lightbus
 import lightbus.transports.redis.event
@@ -10,6 +9,7 @@ import lightbus.transports.redis.result
 import lightbus.transports.redis.rpc
 import lightbus.transports.redis.schema
 from lightbus import BusPath
+from lightbus.transports.redis.connection import create_redis_client
 
 pytestmark = pytest.mark.reliability
 
@@ -17,19 +17,19 @@ pytestmark = pytest.mark.reliability
 @pytest.mark.asyncio
 async def test_redis_connections_closed(redis_client, loop, new_bus, caplog):
     # Ensure we have no connections at the start
-    await redis_client.execute(b"CLIENT", b"KILL", b"TYPE", b"NORMAL")
+    await redis_client.execute_command("CLIENT", "KILL", "TYPE", "NORMAL")
 
     info = await redis_client.info()
-    assert int(info["clients"]["connected_clients"]) == 1  # This connection
+    assert int(info["connected_clients"]) == 1  # This connection
 
     # Open and close the bus
     bus: BusPath = new_bus()
-    assert int(info["clients"]["connected_clients"]) == 1
+    assert int(info["connected_clients"]) == 1
 
     await bus.client.lazy_load_now()
 
     info = await redis_client.info()
-    assert int(info["clients"]["connected_clients"]) > 1
+    assert int(info["connected_clients"]) > 1
 
     await bus.client.close_async()
 
@@ -38,7 +38,7 @@ async def test_redis_connections_closed(redis_client, loop, new_bus, caplog):
 
     # Now check we still have no connections
     info = await redis_client.info()
-    assert int(info["clients"]["connected_clients"]) == 1  # This connection
+    assert int(info["connected_clients"]) == 1  # This connection
 
 
 @pytest.mark.asyncio
@@ -59,8 +59,8 @@ async def test_create_and_destroy_redis_buses(redis_client, dummy_api, new_bus, 
 
     info = await redis_client.info()
 
-    assert int(info["stats"]["total_connections_received"]) >= 100
-    assert int(info["clients"]["connected_clients"]) == 1
+    assert int(info["total_connections_received"]) >= 100
+    assert int(info["connected_clients"]) == 1
 
 
 @pytest.mark.parametrize(
@@ -83,12 +83,13 @@ async def test_create_and_destroy_redis_transports(
     caplog.set_level(logging.WARNING)
 
     for _ in range(0, 100):
-        pool = await create_redis_pool(**redis_server_config, maxsize=1000)
+        pool = create_redis_client(**redis_server_config, maxsize=1000)
+        await pool.ping()
         transport = transport_class(redis_pool=pool, **kwargs)
         await transport.open()
         await transport.close()
 
     info = await redis_client.info()
 
-    assert int(info["stats"]["total_connections_received"]) >= 100
-    assert int(info["clients"]["connected_clients"]) == 1
+    assert int(info["total_connections_received"]) >= 100
+    assert int(info["connected_clients"]) == 1

@@ -1,8 +1,8 @@
 import asyncio
-import sys
+import gc
+import os
 from asyncio import Future
 from concurrent.futures.thread import ThreadPoolExecutor
-from concurrent.futures import wait
 from functools import partial
 from threading import Thread
 from unittest.mock import MagicMock
@@ -17,7 +17,8 @@ from lightbus.exceptions import (
     CannotProxySynchronousMethod,
     CannotProxyProperty,
 )
-from lightbus.transports.pool import TransportPool
+from lightbus.transports.pool import MAX_IDLE, TransportPool
+from lightbus.utilities.async_tools import block
 
 pytestmark = pytest.mark.unit
 
@@ -69,25 +70,6 @@ async def attr_test_pool(redis_server_url):
     await pool.close()
 
 
-@pytest.fixture()
-def run_in_many_threads():
-    def run_in_many_threads_(async_fn, max_workers=50, executions=200, *args, **kwargs):
-        with ThreadPoolExecutor(max_workers=max_workers) as e:
-            futures = []
-            for _ in range(0, executions):
-                futures.append(e.submit(partial(asyncio.run, async_fn(*args, **kwargs))))
-
-            done, _ = wait(futures)
-
-        for future in done:
-            if future.exception():
-                raise future.exception()
-
-        return done
-
-    return run_in_many_threads_
-
-
 def test_equal(dummy_pool):
     """Test the __eq__ method"""
     assert dummy_pool == TransportPool(
@@ -117,15 +99,17 @@ def test_hash_equal(dummy_pool):
     )
 
 
-def test_hash_not_equal(redis_pool, redis_server_url):
-    """Test the __hash__ method"""
-    assert hash(redis_pool) != hash(
-        TransportPool(
+def test_group_by_pool_with_connection_parameters():
+    """The parameters are a dict, which has no hash"""
+
+    def pool(maxsize):
+        return TransportPool(
             transport_class=RedisEventTransport,
-            transport_config=RedisEventTransport.Config(url=redis_server_url, service_name="123"),
+            transport_config=RedisEventTransport.Config(connection_parameters={"maxsize": maxsize}),
             config=Config.default(),
         )
-    )
+
+    assert len({pool(5), pool(5), pool(6)}) == 2
 
 
 @pytest.mark.asyncio
@@ -142,13 +126,6 @@ async def test_grow(dummy_pool: TransportPool):
     assert dummy_pool.in_use == 0
 
 
-def test_grow_threaded(redis_pool: TransportPool, run_in_many_threads):
-    run_in_many_threads(redis_pool.grow, executions=200)
-
-    assert redis_pool.free == 200
-    assert redis_pool.in_use == 0
-
-
 @pytest.mark.asyncio
 async def test_shrink(dummy_pool: TransportPool):
     await dummy_pool.grow()
@@ -157,19 +134,6 @@ async def test_shrink(dummy_pool: TransportPool):
     await dummy_pool.shrink()
     await dummy_pool.shrink()
     assert dummy_pool.free == 0
-
-
-@pytest.mark.asyncio
-async def test_shrink_threaded(redis_pool: TransportPool, run_in_many_threads):
-    for _ in range(0, 200):
-        await redis_pool.grow()
-
-    assert redis_pool.free == 200
-
-    run_in_many_threads(redis_pool.shrink, executions=200)
-
-    assert redis_pool.free == 0
-    assert redis_pool.in_use == 0
 
 
 @pytest.mark.asyncio
@@ -208,37 +172,142 @@ async def test_checking_to_closed_transport(mocker, redis_pool: TransportPool):
     assert transport.close.called
 
 
-@pytest.mark.asyncio
-async def test_checkout_checkin_threaded(
-    mocker, redis_pool: TransportPool, run_in_many_threads, get_total_redis_connections
-):
-    """Check in/out many connections concurrently (using threads)
-
-    Note that this will not grow the pool. See the doc string for TransportPool
-    """
-
-    mocker.spy(redis_pool, "grow")
+def test_threads_keep_their_transports(mocker, redis_pool: TransportPool):
+    """Each thread has transports of its own, and uses them again"""
     mocker.spy(redis_pool, "_create_transport")
-    mocker.spy(redis_pool, "_close_transport")
 
-    async def _check_in_out():
-        transport = await redis_pool.checkout()
-        # Ensure we do something here in order to slow down the execution
-        # time, thereby ensuring our pool starts to fill up. We also need to
-        # use the connection to ensure the connection is lazy loaded
-        await transport.send_event(EventMessage(api_name="api", event_name="event"), options={})
-        await asyncio.sleep(0.02)
-        await redis_pool.checkin(transport)
+    def fire_many(_):
+        loop = asyncio.new_event_loop()
+        for _ in range(25):
+            message = EventMessage(api_name="api", event_name="event")
+            loop.run_until_complete(redis_pool.send_event(message, options={}))
+        loop.run_until_complete(redis_pool.shrink())
+        loop.close()
 
-    run_in_many_threads(_check_in_out, executions=500, max_workers=20)
+    with ThreadPoolExecutor(max_workers=20) as executor:
+        list(executor.map(fire_many, range(20)))
 
-    # We're running in a thread, so we never grow the pool. Instead
-    # we just return one-off connections which will be closed
-    # when they get checked back in
-    assert not redis_pool.grow.called
-    assert redis_pool._create_transport.call_count == 500
-    assert redis_pool._close_transport.call_count == 500
+    assert redis_pool._create_transport.call_count == 20
+
+
+def test_each_event_loop_has_its_own_transports(redis_pool: TransportPool):
+    """Such as with asyncio.run(), which creates an event loop each time"""
+
+    async def fire():
+        await redis_pool.send_event(EventMessage(api_name="api", event_name="event"), options={})
+
+    for _ in range(3):
+        asyncio.run(fire())
+        # They are closed together with the loop
+        assert redis_pool.total == 0
+
+
+@pytest.mark.asyncio
+async def test_overlapping_contexts(dummy_pool: TransportPool):
+    """Each task checks in the transport which it checked out"""
+    first_done = asyncio.Event()
+    in_second = asyncio.Event()
+
+    async def first():
+        async with dummy_pool:
+            await in_second.wait()
+        first_done.set()
+
+    async def second():
+        async with dummy_pool as transport:
+            in_second.set()
+            await first_done.wait()
+            assert (await dummy_pool._this_loop()).in_use == {transport}
+
+    await asyncio.gather(first(), second())
+    assert dummy_pool.free == 2
+    assert dummy_pool.in_use == 0
+
+
+@pytest.mark.asyncio
+async def test_does_not_keep_many_idle_transports(dummy_pool: TransportPool):
+    transports = [await dummy_pool.checkout() for _ in range(MAX_IDLE + 5)]
+    assert dummy_pool.in_use == MAX_IDLE + 5
+    for transport in transports:
+        await dummy_pool.checkin(transport)
+    assert dummy_pool.in_use == 0
+    assert dummy_pool.free == MAX_IDLE
+
+
+@pytest.mark.asyncio
+async def test_closes_transports_which_nobody_uses(mocker, dummy_pool: TransportPool):
+    transports = [await dummy_pool.checkout() for _ in range(5)]
+    for transport in transports:
+        await dummy_pool.checkin(transport)
+    assert dummy_pool.free == 5
+
+    mocker.patch("lightbus.transports.pool.MAX_IDLE_SECONDS", 0.2)
+    for _ in range(3):
+        await asyncio.sleep(0.1)
+        async with dummy_pool as transport:
+            # The one used last
+            assert transport is transports[-1]
+    assert dummy_pool.free == 1
+
+
+def test_forgets_ended_threads(redis_pool: TransportPool):
+    def fire():
+        message = EventMessage(api_name="api", event_name="event")
+        block(redis_pool.send_event(message, options={}), timeout=5)
+
+    for _ in range(3):
+        thread = Thread(target=fire)
+        thread.start()
+        thread.join()
+    fire()
+    assert redis_pool.total == 1
+
+
+@pytest.mark.asyncio
+async def test_closes_connections_of_ended_threads(
+    redis_pool: TransportPool, get_total_redis_connections
+):
+    def fire():
+        message = EventMessage(api_name="api", event_name="event")
+        block(redis_pool.send_event(message, options={}), timeout=5)
+
+    for _ in range(10):
+        thread = Thread(target=fire)
+        thread.start()
+        thread.join()
+
+    await redis_pool.close()
+    await asyncio.sleep(0.2)
     assert await get_total_redis_connections() == 1
+
+
+@pytest.mark.skipif(not hasattr(os, "fork"), reason="Needs fork()")
+@pytest.mark.parametrize("child_uses_pool", [True, False])
+def test_fork(redis_pool: TransportPool, child_uses_pool):
+    """The child process gets its own connections, and those of the parent keep working"""
+
+    def fire():
+        message = EventMessage(api_name="api", event_name="event")
+        block(redis_pool.send_event(message, options={}), timeout=5)
+
+    asyncio.set_event_loop(asyncio.new_event_loop())
+    fire()
+
+    child = os.fork()
+    if not child:
+        code = 1
+        try:
+            assert redis_pool.total == 0
+            if child_uses_pool:
+                fire()
+            gc.collect()
+            code = 0
+        finally:
+            os._exit(code)
+
+    assert os.waitstatus_to_exitcode(os.waitpid(child, 0)[1]) == 0
+    fire()
+    fire()
 
 
 @pytest.mark.asyncio
@@ -249,20 +318,8 @@ async def test_checkout_checkin_asyncio(
 
     Unlike using threads, this should grow the pool
     """
-    # mocker.spy in pytest-mock runs afoul of this change in 3.8.1
-    #    https://bugs.python.org/issue38857
-    # We therefore use mocker.spy for python 3.7, or the new AsyncMock in 3.8
-    # See: https://github.com/pytest-dev/pytest-mock/issues/178
-    if sys.version_info >= (3, 8):
-        from unittest.mock import AsyncMock
-
-        redis_pool.grow = AsyncMock(wraps=redis_pool.grow)
-        redis_pool._create_transport = AsyncMock(wraps=redis_pool._create_transport)
-        redis_pool._close_transport = AsyncMock(wraps=redis_pool._close_transport)
-    else:
-        mocker.spy(redis_pool, "grow")
-        mocker.spy(redis_pool, "_create_transport")
-        mocker.spy(redis_pool, "_close_transport")
+    mocker.spy(redis_pool, "_create_transport")
+    mocker.spy(redis_pool, "_close_transport")
 
     async def _check_in_out():
         transport = await redis_pool.checkout()
@@ -284,9 +341,8 @@ async def test_checkout_checkin_asyncio(
     # Stop the test being flakey
     await asyncio.sleep(0.2)
 
-    assert redis_pool.grow.call_count == 20
-    assert redis_pool._create_transport.call_count == 20
-    assert redis_pool._close_transport.call_count == 20
+    assert redis_pool._create_transport.call_count >= 20
+    assert redis_pool._close_transport.call_count == redis_pool._create_transport.call_count
     assert await get_total_redis_connections() == 1
 
 
@@ -302,7 +358,7 @@ async def test_context(dummy_pool: TransportPool):
 @pytest.mark.asyncio
 async def test_close(dummy_pool: TransportPool):
     await dummy_pool.grow()
-    transport = dummy_pool.pool[0]
+    transport = (await dummy_pool._this_loop()).idle[0][0]
 
     # Fancy footwork to mock the close coroutine
     # (because it is async, not sync)

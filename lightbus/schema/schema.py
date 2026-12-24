@@ -7,8 +7,10 @@ from typing import Optional, TextIO, Union, ChainMap, List, Tuple, Dict, TYPE_CH
 import asyncio
 import itertools
 import sys
+import time
 
 import jsonschema
+from jsonschema_specifications import REGISTRY
 
 from lightbus.exceptions import (
     InvalidApiForSchemaCreation,
@@ -35,6 +37,9 @@ if TYPE_CHECKING:
     from lightbus.transports.base import SchemaTransport
 
 logger = logging.getLogger(__name__)
+
+# In seconds. We already have schemas when we load them again, so we do not wait for long
+REFRESH_TIMEOUT = 5
 
 
 class Schema:
@@ -65,11 +70,13 @@ class Schema:
         # Schemas which have been provided locally. These will either be locally-available
         # APIs, or schemas which have been loaded from local files
         self.local_schemas = {}
+        self._apis_from_files = set()
 
         # Schemas which have been retrieved from the bus. This will also contain local
         # schemas which have been stored onto the bus. The storing and retrieving of
         # remote schemas is mediated by the schema transport.
         self._remote_schemas: Optional[Dict[str, dict]] = None
+        self._loaded_at = 0.0
 
     def __contains__(self, item):
         return item in self.local_schemas or item in self.remote_schemas
@@ -78,6 +85,7 @@ class Schema:
         """Adds an API locally, and sends to the transport"""
         schema = api_to_schema(api)
         self.local_schemas[api.meta.name] = schema
+        self._apis_from_files.discard(api.meta.name)
         await self.schema_transport.store(api.meta.name, schema, ttl_seconds=self.max_age_seconds)
 
     def get_api_schema(self, api_name) -> Optional[dict]:
@@ -141,7 +149,7 @@ class Schema:
         """
         json_schema = self.get_event_or_rpc_schema(api_name, event_or_rpc_name)["parameters"]
         try:
-            jsonschema.validate(parameters, json_schema)
+            jsonschema.validate(parameters, json_schema, registry=REGISTRY)
         except jsonschema.ValidationError as e:
             logger.error(e)
             path = list(e.absolute_path)
@@ -176,7 +184,7 @@ class Schema:
                     "\n"
                     "This was an error in validating the internal structure of one \n"
                     "of the parameters' values. The path to this error is \n"
-                    f"'<root>.{'.'.join(e.absolute_path)}'.\n"
+                    f"'<root>.{'.'.join(map(str, path))}'.\n"
                     "\n"
                     f"The error given was: {e.message}\n"
                     "\n"
@@ -194,7 +202,7 @@ class Schema:
         """
         json_schema = self.get_rpc_schema(api_name, rpc_name)["response"]
         try:
-            jsonschema.validate(response, json_schema)
+            jsonschema.validate(response, json_schema, registry=REGISTRY)
         except jsonschema.ValidationError as e:
             logger.error(e)
             path = list(e.absolute_path)
@@ -217,7 +225,7 @@ class Schema:
                     "\n"
                     "This was an error in validating the internal structure of the \n"
                     "data returned values. The path to this error is \n"
-                    f"'<root>.{'.'.join(e.absolute_path)}'.\n"
+                    f"'<root>.{'.'.join(map(str, path))}'.\n"
                     "\n"
                     f"The error given was: {e.message}\n"
                     "\n"
@@ -256,12 +264,18 @@ class Schema:
                     rpcs.append((api_name, event_name))
         return rpcs
 
+    def _get_own_schemas(self) -> Dict[str, dict]:
+        """The schemas of our own APIs. Those from files may belong to other services."""
+        # Another thread can add an API while we iterate, so iterate over a copy
+        schemas = dict(self.local_schemas)
+        return {k: v for k, v in schemas.items() if k not in self._apis_from_files}
+
     async def save_to_bus(self):
         """Save the schema onto the bus
 
         This will be done using the `schema_transport` provided to `__init__()`
         """
-        for api_name, schema in self.local_schemas.items():
+        for api_name, schema in self._get_own_schemas().items():
             await self.schema_transport.store(api_name, schema, ttl_seconds=self.max_age_seconds)
 
     async def load_from_bus(self):
@@ -270,10 +284,33 @@ class Schema:
         This will be done using the `schema_transport` provided to `__init__()`
         """
         self._remote_schemas = await self.schema_transport.load()
+        self._loaded_at = time.monotonic()
+
+    @property
+    def is_loaded(self) -> bool:
+        return self._remote_schemas is not None
 
     async def ensure_loaded_from_bus(self):
+        """Load the schemas if we have none, or if they are older than `max_age_seconds`"""
         if self._remote_schemas is None:
             await self.load_from_bus()
+        elif self.max_age_seconds and time.monotonic() - self._loaded_at > self.max_age_seconds:
+            await self.refresh()
+
+    async def refresh(self):
+        """Load the schemas again. If that fails then we go on with those we have.
+
+        We also keep those which are gone, as a service may just be away for a moment.
+        """
+        former_schemas = self._remote_schemas or {}
+        # Others who need a schema in the meantime do not have to load it too
+        self._loaded_at = time.monotonic()
+        try:
+            await asyncio.wait_for(self.load_from_bus(), timeout=REFRESH_TIMEOUT)
+        except Exception as e:  # pylint: disable=broad-except
+            logger.warning(f"Could not load the schemas again, will use the former ones: {e!r}")
+        else:
+            self._remote_schemas = {**former_schemas, **self._remote_schemas}
 
     @property
     def remote_schemas(self) -> Dict[str, Dict]:
@@ -309,13 +346,13 @@ class Schema:
                     return
 
                 # Keep alive our local schemas
-                for api_name, schema in self.local_schemas.items():
+                for api_name, schema in self._get_own_schemas().items():
                     await self.schema_transport.ping(
                         api_name, schema, ttl_seconds=self.max_age_seconds
                     )
 
                 # Read the entire schema back from the bus
-                await self.load_from_bus()
+                await self.refresh()
         except asyncio.CancelledError:
             return
 
@@ -374,6 +411,7 @@ class Schema:
 
         for api_name, api_schema in schema.items():
             self.local_schemas[api_name] = api_schema
+            self._apis_from_files.add(api_name)
 
         return schema
 

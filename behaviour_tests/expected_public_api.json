@@ -1,0 +1,2863 @@
+{
+  "lightbus": {
+    "Api": {
+      "bases": [],
+      "members": {
+        "get_event": "(self, name)"
+      }
+    },
+    "ApisMustUseSameTransport": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "AsyncFunctionOrMethodRequired": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "BusAlreadyClosed": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "BusClient": {
+      "bases": [],
+      "members": {
+        "__init__": "(self, config, schema, plugin_registry, hook_registry, event_client, rpc_result_client, api_registry, transport_registry, error_queue, features=(<Feature.RPCS: 'rpcs'>, <Feature.EVENTS: 'events'>, <Feature.TASKS: 'tasks'>))",
+        "add_background_task": "(self, coroutine)",
+        "after_event_execution": "(self, callback=None, *, before_plugins=False)",
+        "after_event_sent": "(self, callback=None, *, before_plugins=False)",
+        "after_rpc_call": "(self, callback=None, *, before_plugins=False)",
+        "after_rpc_execution": "(self, callback=None, *, before_plugins=False)",
+        "after_worker_stopped": "(self, callback=None, *, before_plugins=False)",
+        "before_event_execution": "(self, callback=None, *, before_plugins=False)",
+        "before_event_sent": "(self, callback=None, *, before_plugins=False)",
+        "before_rpc_call": "(self, callback=None, *, before_plugins=False)",
+        "before_rpc_execution": "(self, callback=None, *, before_plugins=False)",
+        "before_worker_start": "(self, callback=None, *, before_plugins=False)",
+        "call_rpc_remote": "async (self, api_name, name, kwargs=<frozendict {}>, options=<frozendict {}>)",
+        "close": "(self)",
+        "close_async": "async (self)",
+        "consume_rpcs": "async (self, apis=None)",
+        "error_monitor": "async (self)",
+        "every": "(self, *, seconds=0, minutes=0, hours=0, days=0, also_run_immediately=False, **timedelta_extra)",
+        "fire_event": "async (self, api_name, name, kwargs=None, options=None)",
+        "lazy_load_now": "async (self)",
+        "listen_for_event": "(self, api_name, name, listener, listener_name, options=None, on_error=<OnError.SHUTDOWN: 'shutdown'>)",
+        "listen_for_events": "(self, events, listener, listener_name, options=None, on_error=<OnError.SHUTDOWN: 'shutdown'>)",
+        "loop": "property",
+        "on_start": "(self, callback=None, *, before_plugins=False)",
+        "on_stop": "(self, callback=None, *, before_plugins=False)",
+        "register_api": "(self, api)",
+        "request_shutdown": "(self)",
+        "run_forever": "(self)",
+        "schedule": "(self, schedule, also_run_immediately=False)",
+        "set_features": "(self, features)",
+        "start_worker": "async (self)",
+        "stop_loop": "(self)",
+        "stop_worker": "async (self)"
+      }
+    },
+    "BusPath": {
+      "bases": [],
+      "members": {
+        "__init__": "(self, name, *, parent, client)",
+        "ancestors": "(self, include_self=False)",
+        "api_name": "property",
+        "call": "(self, *args, bus_options=None, **kwargs)",
+        "call_async": "async (self, *args, bus_options=None, **kwargs)",
+        "fire": "(self, *args, bus_options=None, **kwargs)",
+        "fire_async": "async (self, *args, bus_options=None, **kwargs)",
+        "fully_qualified_name": "property",
+        "listen": "(self, listener, *, listener_name, bus_options=None, on_error=<OnError.SHUTDOWN: 'shutdown'>)",
+        "parameter_schema": "property",
+        "response_schema": "property",
+        "schema": "property",
+        "validate_parameters": "(self, parameters)",
+        "validate_response": "(self, response)"
+      }
+    },
+    "CannotBlockHere": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "CannotProxyPrivateMethod": {
+      "bases": [
+        "PoolProxyError",
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "CannotProxyProperty": {
+      "bases": [
+        "PoolProxyError",
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "CannotProxySynchronousMethod": {
+      "bases": [
+        "PoolProxyError",
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "CannotShrinkEmptyPool": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "DatabaseConnectionRequired": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "DebugEventTransport": {
+      "bases": [
+        "EventTransport",
+        "Transport"
+      ],
+      "members": {
+        "__init__": "(self)",
+        "acknowledge": "async (self, *event_messages)",
+        "close": "async (self)",
+        "consume": "(self, listen_for, listener_name, **kwargs)",
+        "from_config": "(cls, config)",
+        "history": "(self, api_name, event_name, start=None, stop=None, start_inclusive=True)",
+        "open": "async (self)",
+        "send_event": "async (self, event_message, options)"
+      }
+    },
+    "DebugResultTransport": {
+      "bases": [
+        "ResultTransport",
+        "Transport"
+      ],
+      "members": {
+        "close": "async (self)",
+        "from_config": "(cls, config)",
+        "get_return_path": "async (self, rpc_message)",
+        "open": "async (self)",
+        "receive_result": "async (self, rpc_message, return_path, options)",
+        "send_result": "async (self, rpc_message, result_message, return_path)"
+      }
+    },
+    "DebugRpcTransport": {
+      "bases": [
+        "RpcTransport",
+        "Transport"
+      ],
+      "members": {
+        "call_rpc": "async (self, rpc_message, options)",
+        "close": "async (self)",
+        "consume_rpcs": "async (self, apis)",
+        "from_config": "(cls, config)",
+        "open": "async (self)"
+      }
+    },
+    "DebugSchemaTransport": {
+      "bases": [
+        "SchemaTransport",
+        "Transport"
+      ],
+      "members": {
+        "__init__": "(self)",
+        "close": "async (self)",
+        "from_config": "(cls, config)",
+        "load": "async (self)",
+        "open": "async (self)",
+        "ping": "async (self, api_name, schema, ttl_seconds)",
+        "store": "async (self, api_name, schema, ttl_seconds)"
+      }
+    },
+    "DeformError": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "DuplicateListenerName": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "DuplicateMessage": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "Event": {
+      "bases": [],
+      "members": {
+        "__init__": "(self, parameters=())"
+      }
+    },
+    "EventMessage": {
+      "bases": [
+        "Message"
+      ],
+      "members": {
+        "__init__": "(self, *, api_name, event_name, kwargs=None, version=1, id='', native_id=None)",
+        "canonical_name": "property",
+        "from_dict": "(cls, metadata, kwargs, **extra)",
+        "get_kwargs": "(self)",
+        "get_metadata": "(self)"
+      }
+    },
+    "EventNotFound": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "EventTransport": {
+      "bases": [
+        "Transport"
+      ],
+      "members": {
+        "__init__": "(self, serializer=..., deserializer=...)",
+        "acknowledge": "async (self, *event_messages)",
+        "close": "async (self)",
+        "consume": "async (self, listen_for, listener_name, **kwargs)",
+        "from_config": "(cls, config)",
+        "history": "async (self, api_name, event_name, start=None, stop=None, start_inclusive=True)",
+        "open": "async (self)",
+        "send_event": "async (self, event_message, options)"
+      }
+    },
+    "FailedToImportBusModule": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "InvalidApiEventConfiguration": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "InvalidApiForSchemaCreation": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "InvalidApiRegistryEntry": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "InvalidBusPathConfiguration": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "InvalidEventArguments": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "InvalidEventListener": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "InvalidMessage": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "InvalidName": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "InvalidParameters": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "InvalidPlugins": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "InvalidSchedule": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "InvalidSchema": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "InvalidSerializerConfiguration": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "LightbusException": {
+      "bases": [
+        "Exception"
+      ],
+      "members": {}
+    },
+    "LightbusExit": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "LightbusServerMustStartInMainThread": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "LightbusShutdownInProgress": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "LightbusTimeout": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "LightbusWorkerError": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "ListenersAlreadyStarted": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "Message": {
+      "bases": [],
+      "members": {
+        "__init__": "(self, id='', native_id=None)",
+        "from_dict": "(cls, metadata, kwargs, **extra)",
+        "get_kwargs": "(self)",
+        "get_metadata": "(self)"
+      }
+    },
+    "MisconfiguredApiOptions": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "MustNotRunInBusThread": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "MustRunInBusThread": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "NoApisSpecified": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "NoApisToListenOn": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "NoBusFoundInBusModule": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "NoResponseSchemaFound": {
+      "bases": [
+        "SchemaNotFound",
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "NoTransportConfigured": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "NothingToListenFor": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "OnError": {
+      "bases": [],
+      "values": [
+        "SHUTDOWN",
+        "ACKNOWLEDGE_AND_LOG"
+      ]
+    },
+    "OnlyAvailableOnRootNode": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "Parameter": {
+      "bases": [],
+      "members": {
+        "__init__": "(self, name, annotation, *, default)",
+        "is_required": "property"
+      }
+    },
+    "PluginHookNotFound": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "PluginsNotLoaded": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "PoolProxyError": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "RedisEventTransport": {
+      "bases": [
+        "RedisTransportMixin",
+        "EventTransport",
+        "Transport"
+      ],
+      "members": {
+        "__init__": "(self, redis_pool=None, *, service_name, consumer_name, url=None, serializer=..., deserializer=..., connection_parameters=<frozendict {'maxsize': 100}>, batch_size=10, reclaim_batch_size=None, acknowledgement_timeout=60, reclaim_interval=60, max_stream_length=100000, stream_use=<StreamUse.PER_API: 'per_api'>, consumption_restart_delay=5, consumer_ttl=2592000)",
+        "acknowledge": "async (self, *event_messages)",
+        "close": "async (self)",
+        "connection_manager": "async (self)",
+        "consume": "(self, listen_for, listener_name, error_queue, since='$', forever=True)",
+        "from_config": "(cls, config, service_name=None, consumer_name=None, url='redis://127.0.0.1:6379/0', connection_parameters=<frozendict {'maxsize': 100}>, batch_size=10, reclaim_batch_size=None, serializer='lightbus.serializers.ByFieldMessageSerializer', deserializer='lightbus.serializers.ByFieldMessageDeserializer', acknowledgement_timeout=60, reclaim_interval=None, max_stream_length=100000, stream_use=<StreamUse.PER_API: 'per_api'>, consumption_restart_delay=5, consumer_ttl=2592000)",
+        "history": "(self, api_name, event_name, start=None, stop=None, start_inclusive=True, batch_size=100)",
+        "lag": "async (self, api_name, event_name, listener_name, include_pending=True, max_count=100)",
+        "open": "async (self)",
+        "send_event": "async (self, event_message, options)",
+        "set_redis_pool": "(self, redis_pool, url=None, connection_parameters=<frozendict {}>)"
+      }
+    },
+    "RedisResultTransport": {
+      "bases": [
+        "RedisTransportMixin",
+        "ResultTransport",
+        "Transport"
+      ],
+      "members": {
+        "__init__": "(self, *, redis_pool=None, url=None, serializer=..., deserializer=..., connection_parameters=<frozendict {'maxsize': 100}>, result_ttl=60, rpc_timeout=5)",
+        "close": "async (self)",
+        "connection_manager": "async (self)",
+        "from_config": "(cls, config, url='redis://127.0.0.1:6379/0', serializer='lightbus.serializers.BlobMessageSerializer', deserializer='lightbus.serializers.BlobMessageDeserializer', connection_parameters=<frozendict {'maxsize': 100}>, result_ttl=60, rpc_timeout=5)",
+        "get_return_path": "async (self, rpc_message)",
+        "open": "async (self)",
+        "receive_result": "async (self, rpc_message, return_path, options)",
+        "send_result": "async (self, rpc_message, result_message, return_path)",
+        "set_redis_pool": "(self, redis_pool, url=None, connection_parameters=<frozendict {}>)"
+      }
+    },
+    "RedisRpcTransport": {
+      "bases": [
+        "RedisTransportMixin",
+        "RpcTransport",
+        "Transport"
+      ],
+      "members": {
+        "__init__": "(self, *, redis_pool=None, url=None, serializer=..., deserializer=..., connection_parameters=<frozendict {'maxsize': 100}>, batch_size=10, rpc_timeout=5, rpc_retry_delay=1, consumption_restart_delay=5)",
+        "call_rpc": "async (self, rpc_message, options)",
+        "close": "async (self)",
+        "connection_manager": "async (self)",
+        "consume_rpcs": "async (self, apis)",
+        "from_config": "(cls, config, url='redis://127.0.0.1:6379/0', connection_parameters=<frozendict {'maxsize': 100}>, batch_size=10, serializer='lightbus.serializers.BlobMessageSerializer', deserializer='lightbus.serializers.BlobMessageDeserializer', rpc_timeout=5, rpc_retry_delay=1, consumption_restart_delay=5)",
+        "open": "async (self)",
+        "set_redis_pool": "(self, redis_pool, url=None, connection_parameters=<frozendict {}>)"
+      }
+    },
+    "RedisSchemaTransport": {
+      "bases": [
+        "RedisTransportMixin",
+        "SchemaTransport",
+        "Transport"
+      ],
+      "members": {
+        "__init__": "(self, *, redis_pool=None, url='redis://127.0.0.1:6379/0', connection_parameters=<frozendict {}>)",
+        "close": "async (self)",
+        "connection_manager": "async (self)",
+        "from_config": "(cls, config, url='redis://127.0.0.1:6379/0', connection_parameters=<frozendict {}>)",
+        "load": "async (self)",
+        "open": "async (self)",
+        "ping": "async (self, api_name, schema, ttl_seconds)",
+        "schema_key": "(self, api_name)",
+        "schema_set_key": "(self)",
+        "set_redis_pool": "(self, redis_pool, url=None, connection_parameters=<frozendict {}>)",
+        "store": "async (self, api_name, schema, ttl_seconds)"
+      }
+    },
+    "RemoteSchemasNotLoaded": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "ResultMessage": {
+      "bases": [
+        "Message"
+      ],
+      "members": {
+        "__init__": "(self, *, result, api_name, procedure_name, rpc_message_id, id='', error=False, trace=None, native_id=None)",
+        "from_dict": "(cls, metadata, kwargs, **extra)",
+        "get_kwargs": "(self)",
+        "get_metadata": "(self)"
+      }
+    },
+    "ResultTransport": {
+      "bases": [
+        "Transport"
+      ],
+      "members": {
+        "close": "async (self)",
+        "from_config": "(cls, config)",
+        "get_return_path": "async (self, rpc_message)",
+        "open": "async (self)",
+        "receive_result": "async (self, rpc_message, return_path, options)",
+        "send_result": "async (self, rpc_message, result_message, return_path)"
+      }
+    },
+    "RpcMessage": {
+      "bases": [
+        "Message"
+      ],
+      "members": {
+        "__init__": "(self, *, api_name, procedure_name, kwargs=None, return_path=None, id='', native_id=None)",
+        "canonical_name": "property",
+        "from_dict": "(cls, metadata, kwargs, **extra)",
+        "get_kwargs": "(self)",
+        "get_metadata": "(self)"
+      }
+    },
+    "RpcTransport": {
+      "bases": [
+        "Transport"
+      ],
+      "members": {
+        "call_rpc": "async (self, rpc_message, options)",
+        "close": "async (self)",
+        "consume_rpcs": "async (self, apis)",
+        "from_config": "(cls, config)",
+        "open": "async (self)"
+      }
+    },
+    "Schema": {
+      "bases": [],
+      "members": {
+        "__init__": "(self, schema_transport, max_age_seconds=60, human_readable=True)",
+        "add_api": "async (self, api)",
+        "api_names": "property",
+        "close": "async (self)",
+        "ensure_loaded_from_bus": "async (self)",
+        "events": "property",
+        "get_api_schema": "(self, api_name)",
+        "get_event_or_rpc_schema": "(self, api_name, name)",
+        "get_event_schema": "(self, api_name, event_name)",
+        "get_rpc_schema": "(self, api_name, rpc_name)",
+        "load_from_bus": "async (self)",
+        "load_local": "(self, source=None)",
+        "monitor": "async (self, interval=None)",
+        "remote_schemas": "property",
+        "rpcs": "property",
+        "save_local": "(self, destination=None)",
+        "save_to_bus": "async (self)",
+        "validate_parameters": "(self, api_name, event_or_rpc_name, parameters)",
+        "validate_response": "(self, api_name, rpc_name, response)"
+      }
+    },
+    "SchemaNotFound": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "SchemaTransport": {
+      "bases": [
+        "Transport"
+      ],
+      "members": {
+        "close": "async (self)",
+        "from_config": "(cls, config)",
+        "load": "async (self)",
+        "open": "async (self)",
+        "ping": "async (self, api_name, schema, ttl_seconds)",
+        "store": "async (self, api_name, schema, ttl_seconds)"
+      }
+    },
+    "SuddenDeathException": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "TooManyTransportsForApi": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "Transport": {
+      "bases": [],
+      "members": {
+        "close": "async (self)",
+        "from_config": "(cls, config)",
+        "open": "async (self)"
+      }
+    },
+    "TransportIsClosed": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "TransportNotFound": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "TransportPoolIsClosed": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "TransportsNotInstalled": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "UnexpectedConfigurationFormat": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "UnknownApi": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "UnsupportedOptionValue": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "UnsupportedUse": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "ValidationError": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "WildcardParameter": {
+      "bases": [],
+      "members": {
+        "__init__": "(self)"
+      }
+    },
+    "configure_logging": "(log_level=20)",
+    "create": "(config=None, *, config_file=None, service_name=None, process_name=None, features=(<Feature.RPCS: 'rpcs'>, <Feature.EVENTS: 'events'>, <Feature.TASKS: 'tasks'>), client_class=<class 'lightbus.client.bus_client.BusClient'>, node_class=<class 'lightbus.path.BusPath'>, plugins=None, flask=False, **kwargs)",
+    "get_bus": "(bus_module_name=None)",
+    "import_bus_module": "(bus_module_name=None)",
+    "load_config": "(from_file=None, service_name=None, process_name=None, quiet=False)"
+  },
+  "lightbus.api": {
+    "Api": {
+      "bases": [],
+      "members": {
+        "get_event": "(self, name)"
+      }
+    },
+    "ApiMetaclass": {
+      "bases": [],
+      "members": {
+        "__init__": "(cls, name, bases=None, dict_=None)",
+        "sanity_check_options": "(cls, name, options)"
+      }
+    },
+    "ApiOptions": {
+      "bases": [],
+      "members": {
+        "__init__": "(self, options)"
+      }
+    },
+    "ApiRegistry": {
+      "bases": [],
+      "members": {
+        "__init__": "(self)",
+        "add": "(self, api)",
+        "all": "(self)",
+        "get": "(self, name)",
+        "internal": "(self)",
+        "names": "(self)",
+        "public": "(self)",
+        "remove": "(self, name)"
+      }
+    },
+    "Event": {
+      "bases": [],
+      "members": {
+        "__init__": "(self, parameters=())"
+      }
+    },
+    "EventNotFound": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "InvalidApiEventConfiguration": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "InvalidApiRegistryEntry": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "MisconfiguredApiOptions": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "UnknownApi": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    }
+  },
+  "lightbus.client": {
+    "BusClient": {
+      "bases": [],
+      "members": {
+        "__init__": "(self, config, schema, plugin_registry, hook_registry, event_client, rpc_result_client, api_registry, transport_registry, error_queue, features=(<Feature.RPCS: 'rpcs'>, <Feature.EVENTS: 'events'>, <Feature.TASKS: 'tasks'>))",
+        "add_background_task": "(self, coroutine)",
+        "after_event_execution": "(self, callback=None, *, before_plugins=False)",
+        "after_event_sent": "(self, callback=None, *, before_plugins=False)",
+        "after_rpc_call": "(self, callback=None, *, before_plugins=False)",
+        "after_rpc_execution": "(self, callback=None, *, before_plugins=False)",
+        "after_worker_stopped": "(self, callback=None, *, before_plugins=False)",
+        "before_event_execution": "(self, callback=None, *, before_plugins=False)",
+        "before_event_sent": "(self, callback=None, *, before_plugins=False)",
+        "before_rpc_call": "(self, callback=None, *, before_plugins=False)",
+        "before_rpc_execution": "(self, callback=None, *, before_plugins=False)",
+        "before_worker_start": "(self, callback=None, *, before_plugins=False)",
+        "call_rpc_remote": "async (self, api_name, name, kwargs=<frozendict {}>, options=<frozendict {}>)",
+        "close": "(self)",
+        "close_async": "async (self)",
+        "consume_rpcs": "async (self, apis=None)",
+        "error_monitor": "async (self)",
+        "every": "(self, *, seconds=0, minutes=0, hours=0, days=0, also_run_immediately=False, **timedelta_extra)",
+        "fire_event": "async (self, api_name, name, kwargs=None, options=None)",
+        "lazy_load_now": "async (self)",
+        "listen_for_event": "(self, api_name, name, listener, listener_name, options=None, on_error=<OnError.SHUTDOWN: 'shutdown'>)",
+        "listen_for_events": "(self, events, listener, listener_name, options=None, on_error=<OnError.SHUTDOWN: 'shutdown'>)",
+        "loop": "property",
+        "on_start": "(self, callback=None, *, before_plugins=False)",
+        "on_stop": "(self, callback=None, *, before_plugins=False)",
+        "register_api": "(self, api)",
+        "request_shutdown": "(self)",
+        "run_forever": "(self)",
+        "schedule": "(self, schedule, also_run_immediately=False)",
+        "set_features": "(self, features)",
+        "start_worker": "async (self)",
+        "stop_loop": "(self)",
+        "stop_worker": "async (self)"
+      }
+    }
+  },
+  "lightbus.client.utilities": {
+    "Error": {
+      "bases": [],
+      "members": {
+        "exception_str": "property",
+        "invoking_traceback_str": "property",
+        "should_show_error": "(self)"
+      }
+    },
+    "InternalQueue": {
+      "bases": [],
+      "members": {
+        "empty": "(self)",
+        "full": "(self)",
+        "get": "async (self)",
+        "get_nowait": "(self)",
+        "join": "async (self)",
+        "put": "async (self, item)",
+        "put_nowait": "(self, item)",
+        "qsize": "(self)",
+        "task_done": "(self)"
+      }
+    },
+    "InvalidName": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "OnError": {
+      "bases": [],
+      "values": [
+        "SHUTDOWN",
+        "ACKNOWLEDGE_AND_LOG"
+      ]
+    },
+    "queue_exception_checker": "(coroutine, error_queue, help='')",
+    "validate_event_or_rpc_name": "(api_name, type_, name)"
+  },
+  "lightbus.config": {
+    "Config": {
+      "bases": [],
+      "members": {
+        "__init__": "(self, root_config)",
+        "api": "(self, api_name=None)",
+        "apis": "(self)",
+        "bus": "(self)",
+        "default": "(cls)",
+        "load_dict": "(cls, config, set_defaults=True)",
+        "load_file": "(cls, file_path)",
+        "load_json": "(cls, json)",
+        "load_yaml": "(cls, yaml)",
+        "plugin": "(self, plugin_name)"
+      }
+    }
+  },
+  "lightbus.creation": {
+    "ApiRegistry": {
+      "bases": [],
+      "members": {
+        "__init__": "(self)",
+        "add": "(self, api)",
+        "all": "(self)",
+        "get": "(self, name)",
+        "internal": "(self)",
+        "names": "(self)",
+        "public": "(self)",
+        "remove": "(self, name)"
+      }
+    },
+    "Bold": {
+      "bases": [
+        "L"
+      ],
+      "members": {
+        "__init__": "(self, log_message, *values)",
+        "render": "(self, parent_style='', style='', tty=True, additional_line_prefix='', msg_cb=None)"
+      }
+    },
+    "BusClient": {
+      "bases": [],
+      "members": {
+        "__init__": "(self, config, schema, plugin_registry, hook_registry, event_client, rpc_result_client, api_registry, transport_registry, error_queue, features=(<Feature.RPCS: 'rpcs'>, <Feature.EVENTS: 'events'>, <Feature.TASKS: 'tasks'>))",
+        "add_background_task": "(self, coroutine)",
+        "after_event_execution": "(self, callback=None, *, before_plugins=False)",
+        "after_event_sent": "(self, callback=None, *, before_plugins=False)",
+        "after_rpc_call": "(self, callback=None, *, before_plugins=False)",
+        "after_rpc_execution": "(self, callback=None, *, before_plugins=False)",
+        "after_worker_stopped": "(self, callback=None, *, before_plugins=False)",
+        "before_event_execution": "(self, callback=None, *, before_plugins=False)",
+        "before_event_sent": "(self, callback=None, *, before_plugins=False)",
+        "before_rpc_call": "(self, callback=None, *, before_plugins=False)",
+        "before_rpc_execution": "(self, callback=None, *, before_plugins=False)",
+        "before_worker_start": "(self, callback=None, *, before_plugins=False)",
+        "call_rpc_remote": "async (self, api_name, name, kwargs=<frozendict {}>, options=<frozendict {}>)",
+        "close": "(self)",
+        "close_async": "async (self)",
+        "consume_rpcs": "async (self, apis=None)",
+        "error_monitor": "async (self)",
+        "every": "(self, *, seconds=0, minutes=0, hours=0, days=0, also_run_immediately=False, **timedelta_extra)",
+        "fire_event": "async (self, api_name, name, kwargs=None, options=None)",
+        "lazy_load_now": "async (self)",
+        "listen_for_event": "(self, api_name, name, listener, listener_name, options=None, on_error=<OnError.SHUTDOWN: 'shutdown'>)",
+        "listen_for_events": "(self, events, listener, listener_name, options=None, on_error=<OnError.SHUTDOWN: 'shutdown'>)",
+        "loop": "property",
+        "on_start": "(self, callback=None, *, before_plugins=False)",
+        "on_stop": "(self, callback=None, *, before_plugins=False)",
+        "register_api": "(self, api)",
+        "request_shutdown": "(self)",
+        "run_forever": "(self)",
+        "schedule": "(self, schedule, also_run_immediately=False)",
+        "set_features": "(self, features)",
+        "start_worker": "async (self)",
+        "stop_loop": "(self)",
+        "stop_worker": "async (self)"
+      }
+    },
+    "BusPath": {
+      "bases": [],
+      "members": {
+        "__init__": "(self, name, *, parent, client)",
+        "ancestors": "(self, include_self=False)",
+        "api_name": "property",
+        "call": "(self, *args, bus_options=None, **kwargs)",
+        "call_async": "async (self, *args, bus_options=None, **kwargs)",
+        "fire": "(self, *args, bus_options=None, **kwargs)",
+        "fire_async": "async (self, *args, bus_options=None, **kwargs)",
+        "fully_qualified_name": "property",
+        "listen": "(self, listener, *, listener_name, bus_options=None, on_error=<OnError.SHUTDOWN: 'shutdown'>)",
+        "parameter_schema": "property",
+        "response_schema": "property",
+        "schema": "property",
+        "validate_parameters": "(self, parameters)",
+        "validate_response": "(self, response)"
+      }
+    },
+    "Config": {
+      "bases": [],
+      "members": {
+        "__init__": "(self, root_config)",
+        "api": "(self, api_name=None)",
+        "apis": "(self)",
+        "bus": "(self)",
+        "default": "(cls)",
+        "load_dict": "(cls, config, set_defaults=True)",
+        "load_file": "(cls, file_path)",
+        "load_json": "(cls, json)",
+        "load_yaml": "(cls, yaml)",
+        "plugin": "(self, plugin_name)"
+      }
+    },
+    "EventClient": {
+      "bases": [
+        "BaseSubClient"
+      ],
+      "members": {
+        "__init__": "(self, **kwargs)",
+        "close": "async (self)",
+        "fire_event": "async (self, api_name, name, kwargs=None, options=None)",
+        "get_event_listener": "(self, api_name, listener_name)",
+        "listen": "(self, events, listener, listener_name, options=None, on_error=<OnError.SHUTDOWN: 'shutdown'>)",
+        "start_registered_listeners": "async (self)"
+      }
+    },
+    "FailedToImportBusModule": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "Feature": {
+      "bases": [],
+      "values": [
+        "RPCS",
+        "EVENTS",
+        "TASKS"
+      ]
+    },
+    "HookRegistry": {
+      "bases": [],
+      "members": {
+        "__init__": "(self, error_queue, execute_plugin_hooks, extra_parameters=None)",
+        "execute": "async (self, name, **kwargs)",
+        "register_callback": "(self, name, fn, before_plugins=False)",
+        "set_extra_parameter": "(self, name, value)"
+      }
+    },
+    "InternalQueue": {
+      "bases": [],
+      "members": {
+        "empty": "(self)",
+        "full": "(self)",
+        "get": "async (self)",
+        "get_nowait": "(self)",
+        "join": "async (self)",
+        "put": "async (self, item)",
+        "put_nowait": "(self, item)",
+        "qsize": "(self)",
+        "task_done": "(self)"
+      }
+    },
+    "LightbusMetricsApi": {
+      "bases": [
+        "Api"
+      ],
+      "members": {
+        "get_event": "(self, name)"
+      }
+    },
+    "LightbusStateApi": {
+      "bases": [
+        "Api"
+      ],
+      "members": {
+        "get_event": "(self, name)"
+      }
+    },
+    "PluginRegistry": {
+      "bases": [],
+      "members": {
+        "__init__": "(self)",
+        "autoload_plugins": "(self, config)",
+        "execute_hook": "async (self, name, **kwargs)",
+        "is_plugin_loaded": "(self, plugin_class)",
+        "set_plugins": "(self, plugins)"
+      }
+    },
+    "RootConfig": {
+      "bases": [],
+      "members": {
+        "__init__": "(self, **kw)",
+        "set_process_name": "(self, name)",
+        "set_service_name": "(self, name)"
+      }
+    },
+    "RpcResultClient": {
+      "bases": [
+        "BaseSubClient"
+      ],
+      "members": {
+        "__init__": "(self, api_registry, hook_registry, transport_registry, config, schema, error_queue)",
+        "call_rpc_remote": "async (self, api_name, name, kwargs=<frozendict {}>, options=<frozendict {}>)",
+        "close": "async (self)",
+        "consume_rpcs": "async (self, apis=None)"
+      }
+    },
+    "Schema": {
+      "bases": [],
+      "members": {
+        "__init__": "(self, schema_transport, max_age_seconds=60, human_readable=True)",
+        "add_api": "async (self, api)",
+        "api_names": "property",
+        "close": "async (self)",
+        "ensure_loaded_from_bus": "async (self)",
+        "events": "property",
+        "get_api_schema": "(self, api_name)",
+        "get_event_or_rpc_schema": "(self, api_name, name)",
+        "get_event_schema": "(self, api_name, event_name)",
+        "get_rpc_schema": "(self, api_name, rpc_name)",
+        "load_from_bus": "async (self)",
+        "load_local": "(self, source=None)",
+        "monitor": "async (self, interval=None)",
+        "remote_schemas": "property",
+        "rpcs": "property",
+        "save_local": "(self, destination=None)",
+        "save_to_bus": "async (self)",
+        "validate_parameters": "(self, api_name, event_or_rpc_name, parameters)",
+        "validate_response": "(self, api_name, rpc_name, response)"
+      }
+    },
+    "TransportRegistry": {
+      "bases": [],
+      "members": {
+        "__init__": "(self)",
+        "get_all_event_transports": "(self)",
+        "get_all_result_transports": "(self)",
+        "get_all_rpc_transports": "(self)",
+        "get_all_transports": "(self)",
+        "get_event_transport": "(self, api_name, default=<class 'lightbus.transports.registry.Empty'>)",
+        "get_event_transports": "(self, api_names)",
+        "get_result_transport": "(self, api_name, default=<class 'lightbus.transports.registry.Empty'>)",
+        "get_rpc_transport": "(self, api_name, default=<class 'lightbus.transports.registry.Empty'>)",
+        "get_rpc_transports": "(self, api_names)",
+        "get_schema_transport": "(self, default=<class 'lightbus.transports.registry.Empty'>)",
+        "has_event_transport": "(self, api_name)",
+        "has_result_transport": "(self, api_name)",
+        "has_rpc_transport": "(self, api_name)",
+        "has_schema_transport": "(self)",
+        "load_config": "(self, config)",
+        "set_event_transport": "(self, api_name, transport_class, transport_config, config)",
+        "set_result_transport": "(self, api_name, transport_class, transport_config, config)",
+        "set_rpc_transport": "(self, api_name, transport_class, transport_config, config)",
+        "set_schema_transport": "(self, transport_class, transport_config, config)"
+      }
+    },
+    "create": "(config=None, *, config_file=None, service_name=None, process_name=None, features=(<Feature.RPCS: 'rpcs'>, <Feature.EVENTS: 'events'>, <Feature.TASKS: 'tasks'>), client_class=<class 'lightbus.client.bus_client.BusClient'>, node_class=<class 'lightbus.path.BusPath'>, plugins=None, flask=False, **kwargs)",
+    "create_client": "(config=None, *, config_file=None, service_name=None, process_name=None, features=(<Feature.RPCS: 'rpcs'>, <Feature.EVENTS: 'events'>, <Feature.TASKS: 'tasks'>), client_class=<class 'lightbus.client.bus_client.BusClient'>, node_class=<class 'lightbus.path.BusPath'>, plugins=None, flask=False, hook_registry=None, api_registry=None, **kwargs)",
+    "get_bus": "(bus_module_name=None)",
+    "get_event_loop": "()",
+    "import_bus_module": "(bus_module_name=None)",
+    "import_module_from_string": "(name)",
+    "load_config": "(from_file=None, service_name=None, process_name=None, quiet=False)",
+    "log_welcome_message": "(logger, transport_registry, schema, plugin_registry, config)"
+  },
+  "lightbus.exceptions": {
+    "ApisMustUseSameTransport": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "AsyncFunctionOrMethodRequired": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "BusAlreadyClosed": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "CannotBlockHere": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "CannotProxyPrivateMethod": {
+      "bases": [
+        "PoolProxyError",
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "CannotProxyProperty": {
+      "bases": [
+        "PoolProxyError",
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "CannotProxySynchronousMethod": {
+      "bases": [
+        "PoolProxyError",
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "CannotShrinkEmptyPool": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "DatabaseConnectionRequired": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "DeformError": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "DuplicateListenerName": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "DuplicateMessage": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "EventNotFound": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "FailedToImportBusModule": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "InvalidApiEventConfiguration": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "InvalidApiForSchemaCreation": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "InvalidApiRegistryEntry": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "InvalidBusPathConfiguration": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "InvalidEventArguments": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "InvalidEventListener": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "InvalidMessage": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "InvalidName": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "InvalidParameters": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "InvalidPlugins": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "InvalidSchedule": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "InvalidSchema": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "InvalidSerializerConfiguration": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "LightbusException": {
+      "bases": [
+        "Exception"
+      ],
+      "members": {}
+    },
+    "LightbusExit": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "LightbusServerMustStartInMainThread": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "LightbusShutdownInProgress": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "LightbusTimeout": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "LightbusWorkerError": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "ListenersAlreadyStarted": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "MisconfiguredApiOptions": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "MustNotRunInBusThread": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "MustRunInBusThread": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "NoApisSpecified": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "NoApisToListenOn": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "NoBusFoundInBusModule": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "NoResponseSchemaFound": {
+      "bases": [
+        "SchemaNotFound",
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "NoTransportConfigured": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "NothingToListenFor": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "OnlyAvailableOnRootNode": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "PluginHookNotFound": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "PluginsNotLoaded": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "PoolProxyError": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "RemoteSchemasNotLoaded": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "SchemaNotFound": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "SuddenDeathException": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "TooManyTransportsForApi": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "TransportIsClosed": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "TransportNotFound": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "TransportPoolIsClosed": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "TransportsNotInstalled": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "UnexpectedConfigurationFormat": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "UnknownApi": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "UnsupportedOptionValue": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "UnsupportedUse": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "ValidationError": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    }
+  },
+  "lightbus.hooks": {
+    "CallbackKey": {
+      "bases": [],
+      "members": {}
+    },
+    "HookRegistry": {
+      "bases": [],
+      "members": {
+        "__init__": "(self, error_queue, execute_plugin_hooks, extra_parameters=None)",
+        "execute": "async (self, name, **kwargs)",
+        "register_callback": "(self, name, fn, before_plugins=False)",
+        "set_extra_parameter": "(self, name, value)"
+      }
+    },
+    "run_user_provided_callable": "async (callable_, args, kwargs, type_name)"
+  },
+  "lightbus.internal_apis": {
+    "Api": {
+      "bases": [],
+      "members": {
+        "get_event": "(self, name)"
+      }
+    },
+    "Event": {
+      "bases": [],
+      "members": {
+        "__init__": "(self, parameters=())"
+      }
+    },
+    "LightbusMetricsApi": {
+      "bases": [
+        "Api"
+      ],
+      "members": {
+        "get_event": "(self, name)"
+      }
+    },
+    "LightbusStateApi": {
+      "bases": [
+        "Api"
+      ],
+      "members": {
+        "get_event": "(self, name)"
+      }
+    }
+  },
+  "lightbus.log": {
+    "Bold": {
+      "bases": [
+        "L"
+      ],
+      "members": {
+        "__init__": "(self, log_message, *values)",
+        "render": "(self, parent_style='', style='', tty=True, additional_line_prefix='', msg_cb=None)"
+      }
+    },
+    "L": {
+      "bases": [],
+      "members": {
+        "__init__": "(self, log_message, *values)",
+        "render": "(self, parent_style='', style='', tty=True, additional_line_prefix='', msg_cb=None)"
+      }
+    },
+    "LBullets": {
+      "bases": [
+        "L"
+      ],
+      "members": {
+        "__init__": "(self, log_message, *values, items, bullet='\u2219', indent=4)",
+        "render": "(self, parent_style='', style='', tty=True, additional_line_prefix='', msg_cb=None)"
+      }
+    },
+    "LightbusFormatter": {
+      "bases": [],
+      "members": {
+        "__init__": "(self, fmt=None, datefmt=None, style='%', log_colors=None, reset=True, secondary_log_colors=None, stream=None)",
+        "color": "(self, log_colors, level_name)",
+        "format": "(self, record)",
+        "get_additional_line_prefix": "(self, record)"
+      }
+    },
+    "LightbusLogRecord": {
+      "bases": [],
+      "members": {
+        "__init__": "(self, record)",
+        "getMessage": "(self)"
+      }
+    },
+    "esc": "(*x)",
+    "parse_colors": "(sequence)"
+  },
+  "lightbus.message": {
+    "EventMessage": {
+      "bases": [
+        "Message"
+      ],
+      "members": {
+        "__init__": "(self, *, api_name, event_name, kwargs=None, version=1, id='', native_id=None)",
+        "canonical_name": "property",
+        "from_dict": "(cls, metadata, kwargs, **extra)",
+        "get_kwargs": "(self)",
+        "get_metadata": "(self)"
+      }
+    },
+    "Message": {
+      "bases": [],
+      "members": {
+        "__init__": "(self, id='', native_id=None)",
+        "from_dict": "(cls, metadata, kwargs, **extra)",
+        "get_kwargs": "(self)",
+        "get_metadata": "(self)"
+      }
+    },
+    "ResultMessage": {
+      "bases": [
+        "Message"
+      ],
+      "members": {
+        "__init__": "(self, *, result, api_name, procedure_name, rpc_message_id, id='', error=False, trace=None, native_id=None)",
+        "from_dict": "(cls, metadata, kwargs, **extra)",
+        "get_kwargs": "(self)",
+        "get_metadata": "(self)"
+      }
+    },
+    "RpcMessage": {
+      "bases": [
+        "Message"
+      ],
+      "members": {
+        "__init__": "(self, *, api_name, procedure_name, kwargs=None, return_path=None, id='', native_id=None)",
+        "canonical_name": "property",
+        "from_dict": "(cls, metadata, kwargs, **extra)",
+        "get_kwargs": "(self)",
+        "get_metadata": "(self)"
+      }
+    }
+  },
+  "lightbus.path": {
+    "BusPath": {
+      "bases": [],
+      "members": {
+        "__init__": "(self, name, *, parent, client)",
+        "ancestors": "(self, include_self=False)",
+        "api_name": "property",
+        "call": "(self, *args, bus_options=None, **kwargs)",
+        "call_async": "async (self, *args, bus_options=None, **kwargs)",
+        "fire": "(self, *args, bus_options=None, **kwargs)",
+        "fire_async": "async (self, *args, bus_options=None, **kwargs)",
+        "fully_qualified_name": "property",
+        "listen": "(self, listener, *, listener_name, bus_options=None, on_error=<OnError.SHUTDOWN: 'shutdown'>)",
+        "parameter_schema": "property",
+        "response_schema": "property",
+        "schema": "property",
+        "validate_parameters": "(self, parameters)",
+        "validate_response": "(self, response)"
+      }
+    },
+    "InvalidBusPathConfiguration": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "InvalidParameters": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "OnError": {
+      "bases": [],
+      "values": [
+        "SHUTDOWN",
+        "ACKNOWLEDGE_AND_LOG"
+      ]
+    },
+    "block": "(coroutine, loop=None, *, timeout=None)"
+  },
+  "lightbus.plugins": {
+    "EventMessage": {
+      "bases": [
+        "Message"
+      ],
+      "members": {
+        "__init__": "(self, *, api_name, event_name, kwargs=None, version=1, id='', native_id=None)",
+        "canonical_name": "property",
+        "from_dict": "(cls, metadata, kwargs, **extra)",
+        "get_kwargs": "(self)",
+        "get_metadata": "(self)"
+      }
+    },
+    "LightbusPlugin": {
+      "bases": [],
+      "members": {
+        "after_event_execution": "async (self, *, event_message, client)",
+        "after_event_sent": "async (self, *, event_message, client)",
+        "after_rpc_call": "async (self, *, rpc_message, result_message, client)",
+        "after_rpc_execution": "async (self, *, rpc_message, result_message, client)",
+        "after_worker_stopped": "async (self, *, client)",
+        "before_event_execution": "async (self, *, event_message, client)",
+        "before_event_sent": "async (self, *, event_message, client)",
+        "before_parse_args": "async (self, *, parser, subparsers)",
+        "before_rpc_call": "async (self, *, rpc_message, client)",
+        "before_rpc_execution": "async (self, *, rpc_message, client)",
+        "before_worker_start": "async (self, *, client)",
+        "exception": "async (self, *, e)",
+        "from_config": "(cls, *, config)",
+        "receive_args": "async (self, args)"
+      }
+    },
+    "LightbusShutdownInProgress": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "Parameter": {
+      "bases": [],
+      "members": {
+        "__init__": "(self, name, annotation, *, default)",
+        "is_required": "property"
+      }
+    },
+    "PluginHookNotFound": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "PluginMetaclass": {
+      "bases": [],
+      "members": {}
+    },
+    "PluginRegistry": {
+      "bases": [],
+      "members": {
+        "__init__": "(self)",
+        "autoload_plugins": "(self, config)",
+        "execute_hook": "async (self, name, **kwargs)",
+        "is_plugin_loaded": "(self, plugin_class)",
+        "set_plugins": "(self, plugins)"
+      }
+    },
+    "ResultMessage": {
+      "bases": [
+        "Message"
+      ],
+      "members": {
+        "__init__": "(self, *, result, api_name, procedure_name, rpc_message_id, id='', error=False, trace=None, native_id=None)",
+        "from_dict": "(cls, metadata, kwargs, **extra)",
+        "get_kwargs": "(self)",
+        "get_metadata": "(self)"
+      }
+    },
+    "RpcMessage": {
+      "bases": [
+        "Message"
+      ],
+      "members": {
+        "__init__": "(self, *, api_name, procedure_name, kwargs=None, return_path=None, id='', native_id=None)",
+        "canonical_name": "property",
+        "from_dict": "(cls, metadata, kwargs, **extra)",
+        "get_kwargs": "(self)",
+        "get_metadata": "(self)"
+      }
+    },
+    "T": "TypeVar",
+    "find_plugins": "()",
+    "instantiate_plugin": "(config, plugin_config, cls)",
+    "load_entrypoint_classes": "(entrypoint_name)",
+    "make_from_config_structure": "(class_name, from_config_method, extra_parameters=())"
+  },
+  "lightbus.schema": {
+    "Parameter": {
+      "bases": [],
+      "members": {
+        "__init__": "(self, name, annotation, *, default)",
+        "is_required": "property"
+      }
+    },
+    "Schema": {
+      "bases": [],
+      "members": {
+        "__init__": "(self, schema_transport, max_age_seconds=60, human_readable=True)",
+        "add_api": "async (self, api)",
+        "api_names": "property",
+        "close": "async (self)",
+        "ensure_loaded_from_bus": "async (self)",
+        "events": "property",
+        "get_api_schema": "(self, api_name)",
+        "get_event_or_rpc_schema": "(self, api_name, name)",
+        "get_event_schema": "(self, api_name, event_name)",
+        "get_rpc_schema": "(self, api_name, rpc_name)",
+        "load_from_bus": "async (self)",
+        "load_local": "(self, source=None)",
+        "monitor": "async (self, interval=None)",
+        "remote_schemas": "property",
+        "rpcs": "property",
+        "save_local": "(self, destination=None)",
+        "save_to_bus": "async (self)",
+        "validate_parameters": "(self, api_name, event_or_rpc_name, parameters)",
+        "validate_response": "(self, api_name, rpc_name, response)"
+      }
+    },
+    "WildcardParameter": {
+      "bases": [],
+      "members": {
+        "__init__": "(self)"
+      }
+    }
+  },
+  "lightbus.schema.schema": {
+    "Api": {
+      "bases": [],
+      "members": {
+        "get_event": "(self, name)"
+      }
+    },
+    "Event": {
+      "bases": [],
+      "members": {
+        "__init__": "(self, parameters=())"
+      }
+    },
+    "InvalidApiForSchemaCreation": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "InvalidSchema": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "Parameter": {
+      "bases": [],
+      "members": {
+        "__init__": "(self, name, annotation, *, default)",
+        "is_required": "property"
+      }
+    },
+    "RemoteSchemasNotLoaded": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "Schema": {
+      "bases": [],
+      "members": {
+        "__init__": "(self, schema_transport, max_age_seconds=60, human_readable=True)",
+        "add_api": "async (self, api)",
+        "api_names": "property",
+        "close": "async (self)",
+        "ensure_loaded_from_bus": "async (self)",
+        "events": "property",
+        "get_api_schema": "(self, api_name)",
+        "get_event_or_rpc_schema": "(self, api_name, name)",
+        "get_event_schema": "(self, api_name, event_name)",
+        "get_rpc_schema": "(self, api_name, rpc_name)",
+        "load_from_bus": "async (self)",
+        "load_local": "(self, source=None)",
+        "monitor": "async (self, interval=None)",
+        "remote_schemas": "property",
+        "rpcs": "property",
+        "save_local": "(self, destination=None)",
+        "save_to_bus": "async (self)",
+        "validate_parameters": "(self, api_name, event_or_rpc_name, parameters)",
+        "validate_response": "(self, api_name, rpc_name, response)"
+      }
+    },
+    "SchemaNotFound": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "TransportPool": {
+      "bases": [],
+      "members": {
+        "__init__": "(self, transport_class, transport_config, config)",
+        "checkin": "async (self, transport)",
+        "checkout": "async (self)",
+        "close": "async (self)",
+        "free": "property",
+        "grow": "async (self)",
+        "in_use": "property",
+        "shrink": "async (self)",
+        "total": "property"
+      }
+    },
+    "ValidationError": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "WildcardParameter": {
+      "bases": [],
+      "members": {
+        "__init__": "(self)"
+      }
+    },
+    "api_to_schema": "(api)",
+    "is_optional": "(hint)",
+    "json_encode": "(obj, indent=None, sort_keys=True, **options)",
+    "make_event_parameter_schema": "(api_name, method_name, event)",
+    "make_file_safe_api_name": "(api_name)",
+    "make_response_schema": "(api_name, method_name, method)",
+    "make_rpc_parameter_schema": "(api_name, method_name, method)"
+  },
+  "lightbus.serializers": {
+    "BlobMessageDeserializer": {
+      "bases": [
+        "MessageDeserializer"
+      ],
+      "members": {
+        "__init__": "(self, message_class, decoder=...)"
+      }
+    },
+    "BlobMessageSerializer": {
+      "bases": [
+        "MessageSerializer"
+      ],
+      "members": {
+        "__init__": "(self, encoder=...)"
+      }
+    },
+    "ByFieldMessageDeserializer": {
+      "bases": [
+        "MessageDeserializer"
+      ],
+      "members": {
+        "__init__": "(self, message_class, decoder=...)"
+      }
+    },
+    "ByFieldMessageSerializer": {
+      "bases": [
+        "MessageSerializer"
+      ],
+      "members": {
+        "__init__": "(self, encoder=...)"
+      }
+    },
+    "InvalidMessage": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "InvalidSerializerConfiguration": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "MessageDeserializer": {
+      "bases": [],
+      "members": {
+        "__init__": "(self, message_class, decoder=...)"
+      }
+    },
+    "MessageSerializer": {
+      "bases": [],
+      "members": {
+        "__init__": "(self, encoder=...)"
+      }
+    },
+    "SerialisedData": "TypeVar",
+    "decode_bytes": "(b)",
+    "json_encode": "(obj, indent=None, sort_keys=True, **options)",
+    "sanity_check_metadata": "(message_class, metadata)"
+  },
+  "lightbus.transports": {
+    "DebugEventTransport": {
+      "bases": [
+        "EventTransport",
+        "Transport"
+      ],
+      "members": {
+        "__init__": "(self)",
+        "acknowledge": "async (self, *event_messages)",
+        "close": "async (self)",
+        "consume": "(self, listen_for, listener_name, **kwargs)",
+        "from_config": "(cls, config)",
+        "history": "(self, api_name, event_name, start=None, stop=None, start_inclusive=True)",
+        "open": "async (self)",
+        "send_event": "async (self, event_message, options)"
+      }
+    },
+    "DebugResultTransport": {
+      "bases": [
+        "ResultTransport",
+        "Transport"
+      ],
+      "members": {
+        "close": "async (self)",
+        "from_config": "(cls, config)",
+        "get_return_path": "async (self, rpc_message)",
+        "open": "async (self)",
+        "receive_result": "async (self, rpc_message, return_path, options)",
+        "send_result": "async (self, rpc_message, result_message, return_path)"
+      }
+    },
+    "DebugRpcTransport": {
+      "bases": [
+        "RpcTransport",
+        "Transport"
+      ],
+      "members": {
+        "call_rpc": "async (self, rpc_message, options)",
+        "close": "async (self)",
+        "consume_rpcs": "async (self, apis)",
+        "from_config": "(cls, config)",
+        "open": "async (self)"
+      }
+    },
+    "DebugSchemaTransport": {
+      "bases": [
+        "SchemaTransport",
+        "Transport"
+      ],
+      "members": {
+        "__init__": "(self)",
+        "close": "async (self)",
+        "from_config": "(cls, config)",
+        "load": "async (self)",
+        "open": "async (self)",
+        "ping": "async (self, api_name, schema, ttl_seconds)",
+        "store": "async (self, api_name, schema, ttl_seconds)"
+      }
+    },
+    "EventTransport": {
+      "bases": [
+        "Transport"
+      ],
+      "members": {
+        "__init__": "(self, serializer=..., deserializer=...)",
+        "acknowledge": "async (self, *event_messages)",
+        "close": "async (self)",
+        "consume": "async (self, listen_for, listener_name, **kwargs)",
+        "from_config": "(cls, config)",
+        "history": "async (self, api_name, event_name, start=None, stop=None, start_inclusive=True)",
+        "open": "async (self)",
+        "send_event": "async (self, event_message, options)"
+      }
+    },
+    "RedisEventTransport": {
+      "bases": [
+        "RedisTransportMixin",
+        "EventTransport",
+        "Transport"
+      ],
+      "members": {
+        "__init__": "(self, redis_pool=None, *, service_name, consumer_name, url=None, serializer=..., deserializer=..., connection_parameters=<frozendict {'maxsize': 100}>, batch_size=10, reclaim_batch_size=None, acknowledgement_timeout=60, reclaim_interval=60, max_stream_length=100000, stream_use=<StreamUse.PER_API: 'per_api'>, consumption_restart_delay=5, consumer_ttl=2592000)",
+        "acknowledge": "async (self, *event_messages)",
+        "close": "async (self)",
+        "connection_manager": "async (self)",
+        "consume": "(self, listen_for, listener_name, error_queue, since='$', forever=True)",
+        "from_config": "(cls, config, service_name=None, consumer_name=None, url='redis://127.0.0.1:6379/0', connection_parameters=<frozendict {'maxsize': 100}>, batch_size=10, reclaim_batch_size=None, serializer='lightbus.serializers.ByFieldMessageSerializer', deserializer='lightbus.serializers.ByFieldMessageDeserializer', acknowledgement_timeout=60, reclaim_interval=None, max_stream_length=100000, stream_use=<StreamUse.PER_API: 'per_api'>, consumption_restart_delay=5, consumer_ttl=2592000)",
+        "history": "(self, api_name, event_name, start=None, stop=None, start_inclusive=True, batch_size=100)",
+        "lag": "async (self, api_name, event_name, listener_name, include_pending=True, max_count=100)",
+        "open": "async (self)",
+        "send_event": "async (self, event_message, options)",
+        "set_redis_pool": "(self, redis_pool, url=None, connection_parameters=<frozendict {}>)"
+      }
+    },
+    "RedisResultTransport": {
+      "bases": [
+        "RedisTransportMixin",
+        "ResultTransport",
+        "Transport"
+      ],
+      "members": {
+        "__init__": "(self, *, redis_pool=None, url=None, serializer=..., deserializer=..., connection_parameters=<frozendict {'maxsize': 100}>, result_ttl=60, rpc_timeout=5)",
+        "close": "async (self)",
+        "connection_manager": "async (self)",
+        "from_config": "(cls, config, url='redis://127.0.0.1:6379/0', serializer='lightbus.serializers.BlobMessageSerializer', deserializer='lightbus.serializers.BlobMessageDeserializer', connection_parameters=<frozendict {'maxsize': 100}>, result_ttl=60, rpc_timeout=5)",
+        "get_return_path": "async (self, rpc_message)",
+        "open": "async (self)",
+        "receive_result": "async (self, rpc_message, return_path, options)",
+        "send_result": "async (self, rpc_message, result_message, return_path)",
+        "set_redis_pool": "(self, redis_pool, url=None, connection_parameters=<frozendict {}>)"
+      }
+    },
+    "RedisRpcTransport": {
+      "bases": [
+        "RedisTransportMixin",
+        "RpcTransport",
+        "Transport"
+      ],
+      "members": {
+        "__init__": "(self, *, redis_pool=None, url=None, serializer=..., deserializer=..., connection_parameters=<frozendict {'maxsize': 100}>, batch_size=10, rpc_timeout=5, rpc_retry_delay=1, consumption_restart_delay=5)",
+        "call_rpc": "async (self, rpc_message, options)",
+        "close": "async (self)",
+        "connection_manager": "async (self)",
+        "consume_rpcs": "async (self, apis)",
+        "from_config": "(cls, config, url='redis://127.0.0.1:6379/0', connection_parameters=<frozendict {'maxsize': 100}>, batch_size=10, serializer='lightbus.serializers.BlobMessageSerializer', deserializer='lightbus.serializers.BlobMessageDeserializer', rpc_timeout=5, rpc_retry_delay=1, consumption_restart_delay=5)",
+        "open": "async (self)",
+        "set_redis_pool": "(self, redis_pool, url=None, connection_parameters=<frozendict {}>)"
+      }
+    },
+    "RedisSchemaTransport": {
+      "bases": [
+        "RedisTransportMixin",
+        "SchemaTransport",
+        "Transport"
+      ],
+      "members": {
+        "__init__": "(self, *, redis_pool=None, url='redis://127.0.0.1:6379/0', connection_parameters=<frozendict {}>)",
+        "close": "async (self)",
+        "connection_manager": "async (self)",
+        "from_config": "(cls, config, url='redis://127.0.0.1:6379/0', connection_parameters=<frozendict {}>)",
+        "load": "async (self)",
+        "open": "async (self)",
+        "ping": "async (self, api_name, schema, ttl_seconds)",
+        "schema_key": "(self, api_name)",
+        "schema_set_key": "(self)",
+        "set_redis_pool": "(self, redis_pool, url=None, connection_parameters=<frozendict {}>)",
+        "store": "async (self, api_name, schema, ttl_seconds)"
+      }
+    },
+    "ResultTransport": {
+      "bases": [
+        "Transport"
+      ],
+      "members": {
+        "close": "async (self)",
+        "from_config": "(cls, config)",
+        "get_return_path": "async (self, rpc_message)",
+        "open": "async (self)",
+        "receive_result": "async (self, rpc_message, return_path, options)",
+        "send_result": "async (self, rpc_message, result_message, return_path)"
+      }
+    },
+    "RpcTransport": {
+      "bases": [
+        "Transport"
+      ],
+      "members": {
+        "call_rpc": "async (self, rpc_message, options)",
+        "close": "async (self)",
+        "consume_rpcs": "async (self, apis)",
+        "from_config": "(cls, config)",
+        "open": "async (self)"
+      }
+    },
+    "SchemaTransport": {
+      "bases": [
+        "Transport"
+      ],
+      "members": {
+        "close": "async (self)",
+        "from_config": "(cls, config)",
+        "load": "async (self)",
+        "open": "async (self)",
+        "ping": "async (self, api_name, schema, ttl_seconds)",
+        "store": "async (self, api_name, schema, ttl_seconds)"
+      }
+    },
+    "Transport": {
+      "bases": [],
+      "members": {
+        "close": "async (self)",
+        "from_config": "(cls, config)",
+        "open": "async (self)"
+      }
+    }
+  },
+  "lightbus.transports.base": {
+    "Api": {
+      "bases": [],
+      "members": {
+        "get_event": "(self, name)"
+      }
+    },
+    "ByFieldMessageDeserializer": {
+      "bases": [
+        "MessageDeserializer"
+      ],
+      "members": {
+        "__init__": "(self, message_class, decoder=...)"
+      }
+    },
+    "ByFieldMessageSerializer": {
+      "bases": [
+        "MessageSerializer"
+      ],
+      "members": {
+        "__init__": "(self, encoder=...)"
+      }
+    },
+    "EventMessage": {
+      "bases": [
+        "Message"
+      ],
+      "members": {
+        "__init__": "(self, *, api_name, event_name, kwargs=None, version=1, id='', native_id=None)",
+        "canonical_name": "property",
+        "from_dict": "(cls, metadata, kwargs, **extra)",
+        "get_kwargs": "(self)",
+        "get_metadata": "(self)"
+      }
+    },
+    "EventTransport": {
+      "bases": [
+        "Transport"
+      ],
+      "members": {
+        "__init__": "(self, serializer=..., deserializer=...)",
+        "acknowledge": "async (self, *event_messages)",
+        "close": "async (self)",
+        "consume": "async (self, listen_for, listener_name, **kwargs)",
+        "from_config": "(cls, config)",
+        "history": "async (self, api_name, event_name, start=None, stop=None, start_inclusive=True)",
+        "open": "async (self)",
+        "send_event": "async (self, event_message, options)"
+      }
+    },
+    "NothingToListenFor": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "ResultMessage": {
+      "bases": [
+        "Message"
+      ],
+      "members": {
+        "__init__": "(self, *, result, api_name, procedure_name, rpc_message_id, id='', error=False, trace=None, native_id=None)",
+        "from_dict": "(cls, metadata, kwargs, **extra)",
+        "get_kwargs": "(self)",
+        "get_metadata": "(self)"
+      }
+    },
+    "ResultTransport": {
+      "bases": [
+        "Transport"
+      ],
+      "members": {
+        "close": "async (self)",
+        "from_config": "(cls, config)",
+        "get_return_path": "async (self, rpc_message)",
+        "open": "async (self)",
+        "receive_result": "async (self, rpc_message, return_path, options)",
+        "send_result": "async (self, rpc_message, result_message, return_path)"
+      }
+    },
+    "RpcMessage": {
+      "bases": [
+        "Message"
+      ],
+      "members": {
+        "__init__": "(self, *, api_name, procedure_name, kwargs=None, return_path=None, id='', native_id=None)",
+        "canonical_name": "property",
+        "from_dict": "(cls, metadata, kwargs, **extra)",
+        "get_kwargs": "(self)",
+        "get_metadata": "(self)"
+      }
+    },
+    "RpcTransport": {
+      "bases": [
+        "Transport"
+      ],
+      "members": {
+        "call_rpc": "async (self, rpc_message, options)",
+        "close": "async (self)",
+        "consume_rpcs": "async (self, apis)",
+        "from_config": "(cls, config)",
+        "open": "async (self)"
+      }
+    },
+    "SchemaTransport": {
+      "bases": [
+        "Transport"
+      ],
+      "members": {
+        "close": "async (self)",
+        "from_config": "(cls, config)",
+        "load": "async (self)",
+        "open": "async (self)",
+        "ping": "async (self, api_name, schema, ttl_seconds)",
+        "store": "async (self, api_name, schema, ttl_seconds)"
+      }
+    },
+    "T": "TypeVar",
+    "Transport": {
+      "bases": [],
+      "members": {
+        "close": "async (self)",
+        "from_config": "(cls, config)",
+        "open": "async (self)"
+      }
+    },
+    "TransportMetaclass": {
+      "bases": [],
+      "members": {}
+    },
+    "make_from_config_structure": "(class_name, from_config_method, extra_parameters=())"
+  },
+  "lightbus.transports.redis": {
+    "RedisEventMessage": {
+      "bases": [
+        "EventMessage",
+        "Message"
+      ],
+      "members": {
+        "__init__": "(self, *, stream, native_id, consumer_group, **kwargs)",
+        "canonical_name": "property",
+        "datetime": "property",
+        "from_dict": "(cls, metadata, kwargs, **extra)",
+        "get_kwargs": "(self)",
+        "get_metadata": "(self)"
+      }
+    },
+    "RedisEventTransport": {
+      "bases": [
+        "RedisTransportMixin",
+        "EventTransport",
+        "Transport"
+      ],
+      "members": {
+        "__init__": "(self, redis_pool=None, *, service_name, consumer_name, url=None, serializer=..., deserializer=..., connection_parameters=<frozendict {'maxsize': 100}>, batch_size=10, reclaim_batch_size=None, acknowledgement_timeout=60, reclaim_interval=60, max_stream_length=100000, stream_use=<StreamUse.PER_API: 'per_api'>, consumption_restart_delay=5, consumer_ttl=2592000)",
+        "acknowledge": "async (self, *event_messages)",
+        "close": "async (self)",
+        "connection_manager": "async (self)",
+        "consume": "(self, listen_for, listener_name, error_queue, since='$', forever=True)",
+        "from_config": "(cls, config, service_name=None, consumer_name=None, url='redis://127.0.0.1:6379/0', connection_parameters=<frozendict {'maxsize': 100}>, batch_size=10, reclaim_batch_size=None, serializer='lightbus.serializers.ByFieldMessageSerializer', deserializer='lightbus.serializers.ByFieldMessageDeserializer', acknowledgement_timeout=60, reclaim_interval=None, max_stream_length=100000, stream_use=<StreamUse.PER_API: 'per_api'>, consumption_restart_delay=5, consumer_ttl=2592000)",
+        "history": "(self, api_name, event_name, start=None, stop=None, start_inclusive=True, batch_size=100)",
+        "lag": "async (self, api_name, event_name, listener_name, include_pending=True, max_count=100)",
+        "open": "async (self)",
+        "send_event": "async (self, event_message, options)",
+        "set_redis_pool": "(self, redis_pool, url=None, connection_parameters=<frozendict {}>)"
+      }
+    },
+    "RedisResultTransport": {
+      "bases": [
+        "RedisTransportMixin",
+        "ResultTransport",
+        "Transport"
+      ],
+      "members": {
+        "__init__": "(self, *, redis_pool=None, url=None, serializer=..., deserializer=..., connection_parameters=<frozendict {'maxsize': 100}>, result_ttl=60, rpc_timeout=5)",
+        "close": "async (self)",
+        "connection_manager": "async (self)",
+        "from_config": "(cls, config, url='redis://127.0.0.1:6379/0', serializer='lightbus.serializers.BlobMessageSerializer', deserializer='lightbus.serializers.BlobMessageDeserializer', connection_parameters=<frozendict {'maxsize': 100}>, result_ttl=60, rpc_timeout=5)",
+        "get_return_path": "async (self, rpc_message)",
+        "open": "async (self)",
+        "receive_result": "async (self, rpc_message, return_path, options)",
+        "send_result": "async (self, rpc_message, result_message, return_path)",
+        "set_redis_pool": "(self, redis_pool, url=None, connection_parameters=<frozendict {}>)"
+      }
+    },
+    "RedisRpcTransport": {
+      "bases": [
+        "RedisTransportMixin",
+        "RpcTransport",
+        "Transport"
+      ],
+      "members": {
+        "__init__": "(self, *, redis_pool=None, url=None, serializer=..., deserializer=..., connection_parameters=<frozendict {'maxsize': 100}>, batch_size=10, rpc_timeout=5, rpc_retry_delay=1, consumption_restart_delay=5)",
+        "call_rpc": "async (self, rpc_message, options)",
+        "close": "async (self)",
+        "connection_manager": "async (self)",
+        "consume_rpcs": "async (self, apis)",
+        "from_config": "(cls, config, url='redis://127.0.0.1:6379/0', connection_parameters=<frozendict {'maxsize': 100}>, batch_size=10, serializer='lightbus.serializers.BlobMessageSerializer', deserializer='lightbus.serializers.BlobMessageDeserializer', rpc_timeout=5, rpc_retry_delay=1, consumption_restart_delay=5)",
+        "open": "async (self)",
+        "set_redis_pool": "(self, redis_pool, url=None, connection_parameters=<frozendict {}>)"
+      }
+    },
+    "RedisSchemaTransport": {
+      "bases": [
+        "RedisTransportMixin",
+        "SchemaTransport",
+        "Transport"
+      ],
+      "members": {
+        "__init__": "(self, *, redis_pool=None, url='redis://127.0.0.1:6379/0', connection_parameters=<frozendict {}>)",
+        "close": "async (self)",
+        "connection_manager": "async (self)",
+        "from_config": "(cls, config, url='redis://127.0.0.1:6379/0', connection_parameters=<frozendict {}>)",
+        "load": "async (self)",
+        "open": "async (self)",
+        "ping": "async (self, api_name, schema, ttl_seconds)",
+        "schema_key": "(self, api_name)",
+        "schema_set_key": "(self)",
+        "set_redis_pool": "(self, redis_pool, url=None, connection_parameters=<frozendict {}>)",
+        "store": "async (self, api_name, schema, ttl_seconds)"
+      }
+    }
+  },
+  "lightbus.transports.redis.utilities": {
+    "EventMessage": {
+      "bases": [
+        "Message"
+      ],
+      "members": {
+        "__init__": "(self, *, api_name, event_name, kwargs=None, version=1, id='', native_id=None)",
+        "canonical_name": "property",
+        "from_dict": "(cls, metadata, kwargs, **extra)",
+        "get_kwargs": "(self)",
+        "get_metadata": "(self)"
+      }
+    },
+    "InvalidRedisPool": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "LightbusException": {
+      "bases": [
+        "Exception"
+      ],
+      "members": {}
+    },
+    "RedisEventMessage": {
+      "bases": [
+        "EventMessage",
+        "Message"
+      ],
+      "members": {
+        "__init__": "(self, *, stream, native_id, consumer_group, **kwargs)",
+        "canonical_name": "property",
+        "datetime": "property",
+        "from_dict": "(cls, metadata, kwargs, **extra)",
+        "get_kwargs": "(self)",
+        "get_metadata": "(self)"
+      }
+    },
+    "RedisTransportMixin": {
+      "bases": [],
+      "members": {
+        "close": "async (self)",
+        "connection_manager": "async (self)",
+        "set_redis_pool": "(self, redis_pool, url=None, connection_parameters=<frozendict {}>)"
+      }
+    },
+    "TransportIsClosed": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "datetime_to_redis_steam_id": "(dt)",
+    "frozendict": {
+      "bases": [],
+      "members": {
+        "__init__": "(self, *args, **kwargs)",
+        "copy": "(self, **add_or_replace)"
+      }
+    },
+    "normalise_since_value": "(since)",
+    "redis_steam_id_to_datetime": "(message_id)",
+    "redis_stream_id_add_one": "(message_id)",
+    "redis_stream_id_subtract_one": "(message_id)",
+    "retry_on_redis_connection_failure": "async (fn, *, args=(), retry_delay, action, timeout=None)"
+  },
+  "lightbus.utilities.async_tools": {
+    "CannotBlockHere": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "LightbusShutdownInProgress": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "block": "(coroutine, loop=None, *, timeout=None)",
+    "call_every": "async (*, callback, timedelta, also_run_immediately)",
+    "call_on_schedule": "async (callback, schedule, also_run_immediately)",
+    "cancel": "async (*tasks)",
+    "cancel_and_log_exceptions": "async (*tasks)",
+    "get_event_loop": "()",
+    "run_user_provided_callable": "async (callable_, args, kwargs, type_name)"
+  },
+  "lightbus.utilities.casting": {
+    "H": "TypeVar",
+    "T": "TypeVar",
+    "V": "TypeVar",
+    "cast_or_warning": "(type_, value)",
+    "cast_to_hint": "(value, hint)",
+    "cast_to_signature": "(parameters, callable)",
+    "frozendict": {
+      "bases": [],
+      "members": {
+        "__init__": "(self, *args, **kwargs)",
+        "copy": "(self, **add_or_replace)"
+      }
+    },
+    "is_optional": "(hint)",
+    "isinstance_safe": "(value, type_)",
+    "issubclass_safe": "(value, type_)",
+    "parse_hint": "(hint)",
+    "type_is_dataclass": "(t)",
+    "type_is_namedtuple": "(t)"
+  },
+  "lightbus.utilities.deforming": {
+    "DeformError": {
+      "bases": [
+        "LightbusException",
+        "Exception"
+      ],
+      "members": {}
+    },
+    "deform_to_bus": "(value)",
+    "frozendict": {
+      "bases": [],
+      "members": {
+        "__init__": "(self, *args, **kwargs)",
+        "copy": "(self, **add_or_replace)"
+      }
+    },
+    "is_dataclass": "(v)",
+    "is_namedtuple": "(v)",
+    "isinstance_safe": "(value, type_)"
+  },
+  "lightbus.utilities.django": {
+    "uses_django_db": "(f)"
+  },
+  "lightbus.utilities.testing": {
+    "BusMocker": {
+      "bases": [],
+      "members": {
+        "__init__": "(self, bus, require_mocking=True)"
+      }
+    },
+    "BusPath": {
+      "bases": [],
+      "members": {
+        "__init__": "(self, name, *, parent, client)",
+        "ancestors": "(self, include_self=False)",
+        "api_name": "property",
+        "call": "(self, *args, bus_options=None, **kwargs)",
+        "call_async": "async (self, *args, bus_options=None, **kwargs)",
+        "fire": "(self, *args, bus_options=None, **kwargs)",
+        "fire_async": "async (self, *args, bus_options=None, **kwargs)",
+        "fully_qualified_name": "property",
+        "listen": "(self, listener, *, listener_name, bus_options=None, on_error=<OnError.SHUTDOWN: 'shutdown'>)",
+        "parameter_schema": "property",
+        "response_schema": "property",
+        "schema": "property",
+        "validate_parameters": "(self, parameters)",
+        "validate_response": "(self, response)"
+      }
+    },
+    "Config": {
+      "bases": [],
+      "members": {
+        "__init__": "(self, root_config)",
+        "api": "(self, api_name=None)",
+        "apis": "(self)",
+        "bus": "(self)",
+        "default": "(cls)",
+        "load_dict": "(cls, config, set_defaults=True)",
+        "load_file": "(cls, file_path)",
+        "load_json": "(cls, json)",
+        "load_yaml": "(cls, yaml)",
+        "plugin": "(self, plugin_name)"
+      }
+    },
+    "EventMessage": {
+      "bases": [
+        "Message"
+      ],
+      "members": {
+        "__init__": "(self, *, api_name, event_name, kwargs=None, version=1, id='', native_id=None)",
+        "canonical_name": "property",
+        "from_dict": "(cls, metadata, kwargs, **extra)",
+        "get_kwargs": "(self)",
+        "get_metadata": "(self)"
+      }
+    },
+    "EventTransport": {
+      "bases": [
+        "Transport"
+      ],
+      "members": {
+        "__init__": "(self, serializer=..., deserializer=...)",
+        "acknowledge": "async (self, *event_messages)",
+        "close": "async (self)",
+        "consume": "async (self, listen_for, listener_name, **kwargs)",
+        "from_config": "(cls, config)",
+        "history": "async (self, api_name, event_name, start=None, stop=None, start_inclusive=True)",
+        "open": "async (self)",
+        "send_event": "async (self, event_message, options)"
+      }
+    },
+    "MockResult": {
+      "bases": [],
+      "members": {
+        "__init__": "(self, mock_responses, mock_events)",
+        "assertEventFired": "(self, full_event_name, *, times=None)",
+        "assertEventNotFired": "(self, full_event_name)",
+        "assertRpcCalled": "(self, full_rpc_name, *, times=None)",
+        "assertRpcNotCalled": "(self, full_rpc_name)",
+        "assert_event_not_fired": "(self, full_event_name)",
+        "assert_events_fired": "(self, full_event_name, *, times=None)",
+        "assert_rpc_called": "(self, full_rpc_name, *, times=None)",
+        "assert_rpc_not_called": "(self, full_rpc_name)",
+        "eventNamesFired": "property",
+        "event_names_fired": "property",
+        "getEventMessages": "(self, full_event_name=None)",
+        "getRpcMessages": "(self, full_rpc_name=None)",
+        "get_event_messages": "(self, full_event_name=None)",
+        "get_rpc_messages": "(self, full_rpc_name=None)",
+        "mockEventFiring": "(self, full_event_name)",
+        "mockRpcCall": "(self, full_rpc_name, result=None, **rpc_result_message_kwargs)",
+        "mock_event_firing": "(self, full_event_name)",
+        "mock_rpc_call": "(self, full_rpc_name, result=None, **rpc_result_message_kwargs)",
+        "rpcNamesCalled": "property",
+        "rpc_names_called": "property"
+      }
+    },
+    "ResultMessage": {
+      "bases": [
+        "Message"
+      ],
+      "members": {
+        "__init__": "(self, *, result, api_name, procedure_name, rpc_message_id, id='', error=False, trace=None, native_id=None)",
+        "from_dict": "(cls, metadata, kwargs, **extra)",
+        "get_kwargs": "(self)",
+        "get_metadata": "(self)"
+      }
+    },
+    "ResultTransport": {
+      "bases": [
+        "Transport"
+      ],
+      "members": {
+        "close": "async (self)",
+        "from_config": "(cls, config)",
+        "get_return_path": "async (self, rpc_message)",
+        "open": "async (self)",
+        "receive_result": "async (self, rpc_message, return_path, options)",
+        "send_result": "async (self, rpc_message, result_message, return_path)"
+      }
+    },
+    "RpcMessage": {
+      "bases": [
+        "Message"
+      ],
+      "members": {
+        "__init__": "(self, *, api_name, procedure_name, kwargs=None, return_path=None, id='', native_id=None)",
+        "canonical_name": "property",
+        "from_dict": "(cls, metadata, kwargs, **extra)",
+        "get_kwargs": "(self)",
+        "get_metadata": "(self)"
+      }
+    },
+    "RpcTransport": {
+      "bases": [
+        "Transport"
+      ],
+      "members": {
+        "call_rpc": "async (self, rpc_message, options)",
+        "close": "async (self)",
+        "consume_rpcs": "async (self, apis)",
+        "from_config": "(cls, config)",
+        "open": "async (self)"
+      }
+    },
+    "SchemaTransport": {
+      "bases": [
+        "Transport"
+      ],
+      "members": {
+        "close": "async (self)",
+        "from_config": "(cls, config)",
+        "load": "async (self)",
+        "open": "async (self)",
+        "ping": "async (self, api_name, schema, ttl_seconds)",
+        "store": "async (self, api_name, schema, ttl_seconds)"
+      }
+    },
+    "T": "TypeVar",
+    "TransportRegistry": {
+      "bases": [],
+      "members": {
+        "__init__": "(self)",
+        "get_all_event_transports": "(self)",
+        "get_all_result_transports": "(self)",
+        "get_all_rpc_transports": "(self)",
+        "get_all_transports": "(self)",
+        "get_event_transport": "(self, api_name, default=<class 'lightbus.transports.registry.Empty'>)",
+        "get_event_transports": "(self, api_names)",
+        "get_result_transport": "(self, api_name, default=<class 'lightbus.transports.registry.Empty'>)",
+        "get_rpc_transport": "(self, api_name, default=<class 'lightbus.transports.registry.Empty'>)",
+        "get_rpc_transports": "(self, api_names)",
+        "get_schema_transport": "(self, default=<class 'lightbus.transports.registry.Empty'>)",
+        "has_event_transport": "(self, api_name)",
+        "has_result_transport": "(self, api_name)",
+        "has_rpc_transport": "(self, api_name)",
+        "has_schema_transport": "(self)",
+        "load_config": "(self, config)",
+        "set_event_transport": "(self, api_name, transport_class, transport_config, config)",
+        "set_result_transport": "(self, api_name, transport_class, transport_config, config)",
+        "set_rpc_transport": "(self, api_name, transport_class, transport_config, config)",
+        "set_schema_transport": "(self, transport_class, transport_config, config)"
+      }
+    },
+    "bus_mocker": {
+      "bases": [],
+      "members": {
+        "__init__": "(self, bus, require_mocking=True)"
+      }
+    },
+    "make_test_event_transport": "(mock_events, mock_results)",
+    "make_test_result_transport": "(mock_responses)",
+    "make_test_rpc_transport": "(mock_results)",
+    "make_test_schema_transport": "()"
+  }
+}

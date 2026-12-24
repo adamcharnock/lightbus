@@ -86,10 +86,19 @@ You can also query on more complex **[JSON path](https://goessner.net/articles/J
 lightbus inspect --json-path address.city=London
 ```
 
+Besides `=` you can use `!=`, `<`, `>`, `<=` and `>=`. Quote these, as `<` and `>` have a meaning
+for your shell:
+
+```
+lightbus inspect --json-path "order_id>=100"
+```
+
 ## Cache
 
-This command will maintain an cache of fetched messages in `~/.lightbus/`. This will 
+This command will maintain a cache of fetched messages in `~/.lightbus/`. This will 
 speed up subsequent executions and reduce the load on the bus.
+
+The cache holds the full contents of the events, and is only removed if you delete it.
 
 ## Option reference
 
@@ -105,7 +114,7 @@ usage: lightbus inspect [-h] [--json-path JSON_SEARCH]
                         [--process-name PROCESS_NAME] [--config FILE]
                         [--log-level LOG_LEVEL]
 
-optional arguments:
+options:
   -h, --help            show this help message and exit
 
 Inspect command arguments:

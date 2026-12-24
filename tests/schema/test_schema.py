@@ -2,11 +2,12 @@ import asyncio
 import json
 from enum import Enum
 from pathlib import Path
-from typing import NamedTuple, Optional
+from typing import List, NamedTuple, Optional
 
 import jsonschema
 import os
 import pytest
+from referencing.exceptions import Unresolvable
 
 from lightbus import Event, Api, Parameter, Schema, RedisSchemaTransport
 from lightbus.exceptions import InvalidApiForSchemaCreation, SchemaNotFound, ValidationError
@@ -133,7 +134,7 @@ async def test_add_api(loop, schema, redis_client):
 
     await schema.add_api(TestApi())
     assert await redis_client.exists("schemas")
-    assert await redis_client.smembers("schemas") == [b"my.test_api"]
+    assert await redis_client.smembers("schemas") == {b"my.test_api"}
 
 
 @pytest.mark.asyncio
@@ -141,7 +142,7 @@ async def test_store(loop, schema, redis_client):
     schema.local_schemas["my.test_api"] = {"foo": "bar"}
     await schema.save_to_bus()
     assert await redis_client.exists("schemas")
-    assert await redis_client.smembers("schemas") == [b"my.test_api"]
+    assert await redis_client.smembers("schemas") == {b"my.test_api"}
     assert json.loads(await redis_client.get("schema:my.test_api")) == {"foo": "bar"}
 
 
@@ -157,10 +158,10 @@ async def test_monitor_store(loop, schema, redis_client):
 
     monitor_task = asyncio.ensure_future(schema.monitor(interval=0.1))
 
-    assert await redis_client.smembers("schemas") == []
+    assert await redis_client.smembers("schemas") == set()
     await schema.add_api(TestApi())
     await asyncio.sleep(0.2)
-    assert await redis_client.smembers("schemas") == [b"my.test_api"]
+    assert await redis_client.smembers("schemas") == {b"my.test_api"}
 
     await cancel(monitor_task)
 
@@ -170,11 +171,11 @@ async def test_monitor_load(loop, schema, redis_client):
     """Check the monitor will load new data from redis"""
     monitor_task = asyncio.ensure_future(schema.monitor(interval=0.1))
 
-    assert await redis_client.smembers("schemas") == []
+    assert await redis_client.smembers("schemas") == set()
     await redis_client.sadd("schemas", "my.test_api")
     await redis_client.set("schemas:my.test_api", '{"foo": "bar"}')
     await asyncio.sleep(0.2)
-    assert await redis_client.smembers("schemas") == [b"my.test_api"]
+    assert await redis_client.smembers("schemas") == {b"my.test_api"}
     assert json.loads(await redis_client.get("schemas:my.test_api")) == {"foo": "bar"}
 
     await cancel(monitor_task)
@@ -252,6 +253,19 @@ async def test_load_local_file_path(tmp_file, schema):
 
     await schema.load_from_bus()
     assert schema.remote_schemas == {}
+
+
+@pytest.mark.asyncio
+async def test_schemas_from_files_are_not_stored(tmp_file, schema, redis_client):
+    tmp_file.write('{"other.api": {"events": {}, "rpcs": {}}}')
+    tmp_file.flush()
+    schema.load_local(tmp_file.name)
+
+    await schema.save_to_bus()
+    monitor = asyncio.ensure_future(schema.monitor(interval=0.01))
+    await asyncio.sleep(0.1)
+    await cancel(monitor)
+    assert await redis_client.keys("*") == []
 
 
 @pytest.mark.asyncio
@@ -464,6 +478,55 @@ async def test_parameter_validation_error_bad_structure(schema):
 
     # Error message gives some sensible hints
     assert "internal structure" in str(ex_info.value)
+
+
+@pytest.mark.asyncio
+async def test_validation_error_in_a_list(schema):
+    class ListApi(Api):
+        my_event = Event([Parameter("ids", List[int])])
+
+        class Meta:
+            name = "my.list_api"
+
+        def my_proc(self) -> List[int]:
+            pass
+
+    await schema.add_api(ListApi())
+    with pytest.raises(ValidationError) as ex_info:
+        schema.validate_parameters("my.list_api", "my_event", {"ids": [1, "x"]})
+    assert "<root>.ids.1" in str(ex_info.value)
+
+    with pytest.raises(ValidationError) as ex_info:
+        schema.validate_response("my.list_api", "my_proc", [1, "x"])
+    assert "<root>.1" in str(ex_info.value)
+
+
+@pytest.mark.asyncio
+async def test_references_in_schemas(schema):
+    """They may be to the schema itself, or to a standard schema"""
+    schema.local_schemas["my.api"] = {
+        "rpcs": {},
+        "events": {
+            "my_event": {
+                "parameters": {
+                    "$schema": "http://json-schema.org/draft-07/schema#",
+                    "definitions": {"id": {"type": "integer"}},
+                    "properties": {
+                        "id": {"$ref": "#/definitions/id"},
+                        "schema": {"$ref": "http://json-schema.org/draft-07/schema#"},
+                        "other": {"$ref": "http://127.0.0.1:1/other"},
+                    },
+                }
+            }
+        },
+    }
+    schema.validate_parameters("my.api", "my_event", {"id": 1, "schema": {"type": "integer"}})
+    with pytest.raises(ValidationError):
+        schema.validate_parameters("my.api", "my_event", {"id": "x"})
+    with pytest.raises(ValidationError):
+        schema.validate_parameters("my.api", "my_event", {"schema": {"type": 1}})
+    with pytest.raises(Unresolvable):
+        schema.validate_parameters("my.api", "my_event", {"other": 1})
 
 
 @pytest.mark.asyncio

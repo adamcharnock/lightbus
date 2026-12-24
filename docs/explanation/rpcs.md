@@ -4,7 +4,7 @@ A remote procedure call is where you call a procedure available on the bus.
 The sequence of events is:
 
 * You call the RPC, `bus.auth.check_password()`
-* An autoratitive process for the `auth` API handles the request and sends the response.
+* An authoritative process for the `auth` API handles the request and sends the response.
 * You receive the result
 
 ---
@@ -17,7 +17,9 @@ Remote Procedure Calls are useful when:
 You can perform an RPC as follows:
 
 ```python3
-support_case = bus.support.case.get(pk=123)
+from bus import bus
+
+support_case = bus.support.case.get(id=123)
 ```
 
 RPCs do not provide a *fire and forget* mode of operation.
@@ -25,8 +27,11 @@ Consider using [events] if you need this feature.
 
 ## At most once semantics
 
-Remote procedure calls will be processed at most once. In some situations the call will 
-never be processed, in which case the client will raise a `LigutbusTimeout` exception. 
+Remote procedure calls will be processed at most once. Lightbus sends each call once, and does not repeat it.
+
+If no result arrives in time, the client will raise a `LightbusTimeout` exception. The call may have been
+processed even so, for example if the worker took too long, or if the result was lost. Keep this in mind
+before you call again.
 
 ## Considerations
 

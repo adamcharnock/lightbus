@@ -2,6 +2,7 @@
 
 import logging
 import random
+import re
 
 logger = logging.getLogger(__name__)
 
@@ -209,3 +210,9 @@ def generate_human_friendly_name():
     return "{}-{}-{}".format(
         random.choice(_adjectives), random.choice(_nouns), random.randint(0, 999)
     )
+
+
+def without_password(text: str) -> str:
+    """Remove the user name and password from any URLs in the text"""
+    text = re.sub(r"(\w+://)[^\s'\"]*@", r"\1", text)
+    return re.sub(r"([?&]password=)[^\s'\"&]*", r"\1***", text)

@@ -41,7 +41,7 @@ usage: lightbus dumpschema [-h] [--out FILE_OR_DIRECTORY] [--bus BUS_MODULE]
                            [--process-name PROCESS_NAME] [--config FILE]
                            [--log-level LOG_LEVEL]
 
-optional arguments:
+options:
   -h, --help            show this help message and exit
 
 Dump config schema command arguments:

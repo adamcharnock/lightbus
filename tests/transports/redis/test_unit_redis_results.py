@@ -13,9 +13,8 @@ pytestmark = pytest.mark.unit
 @pytest.mark.asyncio
 async def test_connection_manager(redis_result_transport):
     """Does get_redis() provide a working redis connection"""
-    connection_manager = await redis_result_transport.connection_manager()
-    with await connection_manager as redis:
-        assert await redis.info()
+    redis = await redis_result_transport.connection_manager()
+    assert await redis.info()
 
 
 @pytest.mark.asyncio
@@ -65,10 +64,9 @@ async def test_send_result(redis_result_transport: RedisResultTransport, redis_c
 
 @pytest.mark.asyncio
 async def test_receive_result(redis_result_transport: RedisResultTransport, redis_client):
-
-    redis_client.lpush(
-        key="my.api.my_proc:result:e1821498-e57c-11e7-af9d-7831c1c3936e",
-        value=json.dumps(
+    await redis_client.lpush(
+        "my.api.my_proc:result:e1821498-e57c-11e7-af9d-7831c1c3936e",
+        json.dumps(
             {
                 "metadata": {"rpc_message_id": "123abc", "error": False, "id": "123"},
                 "kwargs": {"result": "All done! 😎"},
@@ -94,9 +92,9 @@ async def test_receive_result(redis_result_transport: RedisResultTransport, redi
 
 
 @pytest.mark.asyncio
-async def test_from_config(redis_client):
-    await redis_client.select(5)
-    host, port = redis_client.address
+async def test_from_config(create_redis_client, redis_server_config):
+    redis_client = await create_redis_client(db=5)
+    host, port = redis_server_config["address"]
     transport = RedisResultTransport.from_config(
         url=f"redis://127.0.0.1:{port}/5",
         connection_parameters=dict(maxsize=123),
@@ -105,13 +103,14 @@ async def test_from_config(redis_client):
         deserializer="lightbus.serializers.ByFieldMessageDeserializer",
         config=None,
     )
-    with await transport.connection_manager() as transport_client:
-        assert transport_client.connection.address == ("127.0.0.1", port)
-        assert transport_client.connection.db == 5
-        await transport_client.set("x", 1)
-        assert await redis_client.get("x")
+    transport_client = await transport.connection_manager()
+    connection_kwargs = transport_client.connection_pool.connection_kwargs
+    assert (connection_kwargs["host"], connection_kwargs["port"]) == ("127.0.0.1", port)
+    assert connection_kwargs["db"] == 5
+    await transport_client.set("x", 1)
+    assert await redis_client.get("x")
 
-    assert transport._redis_pool.connection.maxsize == 123
+    assert transport._redis_pool.connection_pool.max_connections == 123
     assert isinstance(transport.serializer, ByFieldMessageSerializer)
     assert isinstance(transport.deserializer, ByFieldMessageDeserializer)
     await transport.close()

@@ -1,16 +1,20 @@
 import asyncio
 import logging
+import threading
 from datetime import timedelta
-from functools import wraps
-from inspect import iscoroutinefunction
 from typing import List, Tuple, Coroutine, Union, Sequence, TYPE_CHECKING, Callable
 
-from lightbus.client.utilities import queue_exception_checker, Error, ErrorQueueType, OnError
+from lightbus.client.utilities import (
+    queue_exception_checker,
+    start_worker_task,
+    Error,
+    ErrorQueueType,
+    OnError,
+)
 from lightbus.exceptions import (
     InvalidSchedule,
     BusAlreadyClosed,
     UnsupportedUse,
-    AsyncFunctionOrMethodRequired,
 )
 from lightbus.log import LBullets
 from lightbus.utilities.async_tools import (
@@ -20,10 +24,12 @@ from lightbus.utilities.async_tools import (
     call_every,
     call_on_schedule,
     cancel_and_log_exceptions,
-    delayed_startup,
+    of_this_loop,
+    shutdown_thread_pool_executors,
 )
 from lightbus.utilities.features import Feature, ALL_FEATURES
 from lightbus.utilities.frozendict import frozendict
+from lightbus.utilities.worker_tasks import WorkerTask
 
 if TYPE_CHECKING:
     # pylint: disable=unused-import,cyclic-import
@@ -44,32 +50,6 @@ __all__ = ["BusClient"]
 logger = logging.getLogger(__name__)
 
 
-def raise_queued_errors(fn):
-    """Decorator to raise any errors which have appeared on the bus' error_queue during execution
-
-    There are two situations in which we can categorise errors:
-
-        1. Errors which occur from a user directly accessing the bus.
-           For example, calling an RPC or firing an event
-        2. Errors which occur within background tasks which are running as
-           part of the Lightbus worker
-
-    This decorator handles the former. The BusClient's error_monitor() handles the second
-    """
-    if not iscoroutinefunction(fn):
-        raise AsyncFunctionOrMethodRequired(
-            "@raise_queued_errors can only be used on async methods"
-        )
-
-    @wraps(fn)
-    async def _wrapped(self: "BusClient", *args, **kwargs):
-        result = await fn(self, *args, **kwargs)
-        await self.raise_errors()
-        return result
-
-    return _wrapped
-
-
 class BusClient:
     """Provides a the lower level interface for accessing the bus
 
@@ -77,6 +57,8 @@ class BusClient:
     but does allow for more control in some situations.
 
     All functionality in `BusPath` is provided by `BusClient`.
+
+    All threads use the same client. Each event loop has its own connections, see `TransportPool`.
     """
 
     def __init__(
@@ -104,77 +86,121 @@ class BusClient:
         self.transport_registry = transport_registry
         self.error_queue = error_queue
 
-        # Coroutines added via schedule/every/add_background_task which should be started up
-        # once the worker starts
+        # Coroutines added via schedule/every, and via add_background_task, which should be started
+        # up once the worker starts
+        self._scheduled_coroutines = []
         self._background_coroutines = []
         # Tasks produced from the values in self._background_coroutines. Will be closed on bus shutdown
         self._background_tasks = []
 
         self.features: List[Union[Feature, str]] = []
-        self.set_features(ALL_FEATURES)
+        self.set_features(features)
 
         self.exit_code = 0
-        self._closed = False
-        self._worker_tasks = set()
-        self._lazy_load_complete = False
-
-        # Used to detect if the event monitor is running
-        self._error_monitor_lock = asyncio.Lock()
+        self._this_thread = threading.local()
+        # Tasks which run until the worker stops, besides those of the event and RPC clients
+        self._worker_tasks: List[WorkerTask] = []
+        self._error_monitor_task = None
+        # Called at once after an error, while the worker may still have to finish its work
+        self._on_error: Callable = lambda: None
+        self._is_starting = False
+        self._is_started = False
+        # The names of the APIs which have been added to the schema
+        self._apis_in_schema = set()
 
     def close(self):
-        """Close the bus client
+        """Close the bus client for the current thread
 
-        This will cancel all tasks and close all transports/connections
+        This will cancel all tasks and close all transports/connections of this thread. Other
+        threads can still use the client.
         """
         block(self.close_async())
 
     async def close_async(self):
         """Async version of close()"""
-        if self._closed:
+        if getattr(self._this_thread, "closed", False):
             raise BusAlreadyClosed()
 
-        await cancel_and_log_exceptions(*self._background_tasks)
+        # If another thread runs the worker, then this thread leaves it alone
+        runs_worker = bool(of_this_loop(self._worker_tasks))
+        await self._stop_worker_tasks()
+        await cancel_and_log_exceptions(*of_this_loop(self._background_tasks))
 
         await self.event_client.close()
         await self.rpc_result_client.close()
         await self.schema.close()
 
-        while not self.error_queue.empty():
-            logger.error(self.error_queue.get_nowait())
+        if runs_worker or not self._worker_tasks:
+            while not self.error_queue.empty():
+                error = self.error_queue.get_nowait()
+                if error.should_show_error():
+                    logger.error(error)
 
-        self._closed = True
+        self._this_thread.closed = True
+
+    def disable_proxy(self):
+        """Does nothing. All threads use the same client, there is no proxy any more."""
 
     @property
     def loop(self):
         return get_event_loop()
 
     def run_forever(self):
-        block(self.start_worker())
+        """Run the worker until something stops it
 
-        self._actually_run_forever()
-        logger.debug("Main thread event loop was stopped")
+        This is a signal, `request_shutdown()`, or an error
+        """
+        try:
+            self._is_starting = True
+            try:
+                block(self._start_unless_stopped())
+            finally:
+                self._is_starting = False
 
-        # Close down the worker
-        logger.debug("Stopping worker")
-        block(self.stop_worker())
+            if not self._error_monitor_task.done():
+                self._actually_run_forever()
+            logger.debug("Main thread event loop was stopped")
 
-        # Close down the client
+            block(self.stop_worker())
+        except Exception:
+            if not self.exit_code:
+                # Nobody has reported an error yet
+                self._on_error()
+            block(self._stop_worker_tasks())
+            self._close_after_worker()
+            raise
+
+        self._close_after_worker()
+        return self.exit_code
+
+    async def _start_unless_stopped(self):
+        """Start the worker, but do not wait for the end of the start if it has to stop already"""
+        self._start_error_monitor()
+        start = WorkerTask(self.start_worker())
+        await asyncio.wait(
+            {start.task, self._error_monitor_task}, return_when=asyncio.FIRST_COMPLETED
+        )
+        if not start.task.done():
+            await start.stop()
+        if not start.task.cancelled():
+            start.task.result()
+
+    def _close_after_worker(self):
         logger.debug("Closing bus")
+        shutdown_thread_pool_executors()
         block(self.close_async())
 
-        return self.exit_code
+    def _start_error_monitor(self):
+        if not self._error_monitor_task:
+            self._error_monitor_task = asyncio.ensure_future(self.error_monitor())
 
     async def start_worker(self):
         """Worker startup procedure"""
         # Ensure an event loop exists
         get_event_loop()
 
-        self._worker_tasks = set()
-
         # Start monitoring for errors on the error queue
-        error_monitor_task = asyncio.ensure_future(self.error_monitor())
-        self._error_monitor_task = error_monitor_task
-        self._worker_tasks.add(self._error_monitor_task)
+        self._start_error_monitor()
 
         # Features setup & logging
         if not self.api_registry.all() and Feature.RPCS in self.features:
@@ -204,17 +230,14 @@ class BusClient:
         )
 
         # Push all registered APIs into the global schema
-        for api in self.api_registry.all():
-            await self.schema.add_api(api)
+        await self._add_apis_to_schema()
 
         # We're running as a worker now (e.g. lightbus run), so
         # do the lazy loading immediately
         await self.lazy_load_now()
 
         # Setup schema monitoring
-        monitor_task = asyncio.ensure_future(
-            queue_exception_checker(self.schema.monitor(), self.error_queue)
-        )
+        self._start_worker_task(self.schema.monitor(), name="the task which renews the schema")
 
         logger.info("Executing before_worker_start & on_start hooks...")
         await self.hook_registry.execute("before_worker_start")
@@ -222,11 +245,7 @@ class BusClient:
 
         # Setup RPC consumption
         if Feature.RPCS in self.features:
-            consume_rpc_task = asyncio.ensure_future(
-                queue_exception_checker(self.consume_rpcs(), self.error_queue)
-            )
-        else:
-            consume_rpc_task = None
+            await self.consume_rpcs()
 
         # Start off any registered event listeners
         if Feature.EVENTS in self.features:
@@ -234,27 +253,43 @@ class BusClient:
 
         # Start off any background tasks
         if Feature.TASKS in self.features:
+            for coroutine in self._scheduled_coroutines:
+                self._worker_tasks.append(
+                    WorkerTask(queue_exception_checker(coroutine, self.error_queue))
+                )
             for coroutine in self._background_coroutines:
-                # Delay calling of the co-routing to allow Lightbus' internals
-                # to start up. Not ideal, but sufficient for now.
-                coroutine = delayed_startup(coroutine, delay=1)
-                coroutine = queue_exception_checker(coroutine, self.error_queue)
-
-                task = asyncio.ensure_future(coroutine)
+                task = asyncio.ensure_future(queue_exception_checker(coroutine, self.error_queue))
                 self._background_tasks.append(task)
 
-        self._worker_tasks.add(consume_rpc_task)
-        self._worker_tasks.add(monitor_task)
+        self._is_started = True
+
+    def _start_worker_task(self, coroutine: Coroutine, name: str):
+        self._worker_tasks.append(start_worker_task(coroutine, self.error_queue, name))
 
     async def stop_worker(self):
+        """Finish the work in hand, and run the hooks for stopping
+
+        The connections stay open until `close()`, because the hooks can use the bus.
+        """
         logger.debug("Stopping worker")
+        await self._stop_worker_tasks()
 
-        # Cancel the tasks we created above
-        await cancel(*self._worker_tasks)
+        if self._is_started:
+            self._is_started = False
+            logger.info("Executing after_worker_stopped & on_stop hooks...")
+            await self.hook_registry.execute("after_worker_stopped")
+            logger.info("Execution of after_worker_stopped & on_stop hooks was successful")
 
-        logger.info("Executing after_worker_stopped & on_stop hooks...")
-        await self.hook_registry.execute("after_worker_stopped")
-        logger.info("Execution of after_worker_stopped & on_stop hooks was successful")
+    async def _stop_worker_tasks(self):
+        """Take no more work, and wait for the work in hand"""
+        if self._error_monitor_task and of_this_loop([self._error_monitor_task]):
+            await cancel(self._error_monitor_task)
+            self._error_monitor_task = None
+        await asyncio.gather(
+            self.event_client.stop(),
+            self.rpc_result_client.stop(),
+            *(task.stop() for task in of_this_loop(self._worker_tasks)),
+        )
 
     def _actually_run_forever(self):  # pragma: no cover
         """Simply start the loop running forever
@@ -263,39 +298,24 @@ class BusClient:
         """
         self.loop.run_forever()
 
-    async def raise_errors(self):
-        # If the error monitor is running then just return, as that means we are
-        # running as a worker and so can rely on the error monitor to pickup the
-        # errors which an happen in the various background tasks
-        if self._error_monitor_lock.locked():
-            return
-
-        # Check queue for errors
-        try:
-            error: Error = self.error_queue.get_nowait()
-        except asyncio.QueueEmpty:
-            # No errors, everything ok
-            return
-        else:
-            # If there is an error then raise it
-            raise error.value
-
     async def error_monitor(self):
-        async with self._error_monitor_lock:
-            error: Error = await self.error_queue.get()
-            logger.debug(f"Bus client event monitor detected an error, will shutdown.")
+        error: Error = await self.error_queue.get()
+        logger.debug(f"Bus client event monitor detected an error, will shutdown.")
 
-            if error.should_show_error():
-                logger.error(str(error))
-            else:
-                logger.info(error.value)
+        if error.should_show_error():
+            logger.error(str(error))
+            self._on_error()
+        else:
+            logger.info(error.value)
 
-            self.exit_code = error.exit_code
-            self.stop_loop()
+        self.exit_code = error.exit_code
+        self.stop_loop()
 
     def stop_loop(self):
         logger.debug("Stopping event loop")
-        self.loop.stop()
+        # During the start, run_forever() waits for the end of the error monitor instead
+        if not self._is_starting:
+            self.loop.stop()
 
     def request_shutdown(self):
         logger.debug("Requesting Lightbus shutdown")
@@ -320,41 +340,30 @@ class BusClient:
         (or perform them at a known point). In which case you can call this
         method to execute them immediately.
         """
-        if self._lazy_load_complete:
-            return
-
-        # 1. Load the schema
-        logger.debug("Loading schema...")
+        is_first_time = not self.schema.is_loaded
         await self.schema.ensure_loaded_from_bus()
+        await self._add_apis_to_schema()
 
-        logger.info(
-            LBullets(
-                "Loaded the following remote schemas ({})".format(len(self.schema.remote_schemas)),
-                items=self.schema.remote_schemas.keys(),
-            )
-        )
+        if is_first_time:
+            for kind, schemas in (
+                ("remote", self.schema.remote_schemas),
+                ("local", self.schema.local_schemas),
+            ):
+                logger.info(
+                    LBullets(
+                        f"Loaded the following {kind} schemas ({len(schemas)})",
+                        items=list(schemas),
+                    )
+                )
 
-        # 2. Ensure the schema transport is loaded (other transports will be
-        #    loaded as the need arises, but we need schema information from the get-go)
-        await self.schema.ensure_loaded_from_bus()
-
-        # 3. Add any local APIs to the schema
+    async def _add_apis_to_schema(self):
         for api in self.api_registry.all():
-            await self.schema.add_api(api)
-
-        logger.info(
-            LBullets(
-                "Loaded the following local schemas ({})".format(len(self.schema.remote_schemas)),
-                items=self.schema.local_schemas.keys(),
-            )
-        )
-
-        # 4. Done
-        self._lazy_load_complete = True
+            if api.meta.name not in self._apis_in_schema:
+                await self.schema.add_api(api)
+                self._apis_in_schema.add(api.meta.name)
 
     # RPCs
 
-    @raise_queued_errors
     async def consume_rpcs(self, apis: List["Api"] = None):
         """Start a background task to consume RPCs
 
@@ -363,7 +372,6 @@ class BusClient:
         """
         return await self.rpc_result_client.consume_rpcs(apis)
 
-    @raise_queued_errors
     async def call_rpc_remote(
         self, api_name: str, name: str, kwargs: dict = frozendict(), options: dict = frozendict()
     ):
@@ -378,7 +386,6 @@ class BusClient:
 
     # Events
 
-    @raise_queued_errors
     async def fire_event(
         self, api_name, name, kwargs: dict = None, options: dict = None
     ) -> "EventMessage":
@@ -402,7 +409,11 @@ class BusClient:
         Wraps `listen_for_events()`
         """
         self.listen_for_events(
-            [(api_name, name)], listener, listener_name=listener_name, options=options or {}
+            [(api_name, name)],
+            listener,
+            listener_name=listener_name,
+            options=options or {},
+            on_error=on_error,
         )
 
     def listen_for_events(
@@ -635,7 +646,7 @@ class BusClient:
             coroutine = call_every(  # pylint: assignment-from-no-return
                 callback=f, timedelta=td, also_run_immediately=also_run_immediately
             )
-            self.add_background_task(coroutine)
+            self._scheduled_coroutines.append(coroutine)
             return f
 
         return wrapper
@@ -666,7 +677,7 @@ class BusClient:
             coroutine = call_on_schedule(
                 callback=f, schedule=schedule, also_run_immediately=also_run_immediately
             )
-            self.add_background_task(coroutine)
+            self._scheduled_coroutines.append(coroutine)
             return f
 
         return wrapper

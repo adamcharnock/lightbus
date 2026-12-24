@@ -1,15 +1,16 @@
 import asyncio
 import logging
 import time
-from typing import Mapping, Sequence, TYPE_CHECKING
+from typing import Mapping, Optional, Sequence, TYPE_CHECKING
 
-from lightbus_vendored.aioredis import PipelineError, ConnectionClosedError, ReplyError
-from lightbus_vendored.aioredis.util import decode
+from redis import BusyLoadingError, RedisError
+from redis import ConnectionError as RedisConnectionError, TimeoutError as RedisTimeoutError
 
 from lightbus.transports.base import RpcTransport, RpcMessage, Api
 from lightbus.exceptions import TransportIsClosed
 from lightbus.log import LBullets, L, Bold
 from lightbus.serializers import BlobMessageSerializer, BlobMessageDeserializer
+from lightbus.transports.redis.connection import MAX_BLOCK_TIME, RESPONSE_TIMEOUT
 from lightbus.transports.redis.utilities import (
     RedisTransportMixin,
     retry_on_redis_connection_failure,
@@ -17,6 +18,7 @@ from lightbus.transports.redis.utilities import (
 from lightbus.utilities.frozendict import frozendict
 from lightbus.utilities.human import human_time
 from lightbus.utilities.importing import import_from_string
+from lightbus.utilities.worker_tasks import finish_before_stop, take_what_arrives
 
 if TYPE_CHECKING:
     # pylint: disable=unused-import,cyclic-import
@@ -84,6 +86,7 @@ class RedisRpcTransport(RedisTransportMixin, RpcTransport):
             connection_parameters=connection_parameters,
             batch_size=batch_size,
             rpc_timeout=rpc_timeout,
+            rpc_retry_delay=rpc_retry_delay,
             consumption_restart_delay=consumption_restart_delay,
         )
 
@@ -105,9 +108,11 @@ class RedisRpcTransport(RedisTransportMixin, RpcTransport):
         for try_number in range(3, 0, -1):
             last_try = try_number == 1
             try:
-                await self._call_rpc(rpc_message, queue_key, expiry_key)
+                await self._call_rpc(
+                    rpc_message, queue_key, expiry_key, timeout=options.get("timeout")
+                )
                 break
-            except (PipelineError, ConnectionClosedError, ConnectionResetError) as e:
+            except (RedisError, ConnectionResetError) as e:
                 if not last_try:
                     logger.debug(
                         f"Retrying sending of message. Will retry {try_number} more times. "
@@ -126,17 +131,29 @@ class RedisRpcTransport(RedisTransportMixin, RpcTransport):
             )
         )
 
-    async def _call_rpc(self, rpc_message: RpcMessage, queue_key, expiry_key):
-        with await self.connection_manager() as redis:
-            p = redis.pipeline()
-            p.rpush(key=queue_key, value=self.serializer(rpc_message))
-            p.set(expiry_key, 1)
-            # TODO: Ditch this somehow. We kind of need the ApiConfig here, but a transports can be
-            #       used for multiple APIs. So we could pass it in for each use of the transports,
-            #       but even then it doesn't work for the event listening. This is because an event listener
-            #       can span multiple APIs
-            p.expire(expiry_key, timeout=self.rpc_timeout)
+    async def _call_rpc(
+        self, rpc_message: RpcMessage, queue_key: str, expiry_key: str, timeout: Optional[float]
+    ):
+        """Send the call. An error means that no worker can have received it."""
+        redis = await self.connection_manager()
+        p = redis.pipeline(transaction=False)
+        # Workers ignore a call without this key. So it comes first, and lasts for as long as the
+        # caller waits.
+        expires_after = max(self.rpc_timeout, timeout or 0)
+        p.set(expiry_key, 1, px=int(expires_after * 1000))
+        p.rpush(queue_key, self.serializer(rpc_message))
+        # Connect in a separate step, to know whether something may have been sent when it fails
+        p.connection = await redis.connection_pool.get_connection("PIPELINE")
+        try:
             await p.execute()
+        except BusyLoadingError:
+            raise
+        except (ConnectionError, RedisConnectionError, RedisTimeoutError) as e:
+            # Do not send it again, as it would be executed twice if it has arrived
+            logger.warning(
+                f"Connection lost while calling {rpc_message.canonical_name}. The call may have"
+                f" arrived, so will wait for the result. ({e!r})"
+            )
 
     async def consume_rpcs(self, apis: Sequence[Api]) -> Sequence[RpcMessage]:
         """Consume RPCs for the given APIs"""
@@ -162,38 +179,37 @@ class RedisRpcTransport(RedisTransportMixin, RpcTransport):
             )
         )
 
-        with await self.connection_manager() as redis:
-            try:
-                try:
-                    stream, data = await redis.blpop(*queue_keys)
-                except RuntimeError:
-                    # For some reason aio-redis likes to eat the CancelledError and
-                    # turn it into a Runtime error:
-                    # https://github.com/aio-libs/aioredis/blob/9f5964/aioredis/connection.py#L184
-                    raise asyncio.CancelledError(
-                        "aio-redis task was cancelled and decided it should be a RuntimeError"
-                    )
-            except asyncio.CancelledError:
-                # We need to manually close the connection here otherwise the aioredis
-                # pool will emit warnings saying that this connection still has pending
-                # commands (i.e. the above blocking pop)
-                logger.debug("Closing redis connection")
-                redis.close()
-                raise
+        redis = await self.connection_for_worker()
+        popped = await take_what_arrives(redis.blpop(queue_keys, timeout=MAX_BLOCK_TIME))
+        if not popped:
+            return []
 
-            stream = decode(stream, "utf8")
-            rpc_message = self.deserializer(data)
-            expiry_key = f"rpc_expiry_key:{rpc_message.id}"
-            key_deleted = await redis.delete(expiry_key)
-
-            if not key_deleted:
-                return []
-
-            logger.debug(
-                LBullets(
-                    L("⬅ Received RPC message on stream {}", Bold(stream)),
-                    items=dict(**rpc_message.get_metadata(), kwargs=rpc_message.get_kwargs()),
-                )
+        stream, data = popped
+        stream = stream.decode("utf8")
+        rpc_message = self.deserializer(data)
+        expiry_key = f"rpc_expiry_key:{rpc_message.id}"
+        # Nobody else has the call now, so do not drop it if the connection is lost here
+        with finish_before_stop():
+            key_deleted = await retry_on_redis_connection_failure(
+                fn=redis.delete,
+                args=[expiry_key],
+                retry_delay=self.consumption_restart_delay,
+                action="consuming RPCs",
+                timeout=RESPONSE_TIMEOUT,
             )
 
-            return [rpc_message]
+        if not key_deleted:
+            logger.warning(
+                f"Ignored a call of {rpc_message.canonical_name}, because its caller has given up"
+                " waiting"
+            )
+            return []
+
+        logger.debug(
+            LBullets(
+                L("⬅ Received RPC message on stream {}", Bold(stream)),
+                items=dict(**rpc_message.get_metadata(), kwargs=rpc_message.get_kwargs()),
+            )
+        )
+
+        return [rpc_message]

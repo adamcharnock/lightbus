@@ -10,6 +10,8 @@ You can provide typing information for Remote Procedure Calls using
 regular Python type hinting:
 
 ```python3
+import lightbus
+
 class AuthApi(lightbus.Api):
 
     class Meta:
@@ -43,25 +45,48 @@ class AuthApi(Api):
     user_created = Event(parameters=('username', 'email', 'is_admin'))
 
     # WITH types
-    user_created = Event(parameters=(
+    user_updated = Event(parameters=(
         Parameter('username', str),
         Parameter('new_email', str),
         Parameter('is_admin', bool, default=False),
     ))
+
+    class Meta:
+        name = 'auth'
 ```
 
 This will:
 
 * Ensure the received `username` parameter is a string
 * Ensure the received `new_email` parameter is a string
-* Ensure the received `is_admin` parameter is a boolean.
-  If omitted, `False` will be used.
+* Ensure the received `is_admin` parameter is a boolean, if there is one
+
+The default makes `is_admin` optional, and is shown in the schema. **It is not filled in.** If the event is
+fired without `is_admin`, listeners do not get this parameter. So they need a default too:
+
+```python3
+def handle_user_updated(event, username, new_email, is_admin=False):
+    ...
+```
+
+`Optional[...]` allows the value `None`, but does not make a parameter optional. For
+this, also add `default=None`.
 
 This behaviour can be configured via the [`validate` configuration option](configuration.md#api-config).
 
+## Type hints which are not checked
+
+* **`X | None` on Python 3.10 to 3.13.** Lightbus neither checks nor converts values with a type hint such as
+  `str | None` or `int | str`. Use `Optional[str]` or `Union[int, str]` instead. Python 3.14 has no such problem.
+* **`from __future__ import annotations`.** In a module with this import, the type hints of RPCs are missing in the
+  schema. So parameters and results are not checked, but values are still converted. Do not use
+  this import in modules which define APIs or a `__to_bus__` method. The parameters of events are not affected.
+
+Values for a `Union` of several types are checked, but not converted.
+
 ## Data structures
 
-In additional to built in types, Lightbus can derive typing information from
+In addition to built-in types, Lightbus can derive typing information from
 the following data structures:
 
 * Named Tuples
@@ -70,7 +95,7 @@ the following data structures:
 
 For each of these data structures Lightbus will:
 
-* Encode values as JSON objects (i.e. dictionaries)
+* Encode values as JSON objects (i.e. dictionaries), or as whatever `__to_bus__` returns
 * Use the structure's type hints in generating the JSON schema...
 * ... and therefore validate incoming/outgoing objects against this schema
 
@@ -129,8 +154,8 @@ class AuthApi(Api):
 
 Lightbus can also work with classes of any type provided that:
 
-1. The class defines a `__from_bus__(self, value)` class method, which returns an instance of the class.
-   If `value` is a dict, it will be best-effort cased to the class' type annotations before `__from_bus__` 
+1. The class defines a `__from_bus__(cls, value)` class method, which returns an instance of the class.
+   If `value` is a dict, it will be best-effort cast to the class' type annotations before `__from_bus__` 
    is invoked.
 2. The class defines a `__to_bus__(self)` method which both annotates its return type, and returns a value 
    suitable for serialising on the bus.

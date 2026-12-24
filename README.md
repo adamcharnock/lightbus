@@ -1,6 +1,5 @@
 # What is Lightbus?
 
-[![Codacy Badge](https://api.codacy.com/project/badge/Coverage/f5e5fd4eeb57462b80e2a99e957b7baa)](https://app.codacy.com/gh/adamcharnock/lightbus/dashboard)
 [![Contributor Covenant](https://img.shields.io/badge/Contributor%20Covenant-v2.0%20adopted-ff69b4.svg)](https://lightbus.org/reference/code-of-conduct/)
 
 Lightbus allows your backend processes to communicate, run background
@@ -24,6 +23,8 @@ helpful error messages.
 For example, a naïve authentication API:
 
 ``` python3
+from lightbus import Api, Event
+
 class AuthApi(Api):
     user_registered = Event(parameters=('username', 'email'))
 
@@ -65,9 +66,10 @@ def send_signup_email(event_message,
     )
 
 @bus.client.on_start()
-def bus_start(client):
+def on_start(**kwargs):
     bus.auth.user_registered.listen(
-        send_signup_email
+        send_signup_email,
+        listener_name="send_signup_email"
     )
 ```
 

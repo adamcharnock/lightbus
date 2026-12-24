@@ -1,4 +1,5 @@
 """Plugin to broadcast Lightbus' state on the internal.state API"""
+
 from datetime import datetime
 from typing import Coroutine, TYPE_CHECKING
 
@@ -131,8 +132,7 @@ class MetricsPlugin(LightbusPlugin):
         )
 
     def send_event(self, client: "lightbus.client.BusClient", event_name_, **kwargs) -> Coroutine:
-        """Send an event to the bus
-        """
+        """Send an event to the bus"""
         kwargs.setdefault("timestamp", datetime.utcnow().timestamp())
         kwargs.setdefault("service_name", self.service_name)
         kwargs.setdefault("process_name", self.process_name)

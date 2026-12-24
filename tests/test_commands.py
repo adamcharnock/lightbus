@@ -31,54 +31,46 @@ def test_commands_run_clean_shutdown(run_lightbus_command, make_test_bus_module)
         'bus.foo.bar.listen(handler, listener_name="test")\n'
     )
     p = run_lightbus_command(
-        "run", "--bus", make_test_bus_module(code), env={"LIGHTBUS_MODULE": ""}
+        "run",
+        "--bus",
+        make_test_bus_module(code),
+        # Have Python tell us about connections which were not closed
+        env={"LIGHTBUS_MODULE": "", "PYTHONWARNINGS": "always::ResourceWarning"},
     )
     os.kill(p.pid, signal.SIGINT)
     time.sleep(0.5)
     logging_output = p.stderr.read().decode("utf8")
     print(logging_output)
-    assert (
-        "has pending commands" not in logging_output
-    ), "Lightbus didn't close its redis connections properly"
+    assert "unclosed" not in logging_output, "Lightbus didn't close its redis connections properly"
 
 
 def test_commands_shell(run_lightbus_command):
     run_lightbus_command("shell")
 
 
-def test_commands_dump_schema(run_lightbus_command):
-    try:
-        os.remove("/tmp/test_commands_dump_schema.json")
-    except FileNotFoundError:
-        pass
-
-    run_lightbus_command("dumpschema", "--out", "/tmp/test_commands_dump_schema.json")
+def test_commands_dump_schema(run_lightbus_command, tmp_path):
+    path = tmp_path / "schema.json"
+    run_lightbus_command("dumpschema", "--out", str(path))
     time.sleep(1)
 
-    with open("/tmp/test_commands_dump_schema.json", "r") as f:
+    with open(path) as f:
         assert len(f.read()) > 0
-    os.remove("/tmp/test_commands_dump_schema.json")
 
 
-def test_commands_dump_config_schema(run_lightbus_command):
-    try:
-        os.remove("/tmp/test_commands_dump_config_schema.json")
-    except FileNotFoundError:
-        pass
-
+def test_commands_dump_config_schema(run_lightbus_command, tmp_path):
+    path = tmp_path / "schema.json"
     run_lightbus_command(
         full_args=[
             "lightbus",
             "dumpconfigschema",
             "--out",
-            "/tmp/test_commands_dump_config_schema.json",
+            str(path),
         ]
     )
     time.sleep(1)
 
-    with open("/tmp/test_commands_dump_config_schema.json", "r") as f:
+    with open(path) as f:
         assert len(f.read()) > 0
-    os.remove("/tmp/test_commands_dump_config_schema.json")
 
 
 def test_commands_inspect_simple(run_lightbus_command, debug_config_file):
@@ -113,11 +105,6 @@ def test_commands_inspect_follow(run_lightbus_command, debug_config_file):
 
 
 def test_commands_version(run_lightbus_command):
-    try:
-        os.remove("/tmp/test_commands_dump_config_schema.json")
-    except FileNotFoundError:
-        pass
-
     process: Popen = run_lightbus_command(full_args=["lightbus", "version"])
     time.sleep(1)
     lines = process.stdout.readlines()

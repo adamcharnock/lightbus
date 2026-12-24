@@ -41,11 +41,11 @@ class ImageApi(lightbus.Api):
         name = 'image'
 
     def resize(self, url, width, height):
-        # This is a demo, so just return an animal picture of the correct size
-        return f'https://placeimg.com/{width}/{height}/animals?_={url}'
+        # This is a demo, so just return a random picture of the correct size
+        return f'https://picsum.photos/{width}/{height}?_={url}'
 
 bus = lightbus.create()
-bus.client.register_api(ImageApi)
+bus.client.register_api(ImageApi())
 ```
 
 There is no web interface for this service, so this is all we need.
@@ -66,7 +66,7 @@ class StoreApi(lightbus.Api):
         name = 'store'
 
 bus = lightbus.create()
-bus.client.register_api(StoreApi)
+bus.client.register_api(StoreApi())
 ```
 
 This API has a single event called ``page_viewed``. The store web interface will fire this
@@ -76,11 +76,10 @@ Our store web interface uses Flask and is a little longer:
 
 ```python3
 # File: ./store/web.py
-import lightbus
 from flask import Flask
 
 # Import our bus client
-from .bus import bus
+from bus import bus
 
 # Setup flask
 app = Flask(__name__)
@@ -120,7 +119,7 @@ def pet(pet_num):
     bus.store.page_viewed.fire(url=f'/pet/{pet_num}')
 
     html = f'<h1>Pet {pet_num}</h1>'
-    html = f'<img src="{resized_url}"><br />'
+    html += f'<img src="{resized_url}"><br />'
     return html
 ```
 
@@ -141,7 +140,7 @@ $ FLASK_APP=store/web.py flask run --port=5001
 ```
 
 Now open [127.0.0.1:5001] in your browser and
-you should see three animal pictures awaiting you. The URL for each
+you should see three pictures awaiting you. The URL for each
 image was fetched from the image resizing service.
 
 The flask web interface should also have some logging output akin to the following:
@@ -160,18 +159,18 @@ Next we will create the dashboard which will make use of the `store.page_viewed`
 The dashboard service will provide internal reporting in the form
 of page view statistics for the online store.
 
-There dashboard will need to both receive events and provide a web
+The dashboard will need to both receive events and provide a web
 interface. It will therefore need both a lightbus process and a
 web process.
 
-Fist we will start with the `bus.py` file:
+First we will start with the `bus.py` file:
 
 ```python3
 # File: ./dashboard/bus.py
 import json
 import lightbus
 
-bus = lightbus.client()
+bus = lightbus.create()
 page_views = {}
 
 def handle_page_view(event_message, url):
@@ -187,7 +186,10 @@ def handle_page_view(event_message, url):
 @bus.client.on_start()
 def on_start(**kwargs):
     # Called when lightbus starts up
-    bus.store.page_viewed.listen(handle_page_view)
+    bus.store.page_viewed.listen(
+        handle_page_view,
+        listener_name='handle_page_view'
+    )
 ```
 
 This is a simple listener for the `bus.store.page_viewed` event. This event is fired by the
@@ -213,7 +215,7 @@ app = Flask(__name__)
 @app.route('/')
 def home():
     html = '<h1>Dashboard</h1>\n'
-    html = '<p>Total store views</p>\n'
+    html += '<p>Total store views</p>\n'
 
     with open('/tmp/.dashboard.db.json', 'r') as f:
         page_views = json.load(f)

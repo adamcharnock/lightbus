@@ -1,4 +1,6 @@
 import inspect
+from dataclasses import MISSING
+from functools import cached_property
 from typing import Optional, Type, Union, Tuple, List, TypeVar
 
 
@@ -84,18 +86,23 @@ def parse_hint(hint: Type) -> Tuple[Type, Optional[List]]:
 
 
 def get_property_default(type_: Type, property_name: str) -> ...:
-    """ Get the default value for a property with name `property_name` on class `type_`"""
+    """Get the default value for a property with name `property_name` on class `type_`"""
     if issubclass_safe(type_, tuple):
         # namedtuple
         if hasattr(type_, "_field_defaults"):
             default = type_._field_defaults.get(property_name, inspect.Parameter.empty)
         else:
             default = inspect.Parameter.empty
+    elif type_is_dataclass(type_) and property_name in type_.__dataclass_fields__:
+        # With slots the class attribute is not the default
+        default = type_.__dataclass_fields__[property_name].default
+        if default is MISSING:
+            default = inspect.Parameter.empty
     else:
         # everything else
         default = getattr(type_, property_name, inspect.Parameter.empty)
 
-    if callable(default) or isinstance(default, property):
+    if callable(default) or isinstance(default, (property, cached_property)):
         default = inspect.Parameter.empty
 
     return default

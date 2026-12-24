@@ -6,7 +6,12 @@ from typing import List, Tuple, Callable, NamedTuple
 from lightbus.schema.schema import Parameter
 from lightbus.message import EventMessage
 from lightbus.client.subclients.base import BaseSubClient
-from lightbus.client.utilities import validate_event_or_rpc_name, queue_exception_checker, OnError
+from lightbus.client.utilities import (
+    validate_event_or_rpc_name,
+    queue_exception_checker,
+    start_worker_task,
+    OnError,
+)
 from lightbus.client.validator import validate_outgoing, validate_incoming
 from lightbus.exceptions import (
     UnknownApi,
@@ -17,17 +22,10 @@ from lightbus.exceptions import (
     DuplicateListenerName,
 )
 from lightbus.log import L, Bold
-from lightbus.client.commands import (
-    SendEventCommand,
-    AcknowledgeEventCommand,
-    ConsumeEventsCommand,
-    CloseCommand,
-)
-from lightbus.utilities.async_tools import run_user_provided_callable, cancel_and_log_exceptions
-from lightbus.utilities.internal_queue import InternalQueue
+from lightbus.transports.pool import TransportPool
 from lightbus.utilities.casting import cast_to_signature
 from lightbus.utilities.deforming import deform_to_bus
-from lightbus.utilities.singledispatch import singledispatchmethod
+from lightbus.utilities.worker_tasks import finish_before_stop, is_interrupted, is_stopping
 
 logger = logging.getLogger(__name__)
 
@@ -36,7 +34,6 @@ class EventClient(BaseSubClient):
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
         self._event_listeners: List[Listener] = []
-        self._event_listener_tasks = set()
         self._listeners_started = False
 
     async def fire_event(
@@ -106,7 +103,7 @@ class EventClient(BaseSubClient):
             api_name=api.meta.name, event_name=name, kwargs=kwargs, version=api.meta.version
         )
 
-        validate_outgoing(self.config, self.schema, event_message)
+        await self._validate(validate_outgoing, event_message)
 
         await self.hook_registry.execute("before_event_sent", event_message=event_message)
         logger.info(
@@ -117,7 +114,8 @@ class EventClient(BaseSubClient):
             )
         )
 
-        await self.producer.send(SendEventCommand(message=event_message, options=options)).wait()
+        event_transport = self.transport_registry.get_event_transport(api_name)
+        await event_transport.send_event(event_message=event_message, options=options)
 
         await self.hook_registry.execute("after_event_sent", event_message=event_message)
 
@@ -173,9 +171,8 @@ class EventClient(BaseSubClient):
                         return listener
         return None
 
-    async def _on_message(
-        self, event_message: EventMessage, listener: Callable, options: dict, on_error: OnError
-    ):
+    async def _on_message(self, event_message: EventMessage, listener: Callable, on_error: OnError):
+        """Handle an event. If this does not raise an error then the event can be acknowledged."""
         # TODO: Check events match those requested
         logger.info(
             L(
@@ -185,7 +182,7 @@ class EventClient(BaseSubClient):
             )
         )
 
-        validate_incoming(self.config, self.schema, event_message)
+        await self._validate(validate_incoming, event_message)
 
         await self.hook_registry.execute("before_event_execution", event_message=event_message)
 
@@ -203,11 +200,8 @@ class EventClient(BaseSubClient):
             # put any errors into Lightbus' error queue, and therefore
             # cause a shutdown
             await queue_exception_checker(
-                run_user_provided_callable(
-                    listener,
-                    args=[event_message],
-                    kwargs=parameters,
-                    type_name="listener",
+                self._run_handler(
+                    listener, args=[event_message], kwargs=parameters, type_name="listener"
                 ),
                 self.error_queue,
                 help=(
@@ -219,70 +213,85 @@ class EventClient(BaseSubClient):
             )
         elif on_error == on_error.ACKNOWLEDGE_AND_LOG:
             try:
-                await listener(event_message, **parameters)
+                await self._run_handler(
+                    listener, args=[event_message], kwargs=parameters, type_name="listener"
+                )
             except asyncio.CancelledError:
                 raise
             except Exception as e:
                 # Log here. Acknowledgement will follow in below
                 logger.exception(e)
 
-        # Acknowledge the successfully processed message
-        await self.producer.send(
-            AcknowledgeEventCommand(message=event_message, options=options)
-        ).wait()
-
-        await self.hook_registry.execute("after_event_execution", event_message=event_message)
-
     async def close(self):
-        await super().close()
-        await cancel_and_log_exceptions(*self._event_listener_tasks)
-        await self.producer.send(CloseCommand()).wait()
-
-        await self.consumer.close()
-        await self.producer.close()
-
-    @singledispatchmethod
-    async def handle(self, command):
-        raise NotImplementedError(f"Did not recognise command {command.__class__.__name__}")
+        await self.stop()
+        for event_transport in self.transport_registry.get_all_event_transports():
+            await event_transport.close()
 
     async def start_registered_listeners(self):
         """Start all listeners which have been previously registered via listen()"""
         self._listeners_started = True
         for listener in self._event_listeners:
-            await self._start_listener(listener)
+            self._start_listener(listener)
 
-    async def _start_listener(self, listener: "Listener"):
-        # Setting the maxsize to 1 ensures the transport cannot load
-        # messages faster than we can consume them
-        queue: InternalQueue[EventMessage] = InternalQueue(maxsize=1)
+    def _start_listener(self, listener: "Listener"):
+        event_transports = self.transport_registry.get_event_transports(
+            api_names=[api_name for api_name, _ in listener.events]
+        )
+        # A listener handles one event at a time, also if its events come from several transports
+        one_at_a_time = asyncio.Lock()
 
-        async def consume_events():
-            while True:
-                logger.debug("Event listener now waiting for event on the internal queue")
-                event_message = await queue.get()
-                logger.debug(
-                    "Event listener has now received an event on the internal queue, processing now"
+        for event_transport, api_names in event_transports.items():
+            events = [event for event in listener.events if event[0] in api_names]
+            self.worker_tasks.append(
+                start_worker_task(
+                    self._listen(listener, event_transport, events, one_at_a_time),
+                    self.error_queue,
+                    name=f"the listener '{listener.name}'",
                 )
-                await self._on_message(
-                    event_message=event_message,
-                    listener=listener.callable,
-                    options=listener.options,
-                    on_error=listener.on_error,
-                )
-                queue.task_done()
-
-        # Start the consume_events() consumer running
-        task = asyncio.ensure_future(queue_exception_checker(consume_events(), self.error_queue))
-        self._event_listener_tasks.add(task)
-
-        await self.producer.send(
-            ConsumeEventsCommand(
-                events=listener.events,
-                destination_queue=queue,
-                listener_name=listener.name,
-                options=listener.options,
             )
-        ).wait()
+
+    async def _listen(
+        self,
+        listener: "Listener",
+        event_transport: TransportPool,
+        events: List[Tuple[str, str]],
+        one_at_a_time: asyncio.Lock,
+    ):
+        # The next batch is only fetched once this one is done. That way events are handled in a
+        # more orderly fashion if there are several workers, and fewer have to be reclaimed after
+        # a crash.
+        batches = event_transport.consume(
+            listen_for=events,
+            listener_name=listener.name,
+            error_queue=self.error_queue,
+            **listener.options,
+        )
+        try:
+            async for event_messages in batches:
+                for event_message in event_messages:
+                    async with one_at_a_time:
+                        if is_stopping():
+                            return
+                        await self._handle(event_message, listener, event_transport)
+                if is_stopping():
+                    return
+        finally:
+            await batches.aclose()
+
+    async def _handle(
+        self, event_message: EventMessage, listener: "Listener", event_transport: TransportPool
+    ):
+        await self._on_message(
+            event_message=event_message, listener=listener.callable, on_error=listener.on_error
+        )
+        if is_interrupted():
+            # An async handler which caught the interruption. We cannot know what it has left
+            # undone, so the event has to be handled again.
+            return
+
+        with finish_before_stop():
+            await event_transport.acknowledge(event_message)
+        await self.hook_registry.execute("after_event_execution", event_message=event_message)
 
 
 class Listener(NamedTuple):

@@ -80,10 +80,13 @@ class BusPath:
         In contrast to __call__(), this method provides the ability to call
         with the additional `bus_options` argument.
         """
-        # Use a larger value of `rpc_timeout` because call_rpc_remote() should
-        # handle timeout
-        rpc_timeout = self.client.config.api(self.api_name).rpc_timeout * 1.5
-        return block(self.call_async(*args, **kwargs, bus_options=bus_options), timeout=rpc_timeout)
+        timeout = (bus_options or {}).get("timeout") or 0
+        timeout = max(timeout, self.client.config.api(self.api_name).rpc_timeout)
+        return block(
+            self.call_async(*args, **kwargs, bus_options=bus_options),
+            # Use a larger value because call_rpc_remote() should handle the timeout
+            timeout=timeout * 1.5,
+        )
 
     async def call_async(self, *args, bus_options=None, **kwargs):
         """Call this BusPath node as an RPC (asynchronous)"
@@ -209,4 +212,4 @@ class BusPath:
 
         See Also: https://lightbus.org/reference/schema/
         """
-        self.client.schema.validate_parameters(self.api_name, self.name, response)
+        self.client.schema.validate_response(self.api_name, self.name, response)

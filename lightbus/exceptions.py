@@ -192,6 +192,14 @@ class LightbusExit(LightbusException):
     pass
 
 
+class WorkerTaskEnded(LightbusException):
+    pass
+
+
+class HandlerWasCancelled(LightbusException):
+    pass
+
+
 class BusAlreadyClosed(LightbusException):
     pass
 

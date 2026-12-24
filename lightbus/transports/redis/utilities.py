@@ -1,18 +1,30 @@
 import asyncio
 import logging
+import random
+import time
 from datetime import datetime, timezone
 from typing import Optional, Mapping
 
-from lightbus_vendored import aioredis
-from lightbus_vendored.aioredis import Redis, ConnectionsPool, ReplyError, ConnectionClosedError
-
-from lightbus_vendored.aioredis.util import decode
+import redis
+from redis.asyncio import ConnectionPool, Redis
 
 from lightbus.transports.base import EventMessage
-from lightbus.exceptions import LightbusException, TransportIsClosed, LightbusShutdownInProgress
+from lightbus.exceptions import LightbusException, TransportIsClosed
+from lightbus.transports.redis.connection import (
+    RedisForWorker,
+    create_redis_client,
+    use_redis_pool,
+    wait_for_answer,
+)
 from lightbus.utilities.frozendict import frozendict
+from lightbus.utilities.human import without_password
+from lightbus.utilities.worker_tasks import is_stopping
 
 logger = logging.getLogger("lightbus.transports.redis")
+
+
+# An ID of a Redis stream is "<milliseconds>-<sequence>"
+MAX_SEQUENCE = 2**64 - 1
 
 
 def redis_stream_id_subtract_one(message_id):
@@ -27,7 +39,7 @@ def redis_stream_id_subtract_one(message_id):
         n = n - 1
     elif milliseconds > 0:
         milliseconds = milliseconds - 1
-        n = 9999
+        n = MAX_SEQUENCE
     else:
         # message_id is '0000000000000-0'. Subtracting one
         # from this is neither possible, desirable or useful.
@@ -58,14 +70,14 @@ def normalise_since_value(since):
 
 
 def redis_steam_id_to_datetime(message_id):
-    message_id = decode(message_id, "utf8")
+    if isinstance(message_id, bytes):
+        message_id = message_id.decode("utf8")
     milliseconds, seq = map(int, message_id.split("-"))
     # Treat the sequence value as additional microseconds to ensure correct sequencing
-    microseconds = (milliseconds % 1000 * 1000) + seq
-    dt = datetime.utcfromtimestamp(milliseconds // 1000).replace(
-        microsecond=microseconds, tzinfo=timezone.utc
+    microseconds = (milliseconds % 1000 * 1000) + min(seq, 999)
+    return datetime.fromtimestamp(milliseconds // 1000, tz=timezone.utc).replace(
+        microsecond=microseconds
     )
-    return dt
 
 
 def datetime_to_redis_steam_id(dt: datetime) -> str:
@@ -101,6 +113,7 @@ class RedisEventMessage(EventMessage):
 class RedisTransportMixin:
     connection_parameters: dict = {"address": "redis://localhost:6379", "maxsize": 100}
     _redis_pool = None
+    _redis_for_worker = None
 
     def set_redis_pool(
         self,
@@ -109,6 +122,7 @@ class RedisTransportMixin:
         connection_parameters: Mapping = frozendict(),
     ):
         self._redis_pool = None
+        self._redis_for_worker = None
         self._closed = False
 
         if not redis_pool:
@@ -121,40 +135,30 @@ class RedisTransportMixin:
         else:
             # Use the provided connection
 
-            if isinstance(redis_pool, (ConnectionsPool,)):
-                # If they've passed a raw pool then wrap it up in a Redis object.
-                # aioredis.create_redis_pool() normally does this for us.
-                redis_pool = Redis(redis_pool)
-            if not isinstance(redis_pool, (Redis,)):
+            pool = redis_pool.connection_pool if isinstance(redis_pool, Redis) else redis_pool
+            if not isinstance(pool, ConnectionPool):
                 raise InvalidRedisPool(
-                    "Invalid Redis connection provided: {}. If unsure, use aioredis.create_redis_pool() to "
-                    "create your redis connection.".format(redis_pool)
+                    f"Invalid Redis connection provided: {type(redis_pool)}. Provide an instance of "
+                    "redis.asyncio.Redis or redis.asyncio.ConnectionPool."
                 )
-            if not isinstance(redis_pool._pool_or_conn, (ConnectionsPool,)):
+            if isinstance(redis_pool, Redis) and redis_pool.single_connection_client:
                 raise InvalidRedisPool(
-                    "The provided redis connection is backed by a single connection, rather than a "
-                    "pool of connections. This will lead to lightbus deadlocks and is unsupported. "
-                    "If unsure, use aioredis.create_redis_pool() to create your redis connection."
+                    "The provided redis client uses a single connection, rather than a "
+                    "pool of connections. This will lead to lightbus deadlocks and is unsupported."
                 )
 
-            # Determine the connection parameters from the given pool
-            # (we will need these in other to create new pools for other threads)
+            parameters = pool.connection_kwargs
             self.connection_parameters = dict(
-                address=redis_pool.address,
-                db=redis_pool.db,
-                password=redis_pool._pool_or_conn._password,
-                encoding=redis_pool.encoding,
-                minsize=redis_pool._pool_or_conn.minsize,
-                maxsize=redis_pool._pool_or_conn.maxsize,
-                ssl=redis_pool._pool_or_conn._ssl,
-                parser=redis_pool._pool_or_conn._parser_class,
-                timeout=redis_pool._pool_or_conn._create_connection_timeout,
-                connection_cls=redis_pool._pool_or_conn._connection_cls,
+                address=parameters.get("path")
+                or (parameters.get("host", "localhost"), parameters.get("port", 6379)),
+                db=parameters.get("db"),
+                password=parameters.get("password"),
+                maxsize=pool.max_connections,
             )
-
-            self._redis_pool = redis_pool
+            self._redis_pool = use_redis_pool(pool)
 
     async def connection_manager(self) -> Redis:
+        """Get the Redis client. It takes a connection from its pool for each command."""
         if self._closed:
             # This was first caught when the state plugin tried to send a
             # message to the bus on upon the after_worker_stopped stopped event.
@@ -163,25 +167,15 @@ class RedisTransportMixin:
             )
 
         if not self._redis_pool:
-            self._redis_pool = await aioredis.create_redis_pool(**self.connection_parameters)
+            self._redis_pool = create_redis_client(**self.connection_parameters)
+        return self._redis_pool
 
-        try:
-            internal_pool = self._redis_pool._pool_or_conn
-            if hasattr(internal_pool, "size") and hasattr(internal_pool, "maxsize"):
-                if internal_pool.size == internal_pool.maxsize:
-                    logging.critical(
-                        "Redis pool has reached maximum size. It is possible that this will recover normally, "
-                        "you may have more event listeners than connections available to the Redis pool. "
-                        "You can increase the redis pool size by specifying the `maxsize` "
-                        "parameter in each of the Redis transport configuration sections. Current maxsize is: {}"
-                        "".format(self.connection_parameters.get("maxsize"))
-                    )
-
-            return await self._redis_pool
-        except aioredis.PoolClosedError:
-            raise LightbusShutdownInProgress(
-                "Redis connection pool has been closed. Assuming shutdown in progress."
-            )
+    async def connection_for_worker(self) -> Redis:
+        """As above, but a connection which died without notice raises a TimeoutError"""
+        redis_client = await self.connection_manager()
+        if not self._redis_for_worker:
+            self._redis_for_worker = use_redis_pool(redis_client.connection_pool, RedisForWorker)
+        return self._redis_for_worker
 
     async def close(self):
         self._closed = True
@@ -189,45 +183,82 @@ class RedisTransportMixin:
             await self._close_redis_pool()
 
     async def _close_redis_pool(self):
-        self._redis_pool.close()
-        await self._redis_pool.wait_closed()
-        # In Python >= 3.7 the redis connections do not actually get
-        # immediately closed following the above call to wait_closed().
-        # If you need to be sure the the connections have closed the
-        # a call to `await asyncio.sleep(0.001)` does the trick
+        await self._redis_pool.connection_pool.disconnect()
         del self._redis_pool
 
     def __str__(self):
         if self._redis_pool:
-            conn = self._redis_pool.connection
-            return f"redis://{conn.address[0]}:{conn.address[1]}/{conn.db}"
+            parameters = self._redis_pool.connection_pool.connection_kwargs
+            host, port = parameters.get("host", "localhost"), parameters.get("port", 6379)
+            address = parameters.get("path") or f"{host}:{port}"
+            return f"redis://{address}/{parameters.get('db') or 0}"
         else:
-            return self.connection_parameters.get("address", "Unknown URL")
+            return without_password(str(self.connection_parameters.get("address", "Unknown URL")))
 
 
-async def retry_on_redis_connection_failure(fn, *, args=tuple(), retry_delay: int, action: str):
-    """Decorator to repeatedly call fn in case of Redis connection problems"""
+def is_temporary(error: Exception) -> bool:
+    """Is this a failure of Redis or the network, which may be over at the next attempt?"""
+    if isinstance(error, redis.AuthenticationError):
+        # For redis-py this is a connection error too, but trying again will not help
+        return False
+    if isinstance(error, redis.ResponseError):
+        # After a failover, the former primary refuses to write and ends the commands which wait.
+        # Redis 7.0 also ends them if the stream was deleted. Other versions say NOGROUP then.
+        # That is not temporary: a new group would miss the events which were sent in between.
+        return isinstance(error, (redis.ReadOnlyError, redis.exceptions.MasterDownError)) or (
+            str(error).startswith("UNBLOCKED") and "key no longer exists" not in str(error)
+        )
+    return isinstance(
+        error, (redis.ConnectionError, redis.TimeoutError, OSError, asyncio.TimeoutError)
+    )
+
+
+class Reconnect:
+    """Waits before the next attempt, after a temporary failure
+
+    The delay grows, so that a long outage does not fill the log. It is also random, so that
+    not all workers come back at the same moment.
+    """
+
+    MAX_GROWTH = 6
+
+    def __init__(self, action: str, delay: float):
+        self.action = action
+        self.delay = delay
+        self.failures = 0
+
+    async def wait(self, error: Exception):
+        """Wait, or raise the error if there is no sense in another attempt"""
+        if not is_temporary(error) or is_stopping():
+            raise error
+
+        delay = self.delay * min(2**self.failures, self.MAX_GROWTH) * random.uniform(0.2, 1)
+        self.failures += 1
+        if isinstance(error, redis.exceptions.BusyLoadingError):
+            problem = "Redis server is still loading"
+        elif isinstance(error, ConnectionRefusedError):
+            problem = f"Redis connection refused while {self.action}"
+        else:
+            problem = f"Redis connection lost while {self.action}"
+        logger.warning(f"{problem}, retrying in {delay:.1f} seconds... ({error!r})")
+        end = time.monotonic() + delay
+        while time.monotonic() < end and not is_stopping():
+            await asyncio.sleep(min(0.5, delay))
+
+    def succeeded(self):
+        self.failures = 0
+
+
+async def retry_on_redis_connection_failure(
+    fn, *, args=tuple(), retry_delay: float, action: str, timeout: float = None
+):
+    """Repeatedly call fn in case of Redis connection problems
+
+    With a timeout, a connection which has died without notice counts as a problem too.
+    """
+    reconnect = Reconnect(action, retry_delay)
     while True:
         try:
-            return await fn(*args)
-        except (ConnectionClosedError, ConnectionResetError):
-            # ConnectionClosedError is from lightbus_vendored.aioredis. However, sometimes the connection
-            # can die outside of aioredis, in which case we get a builtin ConnectionResetError.
-            logger.warning(
-                f"Redis connection lost while {action}, reconnecting "
-                f"in {retry_delay} seconds..."
-            )
-            await asyncio.sleep(retry_delay)
-        except ConnectionRefusedError:
-            logger.warning(
-                f"Redis connection refused while {action}, retrying " f"in {retry_delay} seconds..."
-            )
-            await asyncio.sleep(retry_delay)
-        except ReplyError as e:
-            if "LOADING" in str(e):
-                logger.warning(
-                    f"Redis server is still loading, retrying " f"in {retry_delay} seconds..."
-                )
-                await asyncio.sleep(retry_delay)
-            else:
-                raise
+            return await wait_for_answer(fn(*args), timeout)
+        except Exception as e:  # pylint: disable=broad-except
+            await reconnect.wait(e)

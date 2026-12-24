@@ -6,7 +6,7 @@
 Before continuing, ensure you have completed the following steps detailed in
 the [installation section](installation.md):
 
-* Installed Python 3.7 or above
+* Installed Python 3.9 or above
 * Installed Lightbus
 * Running Redis locally on the default port (6379)
 
@@ -91,7 +91,7 @@ to experiment with making RPC calls:
 # File: ./another_service/check_password.py
 
 # Import our service's bus client
-from .bus import bus
+from bus import bus
 
 # Call the check_password() procedure on our auth API
 valid = bus.auth.check_password(
@@ -182,7 +182,7 @@ def handle_new_user(event, username, email):
 
 
 @bus.client.on_start()
-def bus_start(client):
+def bus_start(**kwargs):
     bus.auth.user_registered.listen(
         handle_new_user,
         listener_name="print_on_new_registration"
@@ -226,8 +226,11 @@ uniquely identify each listener. You don't need to worry about this often, just 
 
 **Ensure you specify a unique `listener_name` every time you setup a new listener**.
 
-The listener name should be unique within the service. Two listeners with the same name 
-will only receive a partial set of events each.
+If you use a name twice for the same API, you will get a `DuplicateListenerName` error. Do not change
+the name later without need, because Lightbus will then see it as a new listener.
+
+In production you should also set a [service name]. The default is random, so after a restart
+your service would not get the events it missed in the meantime.
 
 ## 2.5 Next
 
@@ -238,6 +241,6 @@ a more realistic scenario involving multiple services.
 [lightbus-run]: /static/images/quickstart-lightbus-run.png
 [events]: /static/images/quickstart-events.png
 [anatomy lesson]: ../explanation/anatomy-lesson.md
-[concepts]: ../explanation/concepts.md
+[service name]: ../explanation/events.md#service-names-listener-names
 [worked example]: worked-example.md
 [authoritative]: ../explanation/apis.md#api-registration-authoritativenon-authoritative-apis
