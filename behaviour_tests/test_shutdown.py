@@ -228,3 +228,33 @@ def test_worker_in_a_thread(service, redis_client):
         """)
     assert result == ["ok", False, "ok"] * 2
     assert redis_client.xlen("my.shop.*:stream") == 2
+
+
+@pytest.mark.fixed_after_1_3_0a6
+def test_no_call_is_lost_when_workers_are_replaced(service, wait_until_listening):
+    """Not even one which Redis hands out at the moment when the worker is told to stop"""
+    bus_module = "bus = lightbus.create()\nbus.client.register_api(ShopApi())"
+    workers = [service.start_worker(bus_module)]
+    wait_until_listening(rpcs=1)
+    client = service.start_client("""
+        from collections import Counter
+        from concurrent.futures import ThreadPoolExecutor
+
+        def call(_):
+            outcomes = Counter()
+            while not is_released("end"):
+                outcomes[attempt(bus.my.shop.add, a=1, b=2)] += 1
+            return outcomes
+
+        record("calling")
+        with ThreadPoolExecutor(6) as pool:
+            result = sum(pool.map(call, range(6)), Counter())
+        """)
+    service.wait_for_records("calling")
+    for i in range(8):
+        calls = len(service.records("add"))
+        workers.append(service.start_worker(bus_module, process_name=f"worker-{i}"))
+        service.wait_for_records("add", calls + 100)
+        assert workers.pop(0).stop() == 0
+    service.release("end")
+    assert list(client.result()) == ["ok"]

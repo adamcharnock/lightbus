@@ -253,6 +253,9 @@ async def wait_for_answer(answer: Awaitable, timeout: Optional[float]):
         if not task.done():
             task.cancel()
             await asyncio.wait({task})
+        if not task.cancelled():
+            # Asyncio logs errors which nobody has looked at
+            task.exception()
 
 
 class RedisForWorker(Redis):

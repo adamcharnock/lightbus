@@ -300,6 +300,24 @@ def test_timeouts_of_none_and_zero(service, redis_client, wait_until_listening):
     assert redis_client.llen("my.shop:rpc_queue") == 2
 
 
+def test_slow_hook_before_a_call(service, wait_until_listening):
+    """The timeout is for the call, not for what comes before"""
+    service.start_worker(SERVER)
+    wait_until_listening(rpcs=1)
+    result = service.run_client(
+        """
+        @bus.client.before_rpc_call()
+        async def hook(rpc_message, client):
+            await asyncio.sleep(1.2)
+
+        call = bus.my.shop.add.call_async(a=1, b=2)
+        result = asyncio.get_event_loop().run_until_complete(call)
+        """,
+        config=with_timeouts(service, api=1, transport=1),
+    )
+    assert result == 3
+
+
 def test_client_in_a_forked_process(service, redis_client, wait_until_listening):
     """As in a pre-forking web server: each process creates its bus after the fork"""
     service.start_worker(SERVER)

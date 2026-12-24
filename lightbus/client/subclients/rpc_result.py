@@ -77,12 +77,11 @@ class RpcResultClient(BaseSubClient):
 
         logger.info("📞  Calling remote RPC {}.{}".format(Bold(api_name), Bold(name)))
 
-        start_time = time.monotonic()
-
         await self._validate(validate_outgoing, rpc_message)
 
         await self.hook_registry.execute("before_rpc_call", rpc_message=rpc_message)
 
+        start_time = time.monotonic()
         timeout = options.get("timeout", self.config.api(api_name).rpc_timeout)
         try:
             result_message = await self._send_and_receive(

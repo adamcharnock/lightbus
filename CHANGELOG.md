@@ -106,6 +106,8 @@
       if its caller was still waiting. It now also logs a warning when it drops a call
     * `bus_options={"timeout": ...}` had no effect beyond 1.5 times the `rpc_timeout` in the
       configuration, unless the call was async
+    * A busy worker which was told to stop lost about every second time a call which it had just taken.
+      Its caller got a timeout
     * If the result could not be sent, for example because it had the wrong type, then the worker
       stopped, and the caller got a timeout. Now the caller gets the error, and the worker goes on
 * Bug: `listen()` ignored its `on_error` parameter, so a listener with `ACKNOWLEDGE_AND_LOG` still

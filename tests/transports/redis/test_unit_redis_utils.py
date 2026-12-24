@@ -1,10 +1,11 @@
 import asyncio
+import gc
 import socket
 from datetime import datetime, timezone
 
 import pytest
 
-from lightbus.transports.redis.connection import parse_redis_url
+from lightbus.transports.redis.connection import parse_redis_url, wait_for_answer
 import redis
 
 from lightbus.transports.redis.utilities import (
@@ -130,3 +131,28 @@ def test_url_with_invalid_ssl(ssl):
     """The connection must not silently do without encryption"""
     with pytest.raises(ValueError):
         parse_redis_url(f"redis://localhost/0?ssl={ssl}")
+
+
+@pytest.mark.asyncio
+async def test_wait_for_answer_leaves_no_errors_behind():
+    """Asyncio would log them when the task is deleted"""
+    messages = []
+    asyncio.get_running_loop().set_exception_handler(lambda _, c: messages.append(c["message"]))
+
+    async def fail(at_once):
+        try:
+            await asyncio.sleep(0 if at_once else 100)
+        finally:
+            raise ConnectionError()
+
+    for at_once in (True, False):
+        task = asyncio.ensure_future(wait_for_answer(fail(at_once), timeout=5))
+        await asyncio.sleep(0)
+        await asyncio.sleep(0)
+        task.cancel()
+        with pytest.raises((asyncio.CancelledError, ConnectionError)):
+            await task
+
+    gc.collect()
+    await asyncio.sleep(0)
+    assert not messages

@@ -4,7 +4,10 @@ import asyncio
 import weakref
 from contextlib import contextmanager
 from enum import Enum
-from typing import Callable, Coroutine, Optional
+from typing import Awaitable, Callable, Coroutine, Optional
+
+# In seconds, for an answer which is on its way when the worker is told to stop
+TIME_TO_ARRIVE = 0.2
 
 
 class Phase(Enum):
@@ -90,6 +93,25 @@ def _phase(phase: Phase):
 def finish_before_stop():
     """The current task is not interrupted within this context"""
     return _phase(Phase.FINISHING)
+
+
+async def take_what_arrives(answer: Awaitable):
+    """Wait for something which would be lost if we were interrupted while it is on its way"""
+    task = asyncio.ensure_future(answer)
+    try:
+        return await asyncio.shield(task)
+    except asyncio.CancelledError:
+        await asyncio.wait({task}, timeout=TIME_TO_ARRIVE)
+        if not task.done():
+            task.cancel()
+            await asyncio.wait({task})
+        if task.cancelled() or task.exception() or not task.result():
+            raise
+        worker_task = _current()
+        if worker_task:
+            # It still counts as the work in hand, which can be interrupted later
+            worker_task.is_interrupted = False
+        return task.result()
 
 
 def interrupt_once():

@@ -49,7 +49,7 @@ class BaseSubClient:
         await asyncio.gather(*(task.stop() for task in of_this_loop(self.worker_tasks)))
 
     async def close(self):
-        """Close the connections of the current thread, or of all"""
+        """Close the connections of the current thread"""
 
     async def _validate(
         self, validate: Callable, message: Union[EventMessage, RpcMessage, ResultMessage]

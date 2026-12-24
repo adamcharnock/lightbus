@@ -18,6 +18,7 @@ from lightbus.transports.redis.utilities import (
 from lightbus.utilities.frozendict import frozendict
 from lightbus.utilities.human import human_time
 from lightbus.utilities.importing import import_from_string
+from lightbus.utilities.worker_tasks import finish_before_stop, take_what_arrives
 
 if TYPE_CHECKING:
     # pylint: disable=unused-import,cyclic-import
@@ -179,7 +180,7 @@ class RedisRpcTransport(RedisTransportMixin, RpcTransport):
         )
 
         redis = await self.connection_for_worker()
-        popped = await redis.blpop(queue_keys, timeout=MAX_BLOCK_TIME)
+        popped = await take_what_arrives(redis.blpop(queue_keys, timeout=MAX_BLOCK_TIME))
         if not popped:
             return []
 
@@ -188,13 +189,14 @@ class RedisRpcTransport(RedisTransportMixin, RpcTransport):
         rpc_message = self.deserializer(data)
         expiry_key = f"rpc_expiry_key:{rpc_message.id}"
         # Nobody else has the call now, so do not drop it if the connection is lost here
-        key_deleted = await retry_on_redis_connection_failure(
-            fn=redis.delete,
-            args=[expiry_key],
-            retry_delay=self.consumption_restart_delay,
-            action="consuming RPCs",
-            timeout=RESPONSE_TIMEOUT,
-        )
+        with finish_before_stop():
+            key_deleted = await retry_on_redis_connection_failure(
+                fn=redis.delete,
+                args=[expiry_key],
+                retry_delay=self.consumption_restart_delay,
+                action="consuming RPCs",
+                timeout=RESPONSE_TIMEOUT,
+            )
 
         if not key_deleted:
             logger.warning(
