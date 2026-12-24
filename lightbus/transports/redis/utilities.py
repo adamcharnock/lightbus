@@ -168,7 +168,8 @@ class RedisTransportMixin:
     def __str__(self):
         if self._redis_pool:
             parameters = self._redis_pool.connection_pool.connection_kwargs
-            address = parameters.get("path") or f"{parameters['host']}:{parameters['port']}"
+            host, port = parameters.get("host", "localhost"), parameters.get("port", 6379)
+            address = parameters.get("path") or f"{host}:{port}"
             return f"redis://{address}/{parameters.get('db') or 0}"
         else:
             return self.connection_parameters.get("address", "Unknown URL")
