@@ -251,6 +251,7 @@ async def on_stop(**kwargs):
 @fixed
 @rework
 def test_stop_during_start(service):
+    """The hooks for stopping do not run, as those for starting were not completed"""
     worker = service.start_worker(START + """
 @bus.client.on_start()
 async def on_start(**kwargs):
@@ -263,7 +264,7 @@ async def on_stop(**kwargs):
 """)
     service.wait_for_records("starting")
     assert worker.stop(SIGTERM) == 0
-    assert len(service.records("stopping")) == 1
+    assert not service.records("stopping")
     assert "Traceback" not in worker.output
 
 
