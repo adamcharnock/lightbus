@@ -39,6 +39,7 @@
     pyyaml = ">=3.12"
     python-dateutil = "^2.8.1"
     redis = ">=4.6,<9"
+    jsonpath = "^0.82"
 
 [tool.poetry.group.dev.dependencies]
     bpython = "*"

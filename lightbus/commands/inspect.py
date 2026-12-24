@@ -10,12 +10,13 @@ from fnmatch import fnmatch
 from pathlib import Path
 from typing import Optional, List, get_type_hints
 
+from jsonpath import jsonpath
+
 from lightbus import EventMessage, BusPath, EventTransport, ValidationError
 from lightbus.commands import utilities as command_utilities
 from lightbus.plugins import PluginRegistry
 from lightbus.utilities.async_tools import block
 from lightbus.utilities.casting import cast_to_signature
-from lightbus_vendored.jsonpath import jsonpath
 
 
 CACHE_PATH = Path("~/.lightbus/inspect_cache").expanduser()

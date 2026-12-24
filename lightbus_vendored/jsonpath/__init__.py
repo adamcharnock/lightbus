@@ -1,1 +1,0 @@
-from .jsonpath import jsonpath
