@@ -125,10 +125,13 @@ class ConnectionMixin:
             if isinstance(e.__context__, (OSError, asyncio.TimeoutError)):
                 raise e.__context__ from None
             raise
-        self.is_read_only = False
-        self._note_when_data_arrives()
 
-    def _note_when_data_arrives(self):
+    async def _connect(self):
+        """Open the connection. In contrast, connect() is also called when it is already open."""
+        await super()._connect()
+        self.is_read_only = False
+
+        # Note when data arrives
         reader = self._reader
         feed_data = reader.feed_data
 

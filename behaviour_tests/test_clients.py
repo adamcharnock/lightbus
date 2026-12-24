@@ -151,6 +151,11 @@ def test_connections_after_many_fires(service, redis_client):
 
 
 @pytest.mark.fixed_after_1_3_0a6
+def test_many_events_over_one_connection(service, redis_client):
+    service.run_client("for i in range(1500): bus.my.shop.order_placed.fire(order_id=i)")
+    assert redis_client.xlen(STREAM) == 1500
+
+
 def test_timeout_of_one_call(service, wait_until_listening):
     """The timeout given with a call may be longer than the one in the configuration"""
     config = service.config()
