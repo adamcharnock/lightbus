@@ -9,7 +9,6 @@ from harness import wait_for
 
 STREAM = "my.shop.*:stream"
 
-rework = pytest.mark.xfail(strict=True, reason="Needs the rework of the internals")
 fixed = pytest.mark.fixed_after_1_3_0a6
 
 START = """
@@ -261,7 +260,6 @@ async def on_stop(**kwargs):
 
 
 @fixed
-@rework
 def test_redis_away_when_schema_is_refreshed(service, redis_server, wait_until_listening):
     """The worker waits for Redis, as its listeners do"""
     config = service.config()

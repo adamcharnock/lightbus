@@ -140,6 +140,7 @@ def test_password_is_not_shown(service, redis_server, redis_client, wait_until_l
     """Not even in debug messages, while connections fail"""
     redis_client.config_set("requirepass", "hidden-word")
     redis_client.connection_pool.connection_kwargs["password"] = "hidden-word"
+    redis_client.connection_pool.reset()
     service.redis_url = f"redis://user:hidden-word@127.0.0.1:{redis_server.port}/0"
     worker = service.start_worker(LISTENER, "--log-level=debug")
     wait_until_listening(events=1, rpcs=1)

@@ -4,7 +4,11 @@ from typing import Mapping, Dict, Optional
 
 from lightbus.transports.base import SchemaTransport
 from lightbus.schema.encoder import json_encode
-from lightbus.transports.redis.utilities import RedisTransportMixin
+from lightbus.transports.redis.connection import RESPONSE_TIMEOUT
+from lightbus.transports.redis.utilities import (
+    RedisTransportMixin,
+    retry_on_redis_connection_failure,
+)
 from lightbus.utilities.frozendict import frozendict
 
 logger = logging.getLogger("lightbus.transports.redis")
@@ -49,6 +53,16 @@ class RedisSchemaTransport(RedisTransportMixin, SchemaTransport):
             p.pexpire(schema_key, int(ttl_seconds * 1000))
         p.sadd(self.schema_set_key(), api_name)
         await p.execute()
+
+    async def ping(self, api_name: str, schema: Dict, ttl_seconds: Optional[int]):
+        """Store the schema again. A worker does this for as long as it lives."""
+        await retry_on_redis_connection_failure(
+            fn=self.store,
+            args=[api_name, schema, ttl_seconds],
+            retry_delay=1,
+            action="renewing the schema",
+            timeout=RESPONSE_TIMEOUT,
+        )
 
     async def load(self) -> Dict[str, Dict]:
         """Load all schemas"""

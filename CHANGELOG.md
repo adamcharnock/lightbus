@@ -87,6 +87,20 @@
 * Schemas are loaded again when they are older than the `ttl` in the configuration, and before a
   message is refused. Previously a listener refused events with a parameter which was added while it
   was running
+* A worker now survives every kind of trouble with the connection to Redis, and reconnects. Previously
+  only waiting for events and RPCs did, and only after some errors. This is what you may notice:
+    * The worker no longer stops if Redis is away while it acknowledges an event, reclaims events,
+      sends the result of an RPC, or renews its schemas. The same goes for an address which cannot be
+      found for a moment, and for a failover. A refused password still stops the worker
+    * If a connection dies without notice, the worker finds out within about 10 seconds. Previously it
+      waited for ever
+    * The delay between attempts grows, and is random. Each attempt logs a warning
+* A worker no longer handles an event a second time because its own handler took longer than
+  `acknowledgement_timeout`. Another worker still does
+* Bug: A starting worker removed the consumer group of a living one which had received no event for
+  `consumer_ttl` (30 days), and that worker stopped. The living one needs the new version for this
+* Bug: At the first start of a service with many listeners, one could remove the new consumer group of
+  another, and the worker stopped
 * Bug: Each event or RPC which timed out left a connection to Redis open for ever
 * Bug: A worker with a dictionary in the configuration of its transports did not close its connections
 * Bug: `BusMocker` failed after about 250 uses in one process, and a mocker within another one

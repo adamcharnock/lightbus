@@ -115,7 +115,9 @@ exiting ungracefully.
 !!! important "Long running events"
     
     You will need to modify this if you have event handlers which take a long time to execute. 
-    This value must exceed the length of time it takes any event to be processed
+    This value must exceed the length of time it takes any event to be processed. If it does not, then
+    another worker will process the event again. Events are fetched in batches of up to `batch_size`, and
+    the time counts for the whole batch
 
 ### `reclaim_interval`
 
@@ -155,7 +157,11 @@ messages will only be ordered for an individual event.
 
 *Type: `int`, default: `5`, seconds* 
 
-How long to wait before attempting to reconnect after loosing the connection to Redis.
+Roughly how long to wait before attempting to reconnect after losing the connection to Redis.
+
+The first wait is up to this long. If Redis stays away, the waits grow to up to six times this long.
+Each one is a random part of that, so that not all of your workers reconnect at the same moment.
+Lightbus logs a warning at each attempt.
 
 ### `consumer_ttl`
 
@@ -218,7 +224,11 @@ in cases where Redis errors (e.g. connection issues). Execution will be retried 
 
 *Type: `int`, default: `5`, seconds* 
 
-How long to wait before attempting to reconnect after loosing the connection to Redis.
+Roughly how long to wait before attempting to reconnect after losing the connection to Redis.
+
+The first wait is up to this long. If Redis stays away, the waits grow to up to six times this long.
+Each one is a random part of that, so that not all of your workers reconnect at the same moment.
+Lightbus logs a warning at each attempt.
 
 ## Redis Result Transport configuration
 
@@ -269,7 +279,11 @@ in cases where Redis errors (e.g. connection issues). Execution will be retried 
 
 *Type: `int`, default: `5`, seconds* 
 
-How long to wait before attempting to reconnect after loosing the connection to Redis.
+Roughly how long to wait before attempting to reconnect after losing the connection to Redis.
+
+The first wait is up to this long. If Redis stays away, the waits grow to up to six times this long.
+Each one is a random part of that, so that not all of your workers reconnect at the same moment.
+Lightbus logs a warning at each attempt.
 
 ## Redis Schema Transport configuration
 

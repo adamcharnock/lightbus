@@ -5,7 +5,11 @@ from typing import Mapping, TYPE_CHECKING
 from lightbus.transports.base import ResultTransport, ResultMessage, RpcMessage
 from lightbus.log import L, Bold
 from lightbus.serializers import BlobMessageSerializer, BlobMessageDeserializer
-from lightbus.transports.redis.utilities import RedisTransportMixin
+from lightbus.transports.redis.connection import MAX_BLOCK_TIME, RESPONSE_TIMEOUT
+from lightbus.transports.redis.utilities import (
+    RedisTransportMixin,
+    retry_on_redis_connection_failure,
+)
 from lightbus.utilities.frozendict import frozendict
 from lightbus.utilities.human import human_time
 from lightbus.utilities.importing import import_from_string
@@ -98,12 +102,15 @@ class RedisResultTransport(RedisTransportMixin, ResultTransport):
         )
         redis_key = self._parse_return_path(return_path)
 
-        redis = await self.connection_manager()
         start_time = time.time()
-        p = redis.pipeline(transaction=False)
-        p.lpush(redis_key, self.serializer(result_message))
-        p.pexpire(redis_key, int(self.result_ttl * 1000))
-        await p.execute()
+        # Sending it twice does no harm, as the caller only takes one
+        await retry_on_redis_connection_failure(
+            fn=self._send_result,
+            args=[redis_key, self.serializer(result_message)],
+            retry_delay=1,
+            action="sending a result",
+            timeout=RESPONSE_TIMEOUT,
+        )
 
         logger.debug(
             L(
@@ -114,6 +121,13 @@ class RedisResultTransport(RedisTransportMixin, ResultTransport):
             )
         )
 
+    async def _send_result(self, redis_key: str, serialized: str):
+        redis = await self.connection_manager()
+        p = redis.pipeline(transaction=False)
+        p.lpush(redis_key, serialized)
+        p.pexpire(redis_key, int(self.result_ttl * 1000))
+        await p.execute()
+
     async def receive_result(
         self, rpc_message: RpcMessage, return_path: str, options: dict
     ) -> ResultMessage:
@@ -121,16 +135,13 @@ class RedisResultTransport(RedisTransportMixin, ResultTransport):
         logger.debug(L("Awaiting Redis result for RPC message: {}", Bold(rpc_message)))
         redis_key = self._parse_return_path(return_path)
 
-        redis = await self.connection_manager()
+        redis = await self.connection_for_worker()
         start_time = time.time()
         result = None
         while not result:
-            # Sometimes blpop() will return None in the case of timeout or
-            # cancellation. We therefore perform this step with a loop to catch
-            # this. A more elegant solution is welcome.
-            # TODO: RPC & result Transports should not be applying a timeout, leave
-            #       this to the client which coordinates between the two
-            result = await redis.blpop(redis_key, timeout=self.rpc_timeout)
+            # We ask again and again, to notice if the connection has died. The client
+            # limits the time for the whole call.
+            result = await redis.blpop(redis_key, timeout=MAX_BLOCK_TIME)
         _, serialized = result
 
         result_message = self.deserializer(

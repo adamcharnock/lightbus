@@ -1,5 +1,7 @@
 import asyncio
 import logging
+import random
+import time
 from datetime import datetime, timezone
 from typing import Optional, Mapping
 
@@ -8,9 +10,14 @@ from redis.asyncio import ConnectionPool, Redis
 
 from lightbus.transports.base import EventMessage
 from lightbus.exceptions import LightbusException, TransportIsClosed
-from lightbus.transports.redis.connection import create_redis_client, use_redis_pool
+from lightbus.transports.redis.connection import (
+    RedisForWorker,
+    create_redis_client,
+    use_redis_pool,
+)
 from lightbus.utilities.frozendict import frozendict
 from lightbus.utilities.human import without_password
+from lightbus.utilities.worker_tasks import is_stopping
 
 logger = logging.getLogger("lightbus.transports.redis")
 
@@ -105,6 +112,7 @@ class RedisEventMessage(EventMessage):
 class RedisTransportMixin:
     connection_parameters: dict = {"address": "redis://localhost:6379", "maxsize": 100}
     _redis_pool = None
+    _redis_for_worker = None
 
     def set_redis_pool(
         self,
@@ -113,6 +121,7 @@ class RedisTransportMixin:
         connection_parameters: Mapping = frozendict(),
     ):
         self._redis_pool = None
+        self._redis_for_worker = None
         self._closed = False
 
         if not redis_pool:
@@ -160,6 +169,13 @@ class RedisTransportMixin:
             self._redis_pool = create_redis_client(**self.connection_parameters)
         return self._redis_pool
 
+    async def connection_for_worker(self) -> Redis:
+        """As above, but a connection which died without notice raises a TimeoutError"""
+        redis_client = await self.connection_manager()
+        if not self._redis_for_worker:
+            self._redis_for_worker = use_redis_pool(redis_client.connection_pool, RedisForWorker)
+        return self._redis_for_worker
+
     async def close(self):
         self._closed = True
         if self._redis_pool:
@@ -179,27 +195,67 @@ class RedisTransportMixin:
             return without_password(str(self.connection_parameters.get("address", "Unknown URL")))
 
 
-async def retry_on_redis_connection_failure(fn, *, args=tuple(), retry_delay: int, action: str):
-    """Decorator to repeatedly call fn in case of Redis connection problems"""
+def is_temporary(error: Exception) -> bool:
+    """Is this a failure of Redis or the network, which may be over at the next attempt?"""
+    if isinstance(error, redis.AuthenticationError):
+        # For redis-py this is a connection error too, but trying again will not help
+        return False
+    if isinstance(error, redis.ResponseError):
+        # After a failover, the former primary refuses to write and ends the commands which wait
+        return isinstance(error, (redis.ReadOnlyError, redis.exceptions.MasterDownError)) or str(
+            error
+        ).startswith("UNBLOCKED")
+    return isinstance(
+        error, (redis.ConnectionError, redis.TimeoutError, OSError, asyncio.TimeoutError)
+    )
+
+
+class Reconnect:
+    """Waits before the next attempt, after a temporary failure
+
+    The delay grows, so that a long outage does not fill the log. It is also random, so that
+    not all workers come back at the same moment.
+    """
+
+    MAX_GROWTH = 6
+
+    def __init__(self, action: str, delay: float):
+        self.action = action
+        self.delay = delay
+        self.failures = 0
+
+    async def wait(self, error: Exception):
+        """Wait, or raise the error if there is no sense in another attempt"""
+        if not is_temporary(error) or is_stopping():
+            raise error
+
+        delay = self.delay * min(2**self.failures, self.MAX_GROWTH) * random.uniform(0.2, 1)
+        self.failures += 1
+        if isinstance(error, redis.exceptions.BusyLoadingError):
+            problem = "Redis server is still loading"
+        elif isinstance(error, ConnectionRefusedError):
+            problem = f"Redis connection refused while {self.action}"
+        else:
+            problem = f"Redis connection lost while {self.action}"
+        logger.warning(f"{problem}, retrying in {delay:.1f} seconds... ({error!r})")
+        end = time.monotonic() + delay
+        while time.monotonic() < end and not is_stopping():
+            await asyncio.sleep(min(0.5, delay))
+
+    def succeeded(self):
+        self.failures = 0
+
+
+async def retry_on_redis_connection_failure(
+    fn, *, args=tuple(), retry_delay: float, action: str, timeout: float = None
+):
+    """Repeatedly call fn in case of Redis connection problems
+
+    With a timeout, a connection which has died without notice counts as a problem too.
+    """
+    reconnect = Reconnect(action, retry_delay)
     while True:
         try:
-            return await fn(*args)
-        except redis.exceptions.BusyLoadingError:
-            logger.warning(
-                f"Redis server is still loading, retrying " f"in {retry_delay} seconds..."
-            )
-            await asyncio.sleep(retry_delay)
-        except redis.AuthenticationError:
-            # For redis-py this is a connection error too, but trying again will not help
-            raise
-        except (redis.ConnectionError, ConnectionResetError):
-            logger.warning(
-                f"Redis connection lost while {action}, reconnecting "
-                f"in {retry_delay} seconds..."
-            )
-            await asyncio.sleep(retry_delay)
-        except ConnectionRefusedError:
-            logger.warning(
-                f"Redis connection refused while {action}, retrying " f"in {retry_delay} seconds..."
-            )
-            await asyncio.sleep(retry_delay)
+            return await asyncio.wait_for(fn(*args), timeout)
+        except Exception as e:  # pylint: disable=broad-except
+            await reconnect.wait(e)

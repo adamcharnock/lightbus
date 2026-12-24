@@ -535,17 +535,93 @@ def test_other_worker_takes_over_from_killed_worker(service, redis_client, wait_
     wait_for(lambda: pending(redis_client) == 0)
 
 
-@pytest.mark.questionable
-def test_slow_event_is_handled_twice_by_the_same_worker(service, wait_until_listening):
-    """A worker takes back its own event when handling takes over `acknowledgement_timeout`"""
+@pytest.mark.fixed_after_1_3_0a6
+def test_slow_event(service, redis_client, wait_until_listening):
+    """A worker does not take back its own event if handling takes over `acknowledgement_timeout`"""
     config = service.config(acknowledgement_timeout=0.3, reclaim_interval=0.1)
     service.start_worker(SLOW_LISTENER, config=config)
     wait_until_listening(events=1)
-    service.run_client(fire(1))
+    service.run_client(fire(1, 2))
     first = service.wait_for_records("started")[0]
     wait_for(lambda: time.time() - first["time"] > 1)
     service.release("1")
-    assert order_ids(service.wait_for_records("handled", 2)) == [1, 1]
+    service.release("2")
+    service.wait_for_records("handled", 2)
+    wait_for(lambda: pending(redis_client) == 0)
+    assert order_ids(service.records("handled")) == [1, 2]
+
+
+FAILING_LISTENER = """
+bus = lightbus.create()
+
+@bus.client.on_start()
+def on_start(**kwargs):
+    bus.my.shop.order_placed.listen(handle, listener_name="handle")
+
+def handle(event, order_id):
+    record("started", order_id=order_id)
+    if order_id == 1:
+        raise ValueError("Always fails")
+    record("handled", order_id=order_id)
+"""
+
+
+@pytest.mark.questionable
+def test_event_which_always_fails(service, redis_client, wait_until_listening):
+    """It is the first one after each restart, so the listener never gets to later events"""
+    worker = service.start_worker(FAILING_LISTENER)
+    wait_until_listening(events=1)
+    service.run_client(fire(1, 2))
+    assert worker.wait() == 1
+    for _ in range(2):
+        assert service.start_worker(FAILING_LISTENER).wait() == 1
+    assert order_ids(service.records("started")) == [1, 1, 1]
+
+
+@pytest.mark.fixed_after_1_3_0a6
+def test_group_of_quiet_worker_is_kept(service, redis_client, wait_until_listening):
+    """A new worker does not remove a living one, for which there was no event for a long time"""
+    config = service.config(consumer_ttl=2, reclaim_interval=0.5)
+    quiet = service.start_worker(LISTENER, config=config)
+    wait_until_listening(events=1)
+    time.sleep(3)
+    service.start_worker(
+        LISTENER.replace("handled", "handled by new one"),
+        module="new",
+        env={"LIGHTBUS_SERVICE_NAME": "new"},
+    )
+    wait_until_listening(events=2)
+    service.run_client(fire(1))
+    service.wait_for_records("handled by new one")
+    assert order_ids(service.wait_for_records("handled")) == [1]
+    assert quiet.is_running()
+
+
+@pytest.mark.fixed_after_1_3_0a6
+def test_first_start_of_many_listeners(service, wait_until_listening):
+    """No listener removes the new consumer group of another"""
+    worker = service.start_worker("""
+        def make_api(number):
+            class Api(lightbus.Api):
+                happened = lightbus.Event()
+                class Meta:
+                    name = f"api.n{number}"
+            return Api
+
+        bus = lightbus.create()
+        apis = [make_api(number) for number in range(6)]
+
+        @bus.client.on_start()
+        def on_start(**kwargs):
+            for number in range(10):
+                bus.client.listen_for_events(
+                    [(api.Meta.name, "happened") for api in apis],
+                    lambda event: None,
+                    listener_name=f"listener_{number}",
+                )
+        """)
+    wait_until_listening(events=10)
+    assert worker.stop() == 0
 
 
 def kill_worker_and_delete_its_event(service, redis_client, wait_until_listening):

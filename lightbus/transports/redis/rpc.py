@@ -9,6 +9,7 @@ from lightbus.transports.base import RpcTransport, RpcMessage, Api
 from lightbus.exceptions import TransportIsClosed
 from lightbus.log import LBullets, L, Bold
 from lightbus.serializers import BlobMessageSerializer, BlobMessageDeserializer
+from lightbus.transports.redis.connection import MAX_BLOCK_TIME, RESPONSE_TIMEOUT
 from lightbus.transports.redis.utilities import (
     RedisTransportMixin,
     retry_on_redis_connection_failure,
@@ -161,12 +162,23 @@ class RedisRpcTransport(RedisTransportMixin, RpcTransport):
             )
         )
 
-        redis = await self.connection_manager()
-        stream, data = await redis.blpop(queue_keys)
+        redis = await self.connection_for_worker()
+        popped = await redis.blpop(queue_keys, timeout=MAX_BLOCK_TIME)
+        if not popped:
+            return []
+
+        stream, data = popped
         stream = stream.decode("utf8")
         rpc_message = self.deserializer(data)
         expiry_key = f"rpc_expiry_key:{rpc_message.id}"
-        key_deleted = await redis.delete(expiry_key)
+        # Nobody else has the call now, so do not drop it if the connection is lost here
+        key_deleted = await retry_on_redis_connection_failure(
+            fn=redis.delete,
+            args=[expiry_key],
+            retry_delay=self.consumption_restart_delay,
+            action="consuming RPCs",
+            timeout=RESPONSE_TIMEOUT,
+        )
 
         if not key_deleted:
             return []

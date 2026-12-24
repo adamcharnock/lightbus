@@ -2599,7 +2599,7 @@
     "redis_steam_id_to_datetime": "(message_id)",
     "redis_stream_id_add_one": "(message_id)",
     "redis_stream_id_subtract_one": "(message_id)",
-    "retry_on_redis_connection_failure": "async (fn, *, args=(), retry_delay, action)"
+    "retry_on_redis_connection_failure": "async (fn, *, args=(), retry_delay, action, timeout=None)"
   },
   "lightbus.utilities.async_tools": {
     "CannotBlockHere": {

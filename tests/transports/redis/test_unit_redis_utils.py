@@ -1,8 +1,13 @@
+import asyncio
+import socket
 from datetime import datetime, timezone
 
 import pytest
+import redis
 
 from lightbus.transports.redis.utilities import (
+    Reconnect,
+    is_temporary,
     redis_stream_id_subtract_one,
     redis_steam_id_to_datetime,
     datetime_to_redis_steam_id,
@@ -60,3 +65,59 @@ def test_datetime_to_redis_steam_id():
         datetime_to_redis_steam_id(datetime(2017, 12, 23, 11, 33, 29, 812_010, tzinfo=timezone.utc))
         == "1514028809812-0"
     )
+
+
+@pytest.mark.parametrize(
+    "error,expected",
+    [
+        (redis.ConnectionError(), True),
+        (redis.TimeoutError(), True),
+        (redis.BusyLoadingError(), True),
+        (redis.ReadOnlyError(), True),
+        (redis.ResponseError("UNBLOCKED force unblock from blocking operation"), True),
+        (ConnectionRefusedError(), True),
+        (OSError("Multiple exceptions"), True),
+        (socket.gaierror(-3, "Temporary failure in name resolution"), True),
+        (asyncio.TimeoutError(), True),
+        (redis.AuthenticationError(), False),
+        (redis.ResponseError("NOGROUP No such key"), False),
+        (ValueError(), False),
+    ],
+)
+def test_is_temporary(error, expected):
+    assert is_temporary(error) == expected
+
+
+@pytest.mark.asyncio
+async def test_reconnect_delays(monkeypatch, caplog):
+    """They grow up to a limit, are random, and start afresh after a success"""
+
+    async def delays(reconnect):
+        caplog.clear()
+        for _ in range(8):
+            await reconnect.wait(ConnectionRefusedError())
+        return [float(r.getMessage().split(" in ")[1].split()[0]) for r in caplog.records]
+
+    now = 0.0
+
+    async def sleep(seconds):
+        nonlocal now
+        now += seconds
+
+    monkeypatch.setattr("lightbus.transports.redis.utilities.asyncio.sleep", sleep)
+    monkeypatch.setattr("lightbus.transports.redis.utilities.time.monotonic", lambda: now)
+    reconnects = [Reconnect("testing", delay=5) for _ in range(20)]
+    all_delays = [await delays(r) for r in reconnects]
+    limits = [5, 10, 20, 30, 30, 30, 30, 30]
+    for one in all_delays:
+        assert all(limit * 0.2 - 0.1 <= d <= limit for d, limit in zip(one, limits))
+    assert len({one[0] for one in all_delays}) > 5
+
+    reconnects[0].succeeded()
+    assert (await delays(reconnects[0]))[0] <= 5
+
+
+@pytest.mark.asyncio
+async def test_reconnect_raises_other_errors():
+    with pytest.raises(redis.AuthenticationError):
+        await Reconnect("testing", delay=5).wait(redis.AuthenticationError())

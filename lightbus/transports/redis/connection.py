@@ -2,9 +2,10 @@
 
 import asyncio
 import logging
+import socket
 from ssl import SSLContext
 from types import SimpleNamespace
-from typing import Optional, Tuple, Union
+from typing import Optional, Tuple, Type, Union
 from urllib.parse import parse_qsl, urlparse
 
 import redis
@@ -12,6 +13,24 @@ from redis.asyncio import ConnectionPool, Redis
 from redis.asyncio.connection import Connection, SSLConnection, UnixDomainSocketConnection
 
 logger = logging.getLogger("lightbus.transports.redis")
+
+# In seconds. A worker asks Redis to wait for new events and calls for `MAX_BLOCK_TIME`, and then asks
+# again. So it always gets an answer in good time, unless the connection has died without notice.
+MAX_BLOCK_TIME = 5
+RESPONSE_TIMEOUT = 10
+
+# With these, the operating system notices a dead connection. The times are in seconds, except for
+# the last one, which limits in milliseconds how long sent data may remain unconfirmed.
+KEEPALIVE_OPTIONS = {
+    getattr(socket, name): value
+    for name, value in (
+        ("TCP_KEEPIDLE", 15),
+        ("TCP_KEEPINTVL", 5),
+        ("TCP_KEEPCNT", 3),
+        ("TCP_USER_TIMEOUT", 30_000),
+    )
+    if hasattr(socket, name)
+}
 
 # Either (host, port), or the path of a unix socket
 Address = Union[Tuple[str, int], str]
@@ -132,7 +151,13 @@ def create_redis_client(
         connection = dict(connection_class=UnixSocketConnection, path=address)
     else:
         host, port = address
-        connection = dict(connection_class=TCPConnection, host=host, port=port)
+        connection = dict(
+            connection_class=TCPConnection,
+            host=host,
+            port=port,
+            socket_keepalive=True,
+            socket_keepalive_options=KEEPALIVE_OPTIONS,
+        )
         if ssl:
             context = ssl if isinstance(ssl, SSLContext) else None
             connection.update(connection_class=TLSConnection, ssl=context)
@@ -152,8 +177,17 @@ def create_redis_client(
     return use_redis_pool(pool)
 
 
-def use_redis_pool(pool: ConnectionPool) -> Redis:
-    client = Redis(connection_pool=pool)
+class RedisForWorker(Redis):
+    """Raises an error if there is no answer in good time, as the worker can try again"""
+
+    async def execute_command(self, *args, **options):
+        return await asyncio.wait_for(
+            super().execute_command(*args, **options), timeout=RESPONSE_TIMEOUT
+        )
+
+
+def use_redis_pool(pool: ConnectionPool, client_class: Type[Redis] = Redis) -> Redis:
+    client = client_class(connection_pool=pool)
     # The parsers of redis-py differ between versions, and some fail for events
     # which are still pending but were already removed from the stream
     client.set_response_callback("XREADGROUP", _parse_xreadgroup)

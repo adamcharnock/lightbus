@@ -346,7 +346,7 @@ class Schema:
                     )
 
                 # Read the entire schema back from the bus
-                await self.load_from_bus()
+                await self.refresh()
         except asyncio.CancelledError:
             return
 

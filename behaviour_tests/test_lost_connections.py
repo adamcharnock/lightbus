@@ -1,10 +1,12 @@
 """Workers and clients while Redis restarts, is down, or drops connections"""
 
+import time
+
 import pytest
 import redis
 
 from harness import wait_for
-from test_events import LISTENER, SLOW_LISTENER, STREAM, fire, order_ids, pending
+from test_events import LISTENER, METADATA, SLOW_LISTENER, STREAM, fire, order_ids, pending
 
 
 @pytest.fixture
@@ -48,11 +50,10 @@ def test_connections_dropped_during_handling(
     assert order_ids(service.records("started")) == [1]
 
 
-@pytest.mark.questionable
+@pytest.mark.fixed_after_1_3_0a6
 def test_connections_dropped_during_acknowledgement(
     service, redis_server, redis_client, wait_until_listening
 ):
-    """The worker stops, although Redis is there all the time"""
     worker = service.start_worker(SLOW_LISTENER)
     wait_until_listening(events=1, rpcs=1)
     service.run_client(fire(1))
@@ -65,21 +66,39 @@ def test_connections_dropped_during_acknowledgement(
     wait_for(lambda: redis_server.blocked_on("xack"), message="acknowledgement")
     redis_server.drop_connections()
     redis_client.client_unpause()
-    assert worker.wait() == 1
-    assert "PipelineError" in worker.output or "redis.exceptions.ConnectionError" in worker.output
+    wait_for(lambda: pending(redis_client) == 0)
+    assert order_ids(service.records("handled")) == [1]
+    assert worker.stop() == 0
 
 
-@pytest.mark.questionable
+@pytest.mark.fixed_after_1_3_0a6
 def test_redis_down_at_end_of_handling(service, redis_server, redis_client, wait_until_listening):
-    """The worker stops, and the event is handled again after a restart"""
+    """The worker acknowledges the event when Redis is back"""
     worker = service.start_worker(SLOW_LISTENER)
     wait_until_listening(events=1, rpcs=1)
     service.run_client(fire(1))
     service.wait_for_records("started")
     redis_server.stop()
     service.release("1")
-    assert worker.wait() == 1
-    assert "ConnectionRefusedError" in worker.output
+    wait_for(lambda: "connection refused while acknowledging events" in worker.output)
+    redis_server.start()
+    wait_for(lambda: pending(redis_client) == 0)
+    assert order_ids(service.records("handled")) == [1]
+    assert worker.stop() == 0
+
+
+@pytest.mark.fixed_after_1_3_0a6
+def test_stop_while_redis_is_down(service, redis_server, redis_client, wait_until_listening):
+    """The worker does not wait for Redis, so the event is handled again after a restart"""
+    worker = service.start_worker(SLOW_LISTENER)
+    wait_until_listening(events=1, rpcs=1)
+    service.run_client(fire(1))
+    service.wait_for_records("started")
+    redis_server.stop()
+    service.release("1")
+    wait_for(lambda: "connection refused while acknowledging events" in worker.output)
+    worker.signal()
+    worker.wait(timeout=5)
     redis_server.start()
     assert pending(redis_client) == 1
     service.start_worker(SLOW_LISTENER)
@@ -87,14 +106,55 @@ def test_redis_down_at_end_of_handling(service, redis_server, redis_client, wait
     wait_for(lambda: pending(redis_client) == 0)
 
 
-@pytest.mark.questionable
+@pytest.mark.fixed_after_1_3_0a6
 def test_redis_down_while_reclaiming(service, redis_server, wait_until_listening):
-    """The worker stops if Redis is down when it looks for abandoned events, every minute"""
-    worker = service.start_worker(LISTENER, config=service.config(reclaim_interval=1))
+    worker = service.start_worker(LISTENER, config=service.config(reclaim_interval=0.1))
     wait_until_listening(events=1, rpcs=1)
     redis_server.stop()
-    assert worker.wait() == 1
-    assert "in reclaim_loop" in worker.output
+    with pytest.raises(AssertionError):
+        worker.wait(timeout=2)
+    redis_server.start()
+    assert_works(service, wait_until_listening)
+
+
+@pytest.mark.fixed_after_1_3_0a6
+@pytest.mark.parametrize("problem", ["no address", "two addresses which refuse"])
+def test_other_errors_of_the_network(service, redis_server, redis_client, problem):
+    redis_server.url = redis_server.url.replace("127.0.0.1", "localhost")
+    worker = service.start_worker("""
+        import socket
+
+        bus = lightbus.create()
+        bus.client.register_api(ShopApi())
+        lookup = socket.getaddrinfo
+
+        def getaddrinfo(host, *args, **kwargs):
+            if is_released("broken") and not is_released("repaired"):
+                if PROBLEM == "no address":
+                    raise socket.gaierror(-3, "Temporary failure in name resolution")
+                return [a for ip in ("::1", "127.0.0.1") for a in lookup(ip, 1, *args[1:], **kwargs)]
+            return lookup("127.0.0.1", *args, **kwargs)
+
+        socket.getaddrinfo = getaddrinfo
+
+        @bus.client.on_start()
+        def on_start(**kwargs):
+            bus.my.shop.order_placed.listen(handle, listener_name="handle")
+
+        def handle(event, order_id):
+            record("handled", order_id=order_id)
+        """.replace("PROBLEM", repr(problem)))
+    wait_for(lambda: redis_server.blocked_on("xreadgroup") and redis_server.blocked_on("blpop"))
+    service.release("broken")
+    redis_server.drop_connections()
+    with pytest.raises(AssertionError):
+        worker.wait(timeout=3)
+    service.release("repaired")
+    redis_client.xadd(
+        STREAM,
+        {**METADATA, ":order_id": "1"},
+    )
+    assert order_ids(service.wait_for_records("handled", timeout=15)) == [1]
 
 
 def test_redis_down_at_start(service, redis_server):
@@ -122,6 +182,32 @@ def test_redis_is_emptied(service, redis_client, worker, wait_until_listening):
     assert "NOGROUP" in worker.output
     service.start_worker(LISTENER)
     assert_works(service, wait_until_listening)
+
+
+@pytest.mark.parametrize("reclaim_interval", [0.2, 60])
+def test_two_workers_with_the_same_name(
+    service, redis_server, redis_client, wait_until_listening, reclaim_interval
+):
+    """A mistake, but neither of them blocks the other, or asks Redis without a pause"""
+    config = service.config(reclaim_interval=reclaim_interval)
+    workers = [service.start_worker(SLOW_LISTENER, config=config) for _ in range(2)]
+    wait_until_listening(events=2, rpcs=2)
+    service.run_client(fire(1))
+    service.wait_for_records("started")
+    # Now the other one takes the event too, as it seems to be its own
+    redis_server.drop_connections()
+    service.wait_for_records("started", 2)
+    commands = redis_client.info("stats")["total_commands_processed"]
+    time.sleep(2)
+    assert redis_client.info("stats")["total_commands_processed"] - commands < 100
+
+    for i in range(1, 21):
+        service.release(str(i))
+    service.run_client(fire(*range(2, 21)))
+    wait_for(lambda: set(order_ids(service.records("handled"))) == set(range(1, 21)))
+    wait_for(lambda: pending(redis_client) == 0)
+    assert len(service.records("handled")) <= 22
+    assert [w.stop() for w in workers] == [0, 0]
 
 
 def test_client_recovers(service, redis_server, redis_client, worker, wait_until_listening):
@@ -245,7 +331,7 @@ def test_event_after_idle_connection_was_closed(service, redis_server, redis_cli
     assert redis_client.xlen(STREAM) >= 3
 
 
-@pytest.mark.xfail(strict=True, reason="The worker waits for ever, as in 1.3.0a6")
+@pytest.mark.fixed_after_1_3_0a6
 def test_worker_notices_silent_connections(service, network, wait_until_listening):
     """Events and calls arrive again, although nobody told the worker about the failure"""
     service.start_worker(LISTENER)

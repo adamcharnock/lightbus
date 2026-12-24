@@ -143,11 +143,15 @@ By default, the Lightbus worker will exit if an event listener encounters an err
 The event being handled will remain unacknowledged, and will be re-attempted 
 after [acknowledgement_timeout] seconds.
 
+If the worker is restarted under the same process name, then it re-attempts the event at once, before any
+later ones. So if handling an event **always** fails, the listener will not get to the later events until you
+fix the handler, or use `ACKNOWLEDGE_AND_LOG` (see below).
+
 You can customise this behaviour by passing the `on_error` parameter to `listen()`.
 Possible values are:
 
 * `lightbus.OnError.SHUTDOWN` (Default) - Shutdown the Lightbus work upon encountering an error
-* `lightbus.OnError.ACKNOWLEDGE_AND_LOG` (Default) - Acknowledge erroring messages as being successfully processed,
+* `lightbus.OnError.ACKNOWLEDGE_AND_LOG` - Acknowledge erroring messages as being successfully processed,
   and log the error.
 
 For example:

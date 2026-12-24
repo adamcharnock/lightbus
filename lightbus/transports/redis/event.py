@@ -1,4 +1,3 @@
-import asyncio
 import logging
 import time
 from collections import OrderedDict
@@ -18,11 +17,14 @@ from typing import (
 
 from redis import ResponseError
 
-from lightbus.client.utilities import queue_exception_checker, ErrorQueueType
+from lightbus.client.utilities import ErrorQueueType
 from lightbus.transports.base import EventTransport, EventMessage
 from lightbus.log import LBullets, L, Bold
 from lightbus.serializers import ByFieldMessageSerializer, ByFieldMessageDeserializer
+from lightbus.transports.redis.connection import MAX_BLOCK_TIME, RESPONSE_TIMEOUT
 from lightbus.transports.redis.utilities import (
+    MAX_SEQUENCE,
+    Reconnect,
     RedisEventMessage,
     RedisTransportMixin,
     normalise_since_value,
@@ -31,8 +33,6 @@ from lightbus.transports.redis.utilities import (
     redis_stream_id_subtract_one,
     retry_on_redis_connection_failure,
 )
-from lightbus.utilities.async_tools import cancel
-from lightbus.utilities.internal_queue import InternalQueue
 from lightbus.utilities.frozendict import frozendict
 from lightbus.utilities.human import human_time
 from lightbus.utilities.importing import import_from_string
@@ -46,6 +46,10 @@ if TYPE_CHECKING:
 logger = logging.getLogger("lightbus.transports.redis")
 
 Since = Union[str, datetime, None]
+
+# Reading our pending events from here on returns nothing, and leaves those events as they are. The
+# highest ID of all would mean the same as ">".
+AFTER_ALL_EVENTS = f"{MAX_SEQUENCE}-{MAX_SEQUENCE - 1}"
 
 
 class StreamUse(Enum):
@@ -230,120 +234,106 @@ class RedisEventTransport(RedisTransportMixin, EventTransport):
             )
         )
 
-        # Cleanup any old groups & consumers
-        await self._cleanup(stream_names)
+        reconnect = Reconnect("consuming events", self.consumption_restart_delay)
+        is_cleaned_up = False
+        while True:
+            try:
+                if not is_cleaned_up:
+                    await self._cleanup(stream_names)
+                    is_cleaned_up = True
 
-        # Here we use a queue to combine messages coming from both the
-        # fetch messages loop and the reclaim messages loop.
-        queue = InternalQueue(maxsize=1)
-        initial_reclaiming_complete = asyncio.Event()
-
-        async def consume_loop():
-            """Regular event consuming. See _fetch_new_messages()"""
-            logger.debug(
-                "Will begin consuming events once the initial event reclaiming is complete"
-            )
-            await initial_reclaiming_complete.wait()
-            logger.debug("Event reclaiming is complete, beginning to consume events")
-
-            async for messages in self._fetch_new_messages(
-                streams, consumer_group, expected_events, forever
-            ):
-                await queue.put(messages)
-                # Wait for the queue to empty before getting trying to get another message
-                await queue.join()
-
-        retry_consume_loop = retry_on_redis_connection_failure(
-            fn=consume_loop, retry_delay=self.consumption_restart_delay, action="consuming events"
-        )
-
-        async def reclaim_loop():
-            """
-            Reclaim messages which other consumers have failed to
-            processes in reasonable time. See _reclaim_lost_messages()
-            """
-            while True:
-                logger.debug("Checking for any events which need reclaiming")
-                async for messages in self._reclaim_lost_messages(
-                    stream_names, consumer_group, expected_events
+                async for messages in self._consume(
+                    streams, consumer_group, expected_events, forever, reconnect
                 ):
-                    await queue.put(messages)
-                    # Wait for the queue to empty before getting trying to get another message
-                    await queue.join()
-
-                initial_reclaiming_complete.set()
-                await asyncio.sleep(self.reclaim_interval)
-
-        consume_task = None
-        reclaim_task = None
-
-        try:
-            # Run the two above coroutines in their own tasks
-            consume_task = asyncio.ensure_future(
-                queue_exception_checker(retry_consume_loop, error_queue)
-            )
-            reclaim_task = asyncio.ensure_future(
-                queue_exception_checker(reclaim_loop(), error_queue)
-            )
-
-            while True:
-                try:
-                    messages = await queue.get()
-                    logger.debug(
-                        f"Got batch of {len(messages)} message(s). Yielding messages to Lightbus"
-                        " client"
-                    )
                     yield messages
-                    logger.debug(
-                        f"Batch of {len(messages)} message(s) was processed by Lightbus client."
-                        " Marking as done."
-                    )
-                    queue.task_done()
-                except GeneratorExit:
-                    return
-        finally:
-            # Make sure we cleanup the tasks we created
-            await cancel(consume_task, reclaim_task)
+                return
+            except Exception as e:  # pylint: disable=broad-except
+                await reconnect.wait(e)
 
-    async def _fetch_new_messages(
-        self, streams, consumer_group, expected_events, forever
-    ) -> AsyncGenerator[List[EventMessage], None]:
-        """Coroutine to consume new messages
+    async def _consume(
+        self,
+        streams: Mapping[str, str],
+        consumer_group: str,
+        expected_events: set,
+        forever: bool,
+        reconnect: Reconnect,
+    ) -> AsyncGenerator[List[RedisEventMessage], None]:
+        """Yield batches of events, for as long as the connection to Redis lasts
 
-        The consumption has two stages:
-
-          1. Fetch and yield any messages this consumer is responsible for processing but has yet
-             to successfully process. This can happen in cases where a message was
-             previously consumed but not acknowledged (i.e. due to an error).
-             This is a one-off startup stage.
-          2. Wait for new messages to arrive. Yield these messages when they arrive, then
-             resume waiting for messages
-
-        See Also:
-
-            _reclaim_lost_messages() - Another coroutine which reclaims messages which timed out
-                                       while being processed by other consumers in this group
-
+        Everything happens one after the other. So this never takes back an event which its own
+        listener is still handling.
         """
-        redis = await self.connection_manager()
-        # Firstly create the consumer group if we need to
+        redis = await self.connection_for_worker()
         await self._create_consumer_groups(streams, redis, consumer_group)
 
-        # Get any messages that this consumer has yet to process.
-        # This can happen in the case where the processes died before acknowledging.
-        pending_messages = await redis.xreadgroup(
+        # Start with the events which were delivered to us, but which we did not acknowledge. Either
+        # the process died, or the connection was lost before the events arrived here.
+        messages = await self._parse_messages(
+            await redis.xreadgroup(
+                consumer_group, self.consumer_name, {stream: "0" for stream in streams}
+            ),
             consumer_group,
-            self.consumer_name,
-            # Using ID '0' indicates we want unacked pending messages
-            {stream: "0" for stream in streams},
+            expected_events,
+            origin="pending",
+        )
+        if messages:
+            yield messages
+
+        next_reclaim = time.monotonic()
+        while True:
+            if time.monotonic() >= next_reclaim:
+                await self._show_sign_of_life(redis, streams, consumer_group)
+                logger.debug("Checking for any events which need reclaiming")
+                async for messages in self._reclaim_lost_messages(
+                    list(streams), consumer_group, expected_events
+                ):
+                    yield messages
+                next_reclaim = time.monotonic() + self.reclaim_interval
+
+            seconds_to_wait = min(MAX_BLOCK_TIME, next_reclaim - time.monotonic())
+            received = await redis.xreadgroup(
+                consumer_group,
+                self.consumer_name,
+                # Using ID '>' indicates we only want new messages which have not
+                # been passed to other consumers in this group
+                {stream: ">" for stream in streams},
+                count=self.batch_size,
+                # Redis would wait for ever if this was 0
+                block=max(1, int(seconds_to_wait * 1000)),
+            )
+            reconnect.succeeded()
+            messages = await self._parse_messages(
+                received, consumer_group, expected_events, origin="new"
+            )
+            if messages:
+                yield messages
+
+            if received and not forever:
+                return
+
+    async def _show_sign_of_life(self, redis, streams: Iterable[str], consumer_group: str):
+        """Stop others from deleting us as an abandoned consumer, see _cleanup()
+
+        For most versions of Redis, waiting for new events in vain is no sign of life.
+        """
+        await redis.xreadgroup(
+            consumer_group, self.consumer_name, {stream: AFTER_ALL_EVENTS for stream in streams}
         )
 
-        event_messages = []
-        for stream, message_id, fields in pending_messages:
-            message_id = message_id.decode("utf8")
-            stream = stream.decode("utf8")
+    async def _parse_messages(
+        self,
+        received: Iterable[Tuple[bytes, bytes, dict]],
+        consumer_group: str,
+        expected_events: set,
+        origin: str,
+    ) -> List[RedisEventMessage]:
+        """Turn what Redis sent us into events, and acknowledge what this listener does not need"""
+        redis = await self.connection_for_worker()
+        messages = []
+        for stream, message_id, fields in received:
+            stream, message_id = stream.decode("utf8"), message_id.decode("utf8")
             try:
-                event_message = self._fields_to_message(
+                message = self._fields_to_message(
                     fields,
                     expected_events,
                     stream=stream,
@@ -351,113 +341,37 @@ class RedisEventTransport(RedisTransportMixin, EventTransport):
                     consumer_group=consumer_group,
                 )
             except (NoopMessage, IgnoreMessage):
-                # This listener doesn't need to care about this message, so acknowledge
-                # it and move on with our lives
+                logger.debug(f"Ignoring {origin} event with ID {message_id}")
                 await redis.xack(stream, consumer_group, message_id)
                 continue
 
             logger.debug(
                 LBullets(
                     L(
-                        "⬅ Receiving pending event {} on stream {}",
+                        "⬅ Received {} event {} on stream {}",
+                        origin,
                         Bold(message_id),
                         Bold(stream),
                     ),
-                    items=dict(**event_message.get_metadata(), kwargs=event_message.get_kwargs()),
+                    items=dict(**message.get_metadata(), kwargs=message.get_kwargs()),
                 )
             )
-            event_messages.append(event_message)
-
-        if event_messages:
-            yield event_messages
-
-        # We've now cleaned up any old messages that were hanging around.
-        # Now we get on to the main loop which blocks and waits for new messages
-
-        while True:
-            # Fetch some messages.
-            # This will block until there are some messages available
-            stream_messages = await redis.xreadgroup(
-                consumer_group,
-                self.consumer_name,
-                # Using ID '>' indicates we only want new messages which have not
-                # been passed to other consumers in this group
-                {stream: ">" for stream in streams},
-                count=self.batch_size,
-                block=0,
-            )
-
-            # Handle the messages we have received
-            event_messages = []
-            for stream, message_id, fields in stream_messages:
-                message_id = message_id.decode("utf8")
-                stream = stream.decode("utf8")
-                try:
-                    event_message = self._fields_to_message(
-                        fields,
-                        expected_events,
-                        stream=stream,
-                        native_id=message_id,
-                        consumer_group=consumer_group,
-                    )
-                except (NoopMessage, IgnoreMessage):
-                    # This listener doesn't need to care about this message, so acknowledge
-                    # it and move on with our lives
-                    logger.debug(
-                        f"Ignoring NOOP event with ID {message_id} discovered during streaming"
-                        " of messages"
-                    )
-                    await redis.xack(stream, consumer_group, message_id)
-                    continue
-
-                logger.debug(
-                    LBullets(
-                        L(
-                            "⬅ Received new event {} on stream {}",
-                            Bold(message_id),
-                            Bold(stream),
-                        ),
-                        items=dict(
-                            **event_message.get_metadata(), kwargs=event_message.get_kwargs()
-                        ),
-                    )
-                )
-
-                event_messages.append(event_message)
-
-            if event_messages:
-                yield event_messages
-
-            if not forever:
-                return
+            messages.append(message)
+        return messages
 
     async def _reclaim_lost_messages(
         self, stream_names: List[str], consumer_group: str, expected_events: set
     ) -> AsyncGenerator[List[EventMessage], None]:
-        """Reclaim batches of messages that other consumers in the group failed to acknowledge within a timeout.
+        """Reclaim batches of messages that consumers in the group failed to acknowledge within a timeout.
 
         The timeout period is specified by the `acknowledgement_timeout` option.
         """
-        redis = await self.connection_manager()
+        redis = await self.connection_for_worker()
+        timeout = int(self.acknowledgement_timeout * 1000)
         for stream in stream_names:
-
-            old_messages = True
-            reclaim_from = None
-
+            reclaim_from = "-"
             # Keep pulling reclaimable messages from Redis until there are none left
-            while old_messages:
-                # reclaim_from keeps track of where we are up to in our fetching
-                # of messages
-                if not reclaim_from:
-                    # This is our first iteration, so fetch from the start of time
-                    reclaim_from = "-"
-                else:
-                    # This is a subsequent iteration. XPENDING's 'start' parameter is inclusive,
-                    # so we need to add one to the reclaim_from value to ensure we don't get a message
-                    # we've already seen
-                    reclaim_from = redis_stream_id_add_one(reclaim_from)
-
-                # Fetch the next batch of messages
+            while True:
                 try:
                     old_messages = await redis.xpending_range(
                         stream, consumer_group, reclaim_from, "+", count=self.reclaim_batch_size
@@ -466,97 +380,62 @@ class RedisEventTransport(RedisTransportMixin, EventTransport):
                     if "NOGROUP" in str(e):
                         # Group or consumer doesn't exist yet, so stop processing for this loop.
                         break
-                    else:
-                        raise
+                    raise
+                if not old_messages:
+                    break
 
-                timeout = self.acknowledgement_timeout * 1000
-                event_messages = []
-
-                # Try to claim each messages
+                claimed = []
                 for old_message in old_messages:
-                    message_id = old_message["message_id"].decode("utf8")
-                    consumer_name = old_message["consumer"].decode("utf8")
-                    reclaim_from = message_id
+                    # XCLAIM honours the timeout too. But without this 'if' we would report that
+                    # we try to claim messages which have clearly not timed out yet.
+                    if old_message["time_since_delivered"] <= timeout:
+                        continue
 
-                    # This 'if' is not strictly required as the subsequent call to xclaim
-                    # will honor the timeout parameter. However, using this if here allows
-                    # for more sane logging from the point of view of the user. Without it
-                    # we would report that we were trying to claim messages which were
-                    # clearly not timed out yet.
-                    if old_message["time_since_delivered"] > timeout:
-                        logger.info(
-                            L(
-                                "Found timed out event {} in stream {}. Abandoned by {}."
-                                " Attempting to reclaim...",
-                                Bold(message_id),
-                                Bold(stream),
-                                Bold(consumer_name),
-                            )
+                    message_id = old_message["message_id"]
+                    logger.info(
+                        L(
+                            "Found timed out event {} in stream {}. Abandoned by {}."
+                            " Attempting to reclaim...",
+                            Bold(message_id.decode("utf8")),
+                            Bold(stream),
+                            Bold(old_message["consumer"].decode("utf8")),
                         )
-
-                        # *Try* to claim the message...
-                        result = await redis.xclaim(
-                            stream, consumer_group, self.consumer_name, int(timeout), [message_id]
+                    )
+                    # Do not rely on the ID in the result. It is None if the event was trimmed.
+                    claimed += [
+                        (stream.encode("utf8"), message_id, fields)
+                        for _, fields in await redis.xclaim(
+                            stream, consumer_group, self.consumer_name, timeout, [message_id]
                         )
+                    ]
 
-                        # Parse each message we managed to claim
-                        for _, fields in result:
-                            # Note that sometimes we will claim a message and it will be 'nil'.
-                            # In this case the result will be (None, {}). We therefore do not
-                            # rely on the values we get back from XCLAIM.
-                            # I suspect this may happen if a stream has been trimmed, thereby causing
-                            # un-acknowledged messages to be deleted from Redis.
-                            try:
-                                event_message = self._fields_to_message(
-                                    fields,
-                                    expected_events,
-                                    stream=stream,
-                                    native_id=message_id,
-                                    consumer_group=consumer_group,
-                                )
-                            except (NoopMessage, IgnoreMessage):
-                                # This listener doesn't need to care about this message, so acknowledge
-                                # it and move on with our lives
-                                logger.debug(
-                                    f"Ignoring NOOP event with ID {message_id} discovered"
-                                    " during event reclaiming"
-                                )
-                                await redis.xack(stream, consumer_group, message_id)
-                                continue
+                messages = await self._parse_messages(
+                    claimed, consumer_group, expected_events, origin="reclaimed"
+                )
+                if messages:
+                    yield messages
 
-                            logger.debug(
-                                LBullets(
-                                    L(
-                                        "⬅ Reclaimed timed out event {} on stream {}. Abandoned"
-                                        " by {}.",
-                                        Bold(message_id),
-                                        Bold(stream),
-                                        Bold(consumer_name),
-                                    ),
-                                    items=dict(
-                                        **event_message.get_metadata(),
-                                        kwargs=event_message.get_kwargs(),
-                                    ),
-                                )
-                            )
-                            event_messages.append(event_message)
-
-                # And yield our batch of messages
-                if event_messages:
-                    yield event_messages
+                # The start is inclusive, so add one to not get the last message again
+                reclaim_from = redis_stream_id_add_one(
+                    old_messages[-1]["message_id"].decode("utf8")
+                )
 
     async def acknowledge(self, *event_messages: RedisEventMessage):
         """Acknowledge that a message has been successfully processed"""
+        logger.debug(f"Acknowledging successful processing of {len(event_messages)} message(s)")
+        await retry_on_redis_connection_failure(
+            fn=self._acknowledge,
+            args=event_messages,
+            retry_delay=self.consumption_restart_delay,
+            action="acknowledging events",
+            timeout=RESPONSE_TIMEOUT,
+        )
+
+    async def _acknowledge(self, *event_messages: RedisEventMessage):
         redis = await self.connection_manager()
         p = redis.pipeline(transaction=False)
         for event_message in event_messages:
             p.xack(event_message.stream, event_message.consumer_group, event_message.native_id)
-            logging.debug(
-                f"Preparing to acknowledge message {event_message.id} (Native ID:"
-                f" {event_message.native_id})"
-            )
-
-        logger.debug(f"Batch acknowledging successful processing of {len(event_messages)} message.")
         await p.execute()
 
     async def history(
@@ -698,15 +577,14 @@ class RedisEventTransport(RedisTransportMixin, EventTransport):
                 #       Documented here: https://redis.io/topics/streams-intro
                 await redis.xadd(stream, {"": ""})
 
-            try:
-                # Create the group (it may already exist)
-                await redis.xgroup_create(stream, consumer_group, id=since)
-            except ResponseError as e:
-                if "BUSYGROUP" in str(e):
-                    # Already exists
-                    pass
-                else:
-                    raise
+            # Create the group (it may already exist), and join it. If this was not one step, then
+            # somebody else's _cleanup() could delete the group while it has no consumers.
+            p = redis.pipeline(transaction=True)
+            p.xgroup_create(stream, consumer_group, id=since)
+            p.xreadgroup(consumer_group, self.consumer_name, {stream: AFTER_ALL_EVENTS})
+            for result in await p.execute(raise_on_error=False):
+                if isinstance(result, Exception) and "BUSYGROUP" not in str(result):
+                    raise result
 
     async def _cleanup(self, stream_names: List[str]):
         """Cleanup old consumers and groups
@@ -720,7 +598,7 @@ class RedisEventTransport(RedisTransportMixin, EventTransport):
             # cleanup is disabled
             return
 
-        redis = await self.connection_manager()
+        redis = await self.connection_for_worker()
         # For every stream key...
         for stream_name in stream_names:
             consumers: List[Tuple[str, str]] = []
