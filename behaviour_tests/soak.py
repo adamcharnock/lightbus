@@ -212,7 +212,7 @@ class Soak:
                 info = psutil.Process(process.process.pid)
                 sample = (time.monotonic(), info.memory_info().rss / 2**20, info.num_fds())
                 self.memory.setdefault(process.process.pid, []).append(sample)
-            except psutil.NoSuchProcess:
+            except psutil.Error:  # It is just ending
                 pass
 
     def count(self):

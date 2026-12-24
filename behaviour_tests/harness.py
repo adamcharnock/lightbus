@@ -54,9 +54,10 @@ def free_port():
 class RedisServer:
     """A Redis server which belongs to a single test, and keeps its data across restarts"""
 
-    def __init__(self, directory: Path):
+    def __init__(self, directory: Path, *options: str):
         self.directory = directory
         self.directory.mkdir()
+        self.options = options
         self.port = free_port()
         self.url = f"redis://127.0.0.1:{self.port}/0"
         self.process = None
@@ -69,6 +70,7 @@ class RedisServer:
                 *(REDIS_SERVER, "--port", str(self.port), "--bind", "127.0.0.1"),
                 *("--dir", str(self.directory), "--save", ""),
                 *("--appendonly", "yes", "--appendfsync", "always"),
+                *self.options,
             ],
             stdout=open(self.directory / "log", "a"),
             stderr=subprocess.STDOUT,
