@@ -386,6 +386,44 @@ def handle(event, order_id, note):
     assert "Redis connection lost" not in worker.output
 
 
+def test_result_which_takes_long_to_send(service, network, redis_server, wait_until_listening):
+    """For longer than a worker otherwise waits for Redis. It is sent once, and then the worker goes on."""
+
+    def config(redis_url):
+        service.redis_url = redis_url
+        config = service.config()
+        for options in (
+            config["apis"]["default"],
+            config["apis"]["default"]["rpc_transport"]["redis"],
+        ):
+            options["rpc_timeout"] = 30
+        return config
+
+    network.set_up(redis_server, bytes_per_second=200_000)
+    worker = service.start_worker(
+        """
+class LargeApi(lightbus.Api):
+    class Meta:
+        name = "my.large"
+
+    def get(self) -> str:
+        return "x" * 2_600_000
+
+bus = lightbus.create()
+bus.client.register_api(ShopApi())
+bus.client.register_api(LargeApi())
+""",
+        config=config(network.url),
+    )
+    wait_until_listening(rpcs=1)
+    client = service.start_client(
+        "result = [len(bus.my.large.get()), bus.my.shop.add(a=1, b=2)]",
+        config=config(redis_server.url),
+    )
+    assert client.result() == [2_600_000, 3]
+    assert "Redis connection lost" not in worker.output
+
+
 @pytest.fixture
 def replica(tmp_path, redis_server):
     server = RedisServer(tmp_path / "replica", "--replicaof", "127.0.0.1", str(redis_server.port))

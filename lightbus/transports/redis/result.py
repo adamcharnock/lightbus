@@ -5,7 +5,11 @@ from typing import Mapping, TYPE_CHECKING
 from lightbus.transports.base import ResultTransport, ResultMessage, RpcMessage
 from lightbus.log import L, Bold
 from lightbus.serializers import BlobMessageSerializer, BlobMessageDeserializer
-from lightbus.transports.redis.connection import MAX_BLOCK_TIME, RESPONSE_TIMEOUT
+from lightbus.transports.redis.connection import (
+    LOWEST_BYTES_PER_SECOND,
+    MAX_BLOCK_TIME,
+    RESPONSE_TIMEOUT,
+)
 from lightbus.transports.redis.utilities import (
     RedisTransportMixin,
     retry_on_redis_connection_failure,
@@ -103,13 +107,15 @@ class RedisResultTransport(RedisTransportMixin, ResultTransport):
         redis_key = self._parse_return_path(return_path)
 
         start_time = time.time()
+        serialized = self.serializer(result_message)
         # Sending it twice does no harm, as the caller only takes one
         await retry_on_redis_connection_failure(
             fn=self._send_result,
-            args=[redis_key, self.serializer(result_message)],
+            args=[redis_key, serialized],
             retry_delay=1,
             action="sending a result",
-            timeout=RESPONSE_TIMEOUT,
+            # A large result can take long to send
+            timeout=RESPONSE_TIMEOUT + len(serialized) / LOWEST_BYTES_PER_SECOND,
         )
 
         logger.debug(

@@ -20,6 +20,8 @@ logger = logging.getLogger("lightbus.transports.redis")
 # again. So it always gets an answer in good time, unless the connection has died without notice.
 MAX_BLOCK_TIME = 5
 RESPONSE_TIMEOUT = 10
+# A connection which sends more slowly than this counts as dead
+LOWEST_BYTES_PER_SECOND = 10_000
 # Time to read an answer which arrived while this process stood still
 TIME_TO_READ = 1
 
@@ -56,6 +58,7 @@ class RedisConnectionPool(ConnectionPool):
         super().__init__(max_connections=max_connections, **kwargs)
         self._free = asyncio.Semaphore(max_connections)
         self._handed_out = set()
+        self._failover_noticed_at = 0.0
 
     async def get_connection(self, *args, **kwargs):
         if self._free.locked():
@@ -70,7 +73,7 @@ class RedisConnectionPool(ConnectionPool):
         try:
             connection = await super().get_connection(*args, **kwargs)
             try:
-                await self._reopen_if_closed(connection)
+                await self._reopen_if_useless(connection)
             except BaseException:
                 await super().release(connection)
                 raise
@@ -83,25 +86,27 @@ class RedisConnectionPool(ConnectionPool):
             in_use.append(connection)
         return connection
 
-    async def _reopen_if_closed(self, connection):
-        """Connect again if Redis closed the connection while it was idle
+    async def _reopen_if_useless(self, connection):
+        """Connect again if Redis closed the connection while it was idle, or after a failover
 
-        The checks of redis-py do not always notice this, and then the next command would fail.
+        The checks of redis-py do not always notice the former, and then the next command would fail.
+        After a failover, the former primary goes on as a replica and may keep its connections. Only a
+        new connection can lead to the present primary.
         """
         # The event loop needs two turns: one to look at the socket, one to pass on what it saw
         await asyncio.sleep(0)
         await asyncio.sleep(0)
         reader = connection._reader  # pylint: disable=protected-access
-        if reader.at_eof() or reader.exception():
+        is_closed = reader.at_eof() or reader.exception()
+        if is_closed or connection.opened_at <= self._failover_noticed_at:
             await connection.disconnect()
             await connection.connect()
 
     async def release(self, connection):
         try:
+            if connection.is_read_only:
+                self._failover_noticed_at = time.monotonic()
             await super().release(connection)
-            if getattr(connection, "is_read_only", False):
-                # The others probably lead to the former primary too
-                await self.disconnect(inuse_connections=False)
         finally:
             if connection in self._handed_out:
                 self._handed_out.remove(connection)
@@ -109,9 +114,9 @@ class RedisConnectionPool(ConnectionPool):
 
 
 class ConnectionMixin:
-    # Has Redis refused to write? After a failover, the former primary goes on as a replica and may
-    # keep its connections. Only a new connection can lead to the present primary.
+    # Has Redis refused to write?
     is_read_only = False
+    opened_at = 0.0
     last_received_at = 0.0
 
     async def connect(self):
@@ -130,6 +135,7 @@ class ConnectionMixin:
         """Open the connection. In contrast, connect() is also called when it is already open."""
         await super()._connect()
         self.is_read_only = False
+        self.opened_at = time.monotonic()
 
         # Note when data arrives
         reader = self._reader

@@ -3,7 +3,7 @@
     python network.py <port to listen on> <settings file>
 
 The settings are read again for each new connection. They are the port of Redis, how many bytes per
-second get through from there, and a command: the first connection which sends it goes silent.
+second get through in each direction, and a command: the first connection which sends it goes silent.
 
 On SIGUSR1, all present connections go silent: they stay open, but nothing gets through any more.
 On SIGUSR2, the next RPC call gets through to Redis, but in place of the answer its connection closes.
@@ -22,7 +22,7 @@ commands_seen = set()
 
 async def pass_on(reader, writer, my_generation, is_from_client, state, settings):
     global lose_next_answer
-    speed = None if is_from_client else settings["bytes_per_second"]
+    speed = settings["bytes_per_second"]
     silent_at = settings["silent_at"]
     try:
         while data := await reader.read(speed // 20 if speed else 65536):
