@@ -177,11 +177,15 @@ def test_redis_is_replaced_by_an_empty_one(service, redis_server, worker, wait_u
 
 @pytest.mark.questionable
 def test_redis_is_emptied(service, redis_client, worker, wait_until_listening):
-    """The worker stops: at once, or with older versions of Redis at the next event"""
+    """The worker stops: at once, or with Redis 6.2 and before at the next event
+
+    It must not go on with a new group, as that would miss the events sent in between.
+    """
     redis_client.flushall()
     redis_client.xadd(STREAM, {"": ""})
     assert worker.wait() == 1
-    assert "NOGROUP" in worker.output
+    # The second is from Redis 7.0
+    assert "NOGROUP" in worker.output or "the stream key no longer exists" in worker.output
     service.start_worker(LISTENER)
     assert_works(service, wait_until_listening)
 

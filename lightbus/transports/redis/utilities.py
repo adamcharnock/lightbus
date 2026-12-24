@@ -202,10 +202,12 @@ def is_temporary(error: Exception) -> bool:
         # For redis-py this is a connection error too, but trying again will not help
         return False
     if isinstance(error, redis.ResponseError):
-        # After a failover, the former primary refuses to write and ends the commands which wait
-        return isinstance(error, (redis.ReadOnlyError, redis.exceptions.MasterDownError)) or str(
-            error
-        ).startswith("UNBLOCKED")
+        # After a failover, the former primary refuses to write and ends the commands which wait.
+        # Redis 7.0 also ends them if the stream was deleted. Other versions say NOGROUP then.
+        # That is not temporary: a new group would miss the events which were sent in between.
+        return isinstance(error, (redis.ReadOnlyError, redis.exceptions.MasterDownError)) or (
+            str(error).startswith("UNBLOCKED") and "key no longer exists" not in str(error)
+        )
     return isinstance(
         error, (redis.ConnectionError, redis.TimeoutError, OSError, asyncio.TimeoutError)
     )

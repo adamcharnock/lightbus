@@ -78,6 +78,7 @@ def test_datetime_to_redis_steam_id():
         (redis.BusyLoadingError(), True),
         (redis.ReadOnlyError(), True),
         (redis.ResponseError("UNBLOCKED force unblock from blocking operation"), True),
+        (redis.ResponseError("UNBLOCKED the stream key no longer exists"), False),
         (ConnectionRefusedError(), True),
         (OSError("Multiple exceptions"), True),
         (socket.gaierror(-3, "Temporary failure in name resolution"), True),
