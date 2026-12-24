@@ -195,9 +195,15 @@ def test_two_workers_with_the_same_name(
     wait_until_listening(events=2, rpcs=2)
     service.run_client(fire(1))
     service.wait_for_records("started")
+
     # Now the other one takes the event too, as it seems to be its own
-    redis_server.drop_connections()
-    service.wait_for_records("started", 2)
+    def other_one_has_started():
+        # It does not notice this if it happens to be between two commands
+        redis_server.drop_connections()
+        time.sleep(1.5)
+        return len(service.records("started")) == 2
+
+    wait_for(other_one_has_started)
     commands = redis_client.info("stats")["total_commands_processed"]
     time.sleep(2)
     assert redis_client.info("stats")["total_commands_processed"] - commands < 100
@@ -356,6 +362,22 @@ def test_client_recovers_from_silent_connections(service, network, redis_client)
     service.release("silent")
     result = client.result()
     assert result == ["TimeoutError", "ok", "ok"]
+
+
+@pytest.mark.fixed_after_1_3_0a6
+def test_stop_while_the_connection_is_silent(service, network, wait_until_listening):
+    """The worker cannot acknowledge the event, but it must not wait for so long that it is killed"""
+    worker = service.start_worker(SLOW_LISTENER)
+    wait_until_listening(events=1)
+    # The connection for acknowledging opens with the first event
+    service.release(1)
+    service.run_client(fire(1, 2))
+    service.wait_for_records("started", 2)
+    network.silence_connections()
+    worker.signal()
+    service.release(2)
+    # As patient as Docker
+    worker.wait(timeout=9)
 
 
 @pytest.mark.fixed_after_1_3_0a6

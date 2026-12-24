@@ -20,6 +20,9 @@ logger = logging.getLogger("lightbus.transports.redis")
 # again. So it always gets an answer in good time, unless the connection has died without notice.
 MAX_BLOCK_TIME = 5
 RESPONSE_TIMEOUT = 10
+# For what a worker still has to send when it is told to stop. Redis answers these commands at once.
+# Docker kills a process ten seconds after it has asked it to stop.
+RESPONSE_TIMEOUT_WHEN_FINISHING = 5
 # A connection which sends more slowly than this counts as dead
 LOWEST_BYTES_PER_SECOND = 10_000
 # Time to read an answer which arrived while this process stood still

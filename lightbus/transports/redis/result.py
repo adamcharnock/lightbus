@@ -8,7 +8,7 @@ from lightbus.serializers import BlobMessageSerializer, BlobMessageDeserializer
 from lightbus.transports.redis.connection import (
     LOWEST_BYTES_PER_SECOND,
     MAX_BLOCK_TIME,
-    RESPONSE_TIMEOUT,
+    RESPONSE_TIMEOUT_WHEN_FINISHING,
 )
 from lightbus.transports.redis.utilities import (
     RedisTransportMixin,
@@ -115,7 +115,7 @@ class RedisResultTransport(RedisTransportMixin, ResultTransport):
             retry_delay=1,
             action="sending a result",
             # A large result can take long to send
-            timeout=RESPONSE_TIMEOUT + len(serialized) / LOWEST_BYTES_PER_SECOND,
+            timeout=RESPONSE_TIMEOUT_WHEN_FINISHING + len(serialized) / LOWEST_BYTES_PER_SECOND,
         )
 
         logger.debug(
