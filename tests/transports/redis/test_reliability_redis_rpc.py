@@ -11,7 +11,6 @@ import lightbus
 import lightbus.path
 from lightbus.exceptions import LightbusTimeout
 
-
 pytestmark = pytest.mark.reliability
 
 logger = logging.getLogger(__name__)

@@ -8,7 +8,6 @@ from lightbus.exceptions import (
     InvalidApiEventConfiguration,
 )
 
-
 __all__ = ["Api", "Event"]
 
 
@@ -73,7 +72,7 @@ class ApiOptions:
 
 
 class ApiMetaclass(type):
-    """ API Metaclass
+    """API Metaclass
 
     Validates options in the API's Meta class and populates the
     API class' `meta` attribute.

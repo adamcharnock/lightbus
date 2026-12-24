@@ -1,4 +1,5 @@
 """Data structures used for specifying which features a lightbus process should provide"""
+
 from enum import Enum
 
 

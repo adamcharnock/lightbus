@@ -1,4 +1,5 @@
 """Test the infrastructure for loading and calling plugins"""
+
 import pytest
 from collections import OrderedDict
 
@@ -6,7 +7,6 @@ from lightbus.config import Config
 from lightbus.plugins import LightbusPlugin, PluginRegistry
 from lightbus.plugins.metrics import MetricsPlugin
 from lightbus.plugins.state import StatePlugin
-
 
 pytestmark = pytest.mark.unit
 

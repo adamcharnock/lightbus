@@ -1,4 +1,5 @@
 """Plugin to broadcast Lightbus' state on the internal.state API"""
+
 import asyncio
 import logging
 import socket

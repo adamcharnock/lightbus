@@ -1,6 +1,5 @@
-""" Test each plugin hook is called at the correct time
+"""Test each plugin hook is called at the correct time"""
 
-"""
 import asyncio
 from contextlib import contextmanager
 

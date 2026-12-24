@@ -60,9 +60,7 @@ class RpcTransport(Transport):
 
 
 class ResultTransport(Transport):
-    """Implement the send & receiving of results
-
-    """
+    """Implement the send & receiving of results"""
 
     async def get_return_path(self, rpc_message: RpcMessage) -> str:
         raise NotImplementedError()
@@ -95,8 +93,7 @@ class ResultTransport(Transport):
 
 
 class EventTransport(Transport):
-    """ Implement the sending/consumption of events over a given transport.
-    """
+    """Implement the sending/consumption of events over a given transport."""
 
     def __init__(
         self,
@@ -164,8 +161,7 @@ class EventTransport(Transport):
 
 
 class SchemaTransport(Transport):
-    """ Implement sharing of lightbus API schemas
-    """
+    """Implement sharing of lightbus API schemas"""
 
     async def store(self, api_name: str, schema: Dict, ttl_seconds: int):
         """Store a schema for the given API"""
