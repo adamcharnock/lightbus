@@ -99,15 +99,19 @@ def test_hash_equal(dummy_pool):
     )
 
 
-def test_hash_not_equal(redis_pool, redis_server_url):
-    """Test the __hash__ method"""
-    assert hash(redis_pool) != hash(
-        TransportPool(
+def test_group_by_pool_with_connection_parameters():
+    """The parameters are a dict, which has no hash"""
+
+    def pool(maxsize):
+        return TransportPool(
             transport_class=RedisEventTransport,
-            transport_config=RedisEventTransport.Config(url=redis_server_url, service_name="123"),
+            transport_config=RedisEventTransport.Config(
+                connection_parameters={"maxsize": maxsize}
+            ),
             config=Config.default(),
         )
-    )
+
+    assert len({pool(5), pool(5), pool(6)}) == 2
 
 
 @pytest.mark.asyncio

@@ -11,11 +11,6 @@ import lightbus
 import lightbus.creation
 import lightbus.path
 from lightbus import EventMessage, BusPath
-from lightbus.client.commands import (
-    SendResultCommand,
-    ConsumeEventsCommand,
-    AcknowledgeEventCommand,
-)
 from lightbus.client.utilities import Error, OnError
 from lightbus.exceptions import (
     UnknownApi,
@@ -27,7 +22,6 @@ from lightbus.exceptions import (
     DuplicateListenerName,
 )
 from lightbus.transports.registry import SchemaTransportPoolType
-from lightbus.utilities.testing import BusQueueMockerContext
 from tests.conftest import Worker
 
 pytestmark = pytest.mark.unit
@@ -137,7 +131,7 @@ async def test_call_rpc_local_starts_with_underscore(dummy_bus: lightbus.path.Bu
 
 @pytest.mark.asyncio
 async def test_consume_rpcs_with_transport_error(
-    mocker, dummy_bus: lightbus.path.BusPath, dummy_api, queue_mocker: Type[BusQueueMockerContext]
+    mocker, dummy_bus: lightbus.path.BusPath, dummy_api, sent
 ):
     class TestException(Exception):
         pass
@@ -153,17 +147,15 @@ async def test_consume_rpcs_with_transport_error(
 
     await dummy_bus.client.lazy_load_now()
 
-    with queue_mocker(dummy_bus.client) as q:
-        await dummy_bus.client.consume_rpcs(apis=[dummy_api])
+    await dummy_bus.client.consume_rpcs(apis=[dummy_api])
 
-        # Wait for the consumer to send the result
-        for _ in range(0, 20):
-            if q.rpc_result.to_transport.commands.has(SendResultCommand):
-                break
-            await asyncio.sleep(0.05)
+    # Wait for the consumer to send the result
+    for _ in range(0, 20):
+        if sent.results:
+            break
+        await asyncio.sleep(0.05)
 
-    send_result_command = q.rpc_result.to_transport.commands.get(SendResultCommand)
-    result_message = send_result_command.message
+    result_message = sent.results[0]
 
     assert result_message.error
     assert result_message.result
@@ -351,7 +343,7 @@ async def test_hook_simple_call(dummy_bus: lightbus.path.BusPath, decorator, hoo
 
 @pytest.mark.asyncio
 async def test_exception_in_listener_shutdown(
-    new_bus, worker: Worker, queue_mocker: Type[BusQueueMockerContext], caplog
+    dummy_bus: lightbus.path.BusPath, worker: Worker, sent, caplog
 ):
     caplog.set_level(logging.ERROR)
 
@@ -361,7 +353,7 @@ async def test_exception_in_listener_shutdown(
     def listener(*args, **kwargs):
         raise TestException()
 
-    bus = new_bus()
+    bus = dummy_bus
     bus.client.proxied_client.stop_loop = MagicMock()
 
     # Start the listener
@@ -371,31 +363,25 @@ async def test_exception_in_listener_shutdown(
         listener_name="test",
         on_error=OnError.SHUTDOWN,
     )
-    with queue_mocker(bus.client) as q:
-        async with worker(bus):
-            consume_command = q.event.to_transport.commands.get(ConsumeEventsCommand)
-            consume_command.destination_queue.put_nowait(
-                EventMessage(api_name="my_api", event_name="my_event")
-            )
-            await asyncio.sleep(0.1)
+    async with worker(bus):
+        await sent.consumed.put([EventMessage(api_name="my_api", event_name="my_event")])
+        await asyncio.sleep(0.1)
 
-            assert len(q.errors.put_items) == 1, f"Expected one error, got: {q.errors.put_items}"
-            error: Error = q.errors.put_items[0]
-            assert isinstance(error.value, TestException)
-            assert bus.client.stop_loop.called
+        assert bus.client.stop_loop.called
+        assert not sent.acknowledged
 
-            # Note that this hasn't actually shut the bus down, we'll test that in test_server_shutdown
+        # Note that this hasn't actually shut the bus down, we'll test that in test_server_shutdown
 
-            assert len(caplog.records) == 1
+        assert len(caplog.records) == 1
 
-            exception_record: logging.LogRecord = caplog.records[0]
-            assert "TestException" in exception_record.msg
-            assert "Lightbus will now shutdown" in exception_record.message
+        exception_record: logging.LogRecord = caplog.records[0]
+        assert "TestException" in exception_record.msg
+        assert "Lightbus will now shutdown" in exception_record.message
 
 
 @pytest.mark.asyncio
 async def test_exception_in_listener_log(
-    new_bus, worker: Worker, queue_mocker: Type[BusQueueMockerContext], caplog
+    dummy_bus: lightbus.path.BusPath, worker: Worker, sent, caplog
 ):
     """When on_error=OnError.ACKNOWLEDGE_AND_LOG, we should see an exception logged and
     the messaged acked"""
@@ -407,7 +393,7 @@ async def test_exception_in_listener_log(
     def listener(*args, **kwargs):
         raise TestException()
 
-    bus: BusPath = new_bus()
+    bus = dummy_bus
     bus.client.proxied_client.stop_loop = MagicMock()
 
     # Start the listener
@@ -417,27 +403,19 @@ async def test_exception_in_listener_log(
         listener_name="test",
         on_error=OnError.ACKNOWLEDGE_AND_LOG,
     )
-    with queue_mocker(bus.client) as q:
-        # Don't send event acks, we just want to ensure an attempt was made to ack
-        q.event.to_transport.blackhole(AcknowledgeEventCommand)
+    async with worker(bus):
+        await sent.consumed.put([EventMessage(api_name="my_api", event_name="my_event")])
+        await asyncio.sleep(0.1)
 
-        async with worker(bus):
-            consume_command = q.event.to_transport.commands.get(ConsumeEventsCommand)
-            consume_command.destination_queue.put_nowait(
-                EventMessage(api_name="my_api", event_name="my_event")
-            )
-            await asyncio.sleep(0.1)
+        # Ack happened
+        assert not bus.client.stop_loop.called
+        assert len(sent.acknowledged) == 1
 
-            # Ack happened
-            assert not q.errors.put_items
-            assert not bus.client.stop_loop.called
-            assert q.event.to_transport.commands.get(AcknowledgeEventCommand)
-
-            # Logging happened
-            assert len(caplog.records) == 1
-            log_record: logging.LogRecord = caplog.records[0]
-            assert log_record.levelname == "ERROR"
-            assert type(log_record.msg) == TestException
+        # Logging happened
+        assert len(caplog.records) == 1
+        log_record: logging.LogRecord = caplog.records[0]
+        assert log_record.levelname == "ERROR"
+        assert type(log_record.msg) == TestException
 
 
 def test_add_background_task(dummy_bus: lightbus.path.BusPath, event_loop):

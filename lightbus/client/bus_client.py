@@ -1,8 +1,6 @@
 import asyncio
 import logging
 from datetime import timedelta
-from functools import wraps
-from inspect import iscoroutinefunction
 from typing import List, Tuple, Coroutine, Union, Sequence, TYPE_CHECKING, Callable
 
 from lightbus.client.utilities import queue_exception_checker, Error, ErrorQueueType, OnError
@@ -10,7 +8,6 @@ from lightbus.exceptions import (
     InvalidSchedule,
     BusAlreadyClosed,
     UnsupportedUse,
-    AsyncFunctionOrMethodRequired,
 )
 from lightbus.log import LBullets
 from lightbus.utilities.async_tools import (
@@ -42,32 +39,6 @@ __all__ = ["BusClient"]
 
 
 logger = logging.getLogger(__name__)
-
-
-def raise_queued_errors(fn):
-    """Decorator to raise any errors which have appeared on the bus' error_queue during execution
-
-    There are two situations in which we can categorise errors:
-
-        1. Errors which occur from a user directly accessing the bus.
-           For example, calling an RPC or firing an event
-        2. Errors which occur within background tasks which are running as
-           part of the Lightbus worker
-
-    This decorator handles the former. The BusClient's error_monitor() handles the second
-    """
-    if not iscoroutinefunction(fn):
-        raise AsyncFunctionOrMethodRequired(
-            "@raise_queued_errors can only be used on async methods"
-        )
-
-    @wraps(fn)
-    async def _wrapped(self: "BusClient", *args, **kwargs):
-        result = await fn(self, *args, **kwargs)
-        await self.raise_errors()
-        return result
-
-    return _wrapped
 
 
 class BusClient:
@@ -117,9 +88,6 @@ class BusClient:
         self._closed = False
         self._worker_tasks = set()
         self._lazy_load_complete = False
-
-        # Used to detect if the event monitor is running
-        self._error_monitor_lock = asyncio.Lock()
 
     def close(self):
         """Close the bus client
@@ -263,35 +231,17 @@ class BusClient:
         """
         self.loop.run_forever()
 
-    async def raise_errors(self):
-        # If the error monitor is running then just return, as that means we are
-        # running as a worker and so can rely on the error monitor to pickup the
-        # errors which an happen in the various background tasks
-        if self._error_monitor_lock.locked():
-            return
-
-        # Check queue for errors
-        try:
-            error: Error = self.error_queue.get_nowait()
-        except asyncio.QueueEmpty:
-            # No errors, everything ok
-            return
-        else:
-            # If there is an error then raise it
-            raise error.value
-
     async def error_monitor(self):
-        async with self._error_monitor_lock:
-            error: Error = await self.error_queue.get()
-            logger.debug(f"Bus client event monitor detected an error, will shutdown.")
+        error: Error = await self.error_queue.get()
+        logger.debug(f"Bus client event monitor detected an error, will shutdown.")
 
-            if error.should_show_error():
-                logger.error(str(error))
-            else:
-                logger.info(error.value)
+        if error.should_show_error():
+            logger.error(str(error))
+        else:
+            logger.info(error.value)
 
-            self.exit_code = error.exit_code
-            self.stop_loop()
+        self.exit_code = error.exit_code
+        self.stop_loop()
 
     def stop_loop(self):
         logger.debug("Stopping event loop")
@@ -354,7 +304,6 @@ class BusClient:
 
     # RPCs
 
-    @raise_queued_errors
     async def consume_rpcs(self, apis: List["Api"] = None):
         """Start a background task to consume RPCs
 
@@ -363,7 +312,6 @@ class BusClient:
         """
         return await self.rpc_result_client.consume_rpcs(apis)
 
-    @raise_queued_errors
     async def call_rpc_remote(
         self, api_name: str, name: str, kwargs: dict = frozendict(), options: dict = frozendict()
     ):
@@ -378,7 +326,6 @@ class BusClient:
 
     # Events
 
-    @raise_queued_errors
     async def fire_event(
         self, api_name, name, kwargs: dict = None, options: dict = None
     ) -> "EventMessage":

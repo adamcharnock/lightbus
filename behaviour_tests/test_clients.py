@@ -31,7 +31,6 @@ bus.client.register_api(SlowApi())
 # Errors
 
 
-@rework
 def test_each_fire_gets_its_own_error(service, redis_client):
     result = service.start_client(
         CLIENT + """
@@ -58,7 +57,6 @@ result = [type(r).__name__ for r in block(main())]
     assert redis_client.xlen(STREAM) == 2
 
 
-@rework
 def test_each_call_gets_its_own_error(service, wait_until_listening):
     config = service.config_with_other_api_unreachable()
     service.start_worker(SLOW_WORKER, config=config)
@@ -100,7 +98,6 @@ result = block(main())
     assert result == [["TimeoutError"] * 3, ["ConnectionRefusedError"] * 3]
 
 
-@rework
 def test_error_in_early_hook_is_raised_once(service, redis_client):
     result = service.run_client("""
         @bus.client.before_event_sent(before_plugins=True)
@@ -156,7 +153,6 @@ result = bus.my.slow.sleep.call(seconds=2.5, bus_options={"timeout": 5})
 # Event loops and threads
 
 
-@rework
 def test_bus_within_asyncio_run(service, redis_client):
     """The module of the bus is imported before there is an event loop"""
     client = service.start_client("""
@@ -170,7 +166,6 @@ def test_bus_within_asyncio_run(service, redis_client):
     assert redis_client.xlen(STREAM) == 2
 
 
-@rework
 def test_bus_made_within_asyncio_run(service, redis_client):
     client = service.start_client("""
         async def main():
@@ -185,7 +180,6 @@ def test_bus_made_within_asyncio_run(service, redis_client):
     assert redis_client.xlen(STREAM) == 1
 
 
-@rework
 def test_threads_leave_nothing_behind(service, redis_client):
     client = service.start_client("""
         import gc
@@ -248,7 +242,6 @@ def test_bus_mocker_sees_other_threads(service, redis_client):
 # Closing
 
 
-@rework
 def test_use_after_close(service, redis_client):
     """An error at once, in place of waiting"""
     result = service.start_client("""

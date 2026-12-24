@@ -92,10 +92,14 @@ class TransportPool(Generic[VT]):
         return f"<Pool of {self.transport_class.__name__} at 0x{id(self):02x} to {self}>"
 
     def __hash__(self):
-        return hash((self.transport_class, self.transport_config))
+        # The configuration can hold a dict, which has no hash
+        return hash(self.transport_class)
 
     def __eq__(self, other):
-        return hash(self) == hash(other)
+        return isinstance(other, TransportPool) and (
+            (self.transport_class, self.transport_config)
+            == (other.transport_class, other.transport_config)
+        )
 
     def __str__(self):
         # Here we create an un-opened transport and stringify it.

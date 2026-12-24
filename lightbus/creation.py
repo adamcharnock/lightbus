@@ -10,15 +10,13 @@ from typing import Union, Mapping, Type, List, Optional, Callable
 
 from lightbus import Schema
 from lightbus.api import ApiRegistry
-from lightbus.client.docks.event import EventDock
-from lightbus.client.docks.rpc_result import RpcResultDock
 from lightbus.client.subclients.event import EventClient
 from lightbus.client.subclients.rpc_result import RpcResultClient
 from lightbus.client.utilities import ErrorQueueType
 from lightbus.hooks import HookRegistry
 from lightbus.internal_apis import LightbusStateApi, LightbusMetricsApi
 from lightbus.plugins import PluginRegistry
-from lightbus.utilities.async_tools import get_event_loop, block
+from lightbus.utilities.async_tools import get_event_loop
 from lightbus.utilities.internal_queue import InternalQueue
 from lightbus.utilities.features import ALL_FEATURES, Feature
 from lightbus.config.structure import RootConfig
@@ -82,7 +80,7 @@ def create_client(
             # Flask has a reloader process that shouldn't start a lightbus client
             return
 
-    # Ensure an event loop exists, as creating InternalQueue
+    # Ensure an event loop exists, as creating an InternalQueue
     # objects requires that we have one.
     get_event_loop()
 
@@ -142,48 +140,13 @@ def create_client(
         api_registry.add(LightbusStateApi())
         api_registry.add(LightbusMetricsApi())
 
-    events_queue_client_to_dock = InternalQueue()
-    events_queue_dock_to_client = InternalQueue()
-
-    event_client = EventClient(
+    subclient_arguments = dict(
         api_registry=api_registry,
         hook_registry=hook_registry,
+        transport_registry=transport_registry,
         config=config,
         schema=schema,
         error_queue=error_queue,
-        consume_from=events_queue_dock_to_client,
-        produce_to=events_queue_client_to_dock,
-    )
-
-    event_dock = EventDock(
-        transport_registry=transport_registry,
-        api_registry=api_registry,
-        config=config,
-        error_queue=error_queue,
-        consume_from=events_queue_client_to_dock,
-        produce_to=events_queue_dock_to_client,
-    )
-
-    rpcs_queue_client_to_dock = InternalQueue()
-    rpcs_queue_dock_to_client = InternalQueue()
-
-    rpc_result_client = RpcResultClient(
-        api_registry=api_registry,
-        hook_registry=hook_registry,
-        config=config,
-        schema=schema,
-        error_queue=error_queue,
-        consume_from=rpcs_queue_dock_to_client,
-        produce_to=rpcs_queue_client_to_dock,
-    )
-
-    rpc_result_dock = RpcResultDock(
-        transport_registry=transport_registry,
-        api_registry=api_registry,
-        config=config,
-        error_queue=error_queue,
-        consume_from=rpcs_queue_client_to_dock,
-        produce_to=rpcs_queue_dock_to_client,
     )
 
     client = client_class(
@@ -193,8 +156,8 @@ def create_client(
         features=features,
         schema=schema,
         api_registry=api_registry,
-        event_client=event_client,
-        rpc_result_client=rpc_result_client,
+        event_client=EventClient(**subclient_arguments),
+        rpc_result_client=RpcResultClient(**subclient_arguments),
         error_queue=error_queue,
         transport_registry=transport_registry,
         **kwargs,
@@ -203,22 +166,6 @@ def create_client(
     # Pass the client to any hooks
     # (use a weakref to prevent circular references)
     hook_registry.set_extra_parameter("client", weakref.proxy(client))
-
-    # We don't do this normally as the docks do not need to be
-    # accessed directly, but this is useful in testing
-    # TODO: Testing flag removed, but these are only needed in testing.
-    #       Perhaps wrap them up in a way that makes this obvious
-    client.event_dock = event_dock
-    client.rpc_result_dock = rpc_result_dock
-
-    # Wait until the docks are ready to go
-    if not get_event_loop().is_running():
-        # If the event loop is running then we can assume that this setup
-        # will happen momentarily anyway. Plus, if an event loop is running
-        # then we cannot block. This is mainly to make sure everything
-        # starts up in a sensible fashion when we are in non-worker-mode.
-        block(event_dock.wait_until_ready(), timeout=2)
-        block(rpc_result_dock.wait_until_ready(), timeout=2)
 
     return client
 

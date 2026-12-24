@@ -42,6 +42,24 @@
     * Dataclasses with a property, or with a field which has `init=False`
     * Decimals such as `Decimal("0.00000000")`, which are now sent without an exponent
     * Default values such as an `Enum`, `Decimal` or `datetime`
+* Rework of the internals. An event or RPC now goes directly to its transport, in place of through
+  internal queues. This is what you may notice:
+    * An error is raised where the event was fired or the RPC was called, once, and nowhere else.
+      Previously it could be raised by a later call, by another task, or not at all
+    * An async handler which catches an error of `fire_async()` or `call_async()` keeps its worker
+      alive. If nobody catches the error, then the `on_error` setting of the listener decides, as
+      before
+    * If firing an event fails within an async handler, the event which the handler was working on is
+      no longer lost
+    * If you cancel `fire_async()`, for example with a timeout, the event may or may not be sent
+    * The `after_event_sent` hook no longer runs if the event could not be sent
+    * `rpc_timeout` limits the whole call, including the sending
+    * `EventDock`, `RpcResultDock`, the commands, `BusClient.raise_errors()`, and the tools to mock
+      internal queues in `lightbus.utilities.testing` are gone. `BusMocker` stays
+* Bug: Each event or RPC which timed out left a connection to Redis open for ever
+* Bug: A worker with a dictionary in the configuration of its transports did not close its connections
+* Bug: `BusMocker` failed after about 250 uses in one process, and a mocker within another one
+  disabled the outer one
 * Bug: The bus can be used with `asyncio.run()` more than once, and after a process was forked. Each
   event loop now has its own connections
 * Bug: `lightbus run --schema` stored the schemas of the file in Redis, over those of other services

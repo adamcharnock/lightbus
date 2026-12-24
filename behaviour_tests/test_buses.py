@@ -47,3 +47,37 @@ def test_bus_mocker(service, redis_client):
         "not valid": "ValidationError",
     }
     assert not redis_client.exists("my.shop.*:stream", "my.shop:rpc_queue")
+
+
+@pytest.mark.fixed_after_1_3_0a6
+def test_bus_mocker_many_times(service):
+    """As in a large collection of tests"""
+    count = service.run_client("""
+        from lightbus.utilities.testing import bus_mocker
+        for i in range(400):
+            with bus_mocker(bus) as mock:
+                mock.mock_event_firing("my.shop.order_placed")
+                bus.my.shop.order_placed.fire(order_id=i)
+                mock.assert_events_fired("my.shop.order_placed", times=1)
+        result = i + 1
+        """)
+    assert count == 400
+
+
+@pytest.mark.fixed_after_1_3_0a6
+def test_bus_mocker_within_another(service, redis_client):
+    """The outer one sees everything, and still works after the inner one"""
+    result = service.run_client("""
+        from lightbus.utilities.testing import bus_mocker
+        with bus_mocker(bus, require_mocking=False) as outer:
+            bus.my.shop.order_placed.fire(order_id=1)
+            with bus_mocker(bus, require_mocking=False) as inner:
+                bus.my.shop.order_placed.fire(order_id=2)
+            bus.my.shop.order_placed.fire(order_id=3)
+        result = [
+            [message.kwargs["order_id"] for message in mock.get_event_messages()]
+            for mock in (outer, inner)
+        ]
+        """)
+    assert result == [[1, 2, 3], [2]]
+    assert not redis_client.exists("my.shop.*:stream")

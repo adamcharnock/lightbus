@@ -148,8 +148,9 @@ def test_client_recovers(service, redis_server, redis_client, worker, wait_until
 
 
 @pytest.mark.questionable
-def test_old_errors_come_back(service, redis_server, worker, wait_until_listening):
-    """After a failed call the client has old errors left, and raises them after later successes"""
+@pytest.mark.fixed_after_1_3_0a6
+def test_error_is_raised_once(service, redis_server, worker, wait_until_listening):
+    """The next calls succeed, once Redis is there again"""
     client = service.start_client("""
         bus.my.shop.add(a=1, b=2)
         record("called")
@@ -166,7 +167,7 @@ def test_old_errors_come_back(service, redis_server, worker, wait_until_listenin
     redis_server.start()
     wait_until_listening(events=1, rpcs=1)
     service.release("up")
-    assert client.result() == ["ConnectionRefusedError"] * 3 + ["ok"] * 2
+    assert client.result() == ["ConnectionRefusedError"] + ["ok"] * 4
     assert order_ids(service.wait_for_records("handled", 4)) == [0, 1, 2, 3]
 
 

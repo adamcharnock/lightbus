@@ -30,14 +30,11 @@ class HookRegistry:
         # Hooks that need to run before plugins
         key = CallbackKey(name, run_before_plugins=True)
         for callback in self._hook_callbacks[key]:
-            await queue_exception_checker(
-                run_user_provided_callable(
-                    callback,
-                    args=[],
-                    kwargs=dict(**self.extra_parameters, **kwargs),
-                    type_name="hook",
-                ),
-                self.error_queue,
+            await run_user_provided_callable(
+                callback,
+                args=[],
+                kwargs=dict(**self.extra_parameters, **kwargs),
+                type_name="hook",
             )
 
         await self.execute_plugin_hooks(name, **self.extra_parameters, **kwargs)

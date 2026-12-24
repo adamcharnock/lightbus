@@ -8,13 +8,11 @@ import pytest
 
 import lightbus
 import lightbus.path
-from lightbus.client.commands import SendResultCommand
 from lightbus.config import Config
 from lightbus.exceptions import LightbusTimeout, LightbusWorkerError
 from lightbus.transports.redis.event import StreamUse
 from lightbus.utilities.async_tools import cancel
 from lightbus.utilities.features import Feature
-from lightbus.utilities.testing import BusQueueMockerContext
 from tests.conftest import Worker
 
 pytestmark = pytest.mark.integration
@@ -115,22 +113,25 @@ async def test_event_simple(
 
 
 @pytest.mark.asyncio
-async def test_ids(
-    bus: lightbus.path.BusPath, dummy_api, queue_mocker: Type[BusQueueMockerContext]
-):
+async def test_ids(bus: lightbus.path.BusPath, dummy_api, monkeypatch):
     """Ensure the id comes back correctly"""
     bus.client.register_api(dummy_api)
+    sent = []
+    send_result = lightbus.RedisResultTransport.send_result
+
+    async def spy(self, rpc_message, result_message, return_path):
+        sent.append((rpc_message, result_message))
+        await send_result(self, rpc_message, result_message, return_path)
+
+    monkeypatch.setattr(lightbus.RedisResultTransport, "send_result", spy)
 
     await bus.client.consume_rpcs(apis=[dummy_api])
+    await bus.my.dummy.my_proc.call_async(field="foo")
 
-    with queue_mocker(bus.client) as q:
-        await bus.my.dummy.my_proc.call_async(field="foo")
-
-    send_result_command = q.rpc_result.to_transport.commands.get(SendResultCommand)
-
-    assert send_result_command.rpc_message.id
-    assert send_result_command.message.id
-    assert send_result_command.message.rpc_message_id == send_result_command.rpc_message.id
+    [(rpc_message, result_message)] = sent
+    assert rpc_message.id
+    assert result_message.id
+    assert result_message.rpc_message_id == rpc_message.id
 
 
 class ApiA(lightbus.Api):

@@ -1,13 +1,11 @@
+import asyncio
+
 import pytest
-from typing import Type
 
 from lightbus.api import Api, Event
-from lightbus.client.commands import SendEventCommand
-from lightbus.client.utilities import OnError
 from lightbus.path import BusPath
 from lightbus.message import RpcMessage, EventMessage
 from lightbus.plugins.metrics import MetricsPlugin
-from lightbus.utilities.testing import BusQueueMockerContext
 from tests.conftest import Worker
 
 pytestmark = pytest.mark.unit
@@ -24,9 +22,7 @@ class TestApi(Api):
 
 
 @pytest.mark.asyncio
-async def test_rpc_call(
-    dummy_bus: BusPath, worker: Worker, queue_mocker: Type[BusQueueMockerContext]
-):
+async def test_rpc_call(dummy_bus: BusPath, worker: Worker, sent):
     # Setup the bus and do the call
     dummy_bus.client.plugin_registry.set_plugins(
         plugins=[MetricsPlugin(service_name="foo", process_name="bar")]
@@ -34,17 +30,19 @@ async def test_rpc_call(
     dummy_bus.client.register_api(TestApi())
 
     async with worker(dummy_bus):
-        with queue_mocker(dummy_bus.client) as q:
-            await dummy_bus.my_company.auth.check_password.call_async(username="a", password="b")
+        await dummy_bus.my_company.auth.check_password.call_async(username="a", password="b")
+        # The worker reports on its own what it did
+        for _ in range(20):
+            if len(sent.events) == 4:
+                break
+            await asyncio.sleep(0.05)
 
-    event_commands = q.event.to_transport.commands.get_all(SendEventCommand)
-
-    assert len(event_commands) == 4, event_commands
+    assert len(sent.events) == 4, sent.events
 
     # Arrange messages in a dict indexed by name (makes checking results)
     event_messages = {}
-    for event_command in q.event.to_transport.commands.get_all(SendEventCommand):
-        event_messages[event_command.message.event_name] = event_command.message
+    for event_message in sent.events:
+        event_messages[event_message.event_name] = event_message
 
     # rpc_call_sent
     assert event_messages["rpc_call_sent"].api_name == "internal.metrics"
@@ -90,58 +88,49 @@ async def test_rpc_call(
 
 
 @pytest.mark.asyncio
-async def test_send_event(dummy_bus: BusPath, queue_mocker: Type[BusQueueMockerContext]):
+async def test_send_event(dummy_bus: BusPath, sent):
     dummy_bus.client.plugin_registry.set_plugins(
         plugins=[MetricsPlugin(service_name="foo", process_name="bar")]
     )
     dummy_bus.client.register_api(TestApi())
 
-    with queue_mocker(dummy_bus.client) as q:
-        await dummy_bus.my_company.auth.my_event.fire_async(f=123)
-
-    event_commands = q.event.to_transport.commands.get_all(SendEventCommand)
+    await dummy_bus.my_company.auth.my_event.fire_async(f=123)
 
     # First is the actual event, followed by the metrics event
-    assert len(event_commands) == 2, event_commands
+    assert len(sent.events) == 2, sent.events
 
     # rpc_response_received
-    assert event_commands[1].message.api_name == "internal.metrics"
-    assert event_commands[1].message.event_name == "event_fired"
-    assert event_commands[1].message.kwargs["timestamp"]
-    assert event_commands[1].message.kwargs["api_name"] == "my_company.auth"
-    assert event_commands[1].message.kwargs["event_name"] == "my_event"
-    assert event_commands[1].message.kwargs["event_id"] == "event_id"
-    assert event_commands[1].message.kwargs["kwargs"] == {"f": 123}
-    assert event_commands[1].message.kwargs["service_name"] == "foo"
-    assert event_commands[1].message.kwargs["process_name"] == "bar"
+    assert sent.events[1].api_name == "internal.metrics"
+    assert sent.events[1].event_name == "event_fired"
+    assert sent.events[1].kwargs["timestamp"]
+    assert sent.events[1].kwargs["api_name"] == "my_company.auth"
+    assert sent.events[1].kwargs["event_name"] == "my_event"
+    assert sent.events[1].kwargs["event_id"] == "event_id"
+    assert sent.events[1].kwargs["kwargs"] == {"f": 123}
+    assert sent.events[1].kwargs["service_name"] == "foo"
+    assert sent.events[1].kwargs["process_name"] == "bar"
 
 
 @pytest.mark.asyncio
-async def test_execute_events(
-    dummy_bus: BusPath, worker: Worker, queue_mocker: Type[BusQueueMockerContext]
-):
+async def test_execute_events(dummy_bus: BusPath, worker: Worker, sent):
     dummy_bus.client.register_api(TestApi())
     dummy_bus.client.plugin_registry.set_plugins(
         plugins=[MetricsPlugin(service_name="foo", process_name="bar")]
     )
 
-    event_message = EventMessage(api_name="example.test", event_name="my_event", kwargs={"f": 123})
-
+    dummy_bus.client.listen_for_event(
+        "example.test", "my_event", listener=lambda *a, **kw: None, listener_name="test"
+    )
     async with worker(dummy_bus):
-        with queue_mocker(dummy_bus.client) as q:
-            await dummy_bus.client.event_client._on_message(
-                event_message=event_message,
-                listener=lambda *a, **kw: None,
-                options={},
-                on_error=OnError.SHUTDOWN,
-            )
+        await sent.consumed.put(
+            [EventMessage(api_name="example.test", event_name="my_event", kwargs={"f": 123})]
+        )
+        await asyncio.sleep(0.1)
 
     # Arrange messages in a dict indexed by name (makes checking results)
     event_messages = {}
-    event_message: EventMessage
-
-    for event_command in q.event.to_transport.commands.get_all(SendEventCommand):
-        event_messages[event_command.message.canonical_name] = event_command.message
+    for event_message in sent.events:
+        event_messages[event_message.canonical_name] = event_message
 
     assert "internal.metrics.event_received" in event_messages
     assert "internal.metrics.event_processed" in event_messages

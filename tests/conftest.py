@@ -1,10 +1,11 @@
-""" Setup pytest
+"""Setup pytest
 
 This initial version of this setup has been pulled from aioredis,
 as that provides fixtures for both asyncio and redis. Some
 will is still required to organise the setup code below.
 
 """
+
 import asyncio
 import resource
 import signal
@@ -16,7 +17,7 @@ from functools import lru_cache
 from pathlib import Path
 from queue import Queue
 from random import randint
-from typing import Type, Optional, Callable
+from typing import List, Type, Optional, Callable
 from unittest.mock import MagicMock
 from urllib.parse import urlparse
 
@@ -58,11 +59,10 @@ from lightbus.config.structure import (
 )
 from lightbus.exceptions import BusAlreadyClosed
 from lightbus.path import BusPath
-from lightbus.message import EventMessage
+from lightbus.message import EventMessage, ResultMessage
 from lightbus.plugins import PluginRegistry
 from lightbus.transports.redis.event import StreamUse
 from lightbus.utilities.internal_queue import InternalQueue
-from lightbus.utilities.testing import BusQueueMockerContext
 
 TCPAddress = namedtuple("TCPAddress", "host port")
 
@@ -650,9 +650,38 @@ def run_lightbus_command(make_test_bus_module, redis_config_file, tmp_path):
         assert p.returncode == 0, f"Child process running 'lightbus {cmd}' exited abnormally"
 
 
+class Sent:
+    """What was given to the debug transports, and the events which they will give to listeners"""
+
+    def __init__(self):
+        self.events: List[EventMessage] = []
+        self.results: List[ResultMessage] = []
+        self.acknowledged: List[EventMessage] = []
+        self.consumed = asyncio.Queue()
+
+
 @pytest.fixture
-def queue_mocker() -> Type[BusQueueMockerContext]:
-    return BusQueueMockerContext
+async def sent(monkeypatch) -> Sent:
+    sent = Sent()
+
+    async def send_event(self, event_message, options):
+        sent.events.append(event_message)
+
+    async def acknowledge(self, *event_messages):
+        sent.acknowledged.extend(event_messages)
+
+    async def consume(self, *args, **kwargs):
+        while True:
+            yield await sent.consumed.get()
+
+    async def send_result(self, rpc_message, result_message, return_path):
+        sent.results.append(result_message)
+
+    monkeypatch.setattr(DebugEventTransport, "send_event", send_event)
+    monkeypatch.setattr(DebugEventTransport, "acknowledge", acknowledge)
+    monkeypatch.setattr(DebugEventTransport, "consume", consume)
+    monkeypatch.setattr(DebugResultTransport, "send_result", send_result)
+    return sent
 
 
 @pytest.fixture()

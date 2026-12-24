@@ -39,7 +39,6 @@ def order_ids(records):
 
 
 @fixed
-@rework
 def test_failed_fire_in_async_handler(service, redis_client, wait_until_listening):
     """Redis is full: it refuses new events, but takes acknowledgements. The event is not lost."""
     worker = service.start_worker(LISTENER + """
@@ -66,7 +65,6 @@ async def on_stop(**kwargs):
 
 
 @fixed
-@rework
 def test_async_handler_catches_error(service, redis_client, wait_until_listening):
     """The worker carries on, as it does with a plain function"""
     worker = service.start_worker(
@@ -162,7 +160,6 @@ def test_handler_which_returns_a_coroutine(service, redis_client, wait_until_lis
 
 
 @fixed
-@rework
 def test_hook_uses_its_client(service, wait_until_listening):
     """The hook runs in the main thread, also after other threads have used the bus"""
     service.start_worker(LISTENER + """
@@ -180,7 +177,6 @@ async def hook(event_message, client):
 
 
 @fixed
-@rework
 def test_metrics_plugin_and_handler_which_fires(service, wait_until_listening):
     config = service.config()
     config["plugins"] = {"internal_metrics": {"enabled": True}}
@@ -198,7 +194,6 @@ def handle(event, order_id):
 
 
 @fixed
-@rework
 def test_plain_start_hook_uses_the_bus(service, redis_client, wait_until_listening):
     service.start_worker(
         "bus = lightbus.create()\nbus.client.register_api(OtherApi())", module="other"

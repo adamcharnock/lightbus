@@ -55,7 +55,6 @@
         "loop": "property",
         "on_start": "(self, callback=None, *, before_plugins=False)",
         "on_stop": "(self, callback=None, *, before_plugins=False)",
-        "raise_errors": "async (self)",
         "register_api": "(self, api)",
         "request_shutdown": "(self)",
         "run_forever": "(self)",
@@ -885,7 +884,6 @@
         "loop": "property",
         "on_start": "(self, callback=None, *, before_plugins=False)",
         "on_stop": "(self, callback=None, *, before_plugins=False)",
-        "raise_errors": "async (self)",
         "register_api": "(self, api)",
         "request_shutdown": "(self)",
         "run_forever": "(self)",
@@ -1012,7 +1010,6 @@
         "loop": "property",
         "on_start": "(self, callback=None, *, before_plugins=False)",
         "on_stop": "(self, callback=None, *, before_plugins=False)",
-        "raise_errors": "async (self)",
         "register_api": "(self, api)",
         "request_shutdown": "(self)",
         "run_forever": "(self)",
@@ -1068,19 +1065,6 @@
         "get_event_listener": "(self, api_name, listener_name)",
         "listen": "(self, events, listener, listener_name, options=None, on_error=<OnError.SHUTDOWN: 'shutdown'>)",
         "start_registered_listeners": "async (self)"
-      }
-    },
-    "EventDock": {
-      "bases": [
-        "BaseDock"
-      ],
-      "members": {
-        "__init__": "(self, **kwargs)",
-        "handle_acknowledge_event": "async (self, command)",
-        "handle_close": "async (self, command)",
-        "handle_consume_events": "async (self, command)",
-        "handle_send_event": "async (self, command)",
-        "wait_until_ready": "async (self)"
       }
     },
     "FailedToImportBusModule": {
@@ -1163,22 +1147,7 @@
         "__init__": "(self, **kwargs)",
         "call_rpc_remote": "async (self, api_name, name, kwargs=<frozendict {}>, options=<frozendict {}>)",
         "close": "async (self)",
-        "consume_rpcs": "async (self, apis=None)",
-        "handle_execute_rpc": "async (self, command)"
-      }
-    },
-    "RpcResultDock": {
-      "bases": [
-        "BaseDock"
-      ],
-      "members": {
-        "__init__": "(self, **kwargs)",
-        "handle_call_rpc": "async (self, command)",
-        "handle_close": "async (self, command)",
-        "handle_consume_rpcs": "async (self, command)",
-        "handle_receive_result": "async (self, command)",
-        "handle_send_result": "async (self, command)",
-        "wait_until_ready": "async (self)"
+        "consume_rpcs": "async (self, apis=None)"
       }
     },
     "Schema": {
@@ -1238,7 +1207,6 @@
         "set_schema_transport": "(self, transport_class, transport_config, config)"
       }
     },
-    "block": "(coroutine, loop=None, *, timeout=None)",
     "create": "(config=None, *, config_file=None, service_name=None, process_name=None, features=(<Feature.RPCS: 'rpcs'>, <Feature.EVENTS: 'events'>, <Feature.TASKS: 'tasks'>), client_class=<class 'lightbus.client.bus_client.BusClient'>, node_class=<class 'lightbus.path.BusPath'>, plugins=None, flask=False, **kwargs)",
     "create_client": "(config=None, *, config_file=None, service_name=None, process_name=None, features=(<Feature.RPCS: 'rpcs'>, <Feature.EVENTS: 'events'>, <Feature.TASKS: 'tasks'>), client_class=<class 'lightbus.client.bus_client.BusClient'>, node_class=<class 'lightbus.path.BusPath'>, plugins=None, flask=False, hook_registry=None, api_registry=None, **kwargs)",
     "get_bus": "(bus_module_name=None)",
@@ -2719,45 +2687,6 @@
     "uses_django_db": "(f)"
   },
   "lightbus.utilities.testing": {
-    "BusClient": {
-      "bases": [],
-      "members": {
-        "__init__": "(self, config, schema, plugin_registry, hook_registry, event_client, rpc_result_client, api_registry, transport_registry, error_queue, features=(<Feature.RPCS: 'rpcs'>, <Feature.EVENTS: 'events'>, <Feature.TASKS: 'tasks'>))",
-        "add_background_task": "(self, coroutine)",
-        "after_event_execution": "(self, callback=None, *, before_plugins=False)",
-        "after_event_sent": "(self, callback=None, *, before_plugins=False)",
-        "after_rpc_call": "(self, callback=None, *, before_plugins=False)",
-        "after_rpc_execution": "(self, callback=None, *, before_plugins=False)",
-        "after_worker_stopped": "(self, callback=None, *, before_plugins=False)",
-        "before_event_execution": "(self, callback=None, *, before_plugins=False)",
-        "before_event_sent": "(self, callback=None, *, before_plugins=False)",
-        "before_rpc_call": "(self, callback=None, *, before_plugins=False)",
-        "before_rpc_execution": "(self, callback=None, *, before_plugins=False)",
-        "before_worker_start": "(self, callback=None, *, before_plugins=False)",
-        "call_rpc_remote": "async (self, api_name, name, kwargs=<frozendict {}>, options=<frozendict {}>)",
-        "close": "(self)",
-        "close_async": "async (self)",
-        "consume_rpcs": "async (self, apis=None)",
-        "error_monitor": "async (self)",
-        "every": "(self, *, seconds=0, minutes=0, hours=0, days=0, also_run_immediately=False, **timedelta_extra)",
-        "fire_event": "async (self, api_name, name, kwargs=None, options=None)",
-        "lazy_load_now": "async (self)",
-        "listen_for_event": "(self, api_name, name, listener, listener_name, options=None, on_error=<OnError.SHUTDOWN: 'shutdown'>)",
-        "listen_for_events": "(self, events, listener, listener_name, options=None, on_error=<OnError.SHUTDOWN: 'shutdown'>)",
-        "loop": "property",
-        "on_start": "(self, callback=None, *, before_plugins=False)",
-        "on_stop": "(self, callback=None, *, before_plugins=False)",
-        "raise_errors": "async (self)",
-        "register_api": "(self, api)",
-        "request_shutdown": "(self)",
-        "run_forever": "(self)",
-        "schedule": "(self, schedule, also_run_immediately=False)",
-        "set_features": "(self, features)",
-        "start_worker": "async (self)",
-        "stop_loop": "(self)",
-        "stop_worker": "async (self)"
-      }
-    },
     "BusMocker": {
       "bases": [],
       "members": {
@@ -2781,27 +2710,6 @@
         "schema": "property",
         "validate_parameters": "(self, parameters)",
         "validate_response": "(self, response)"
-      }
-    },
-    "BusQueueMockerContext": {
-      "bases": [],
-      "members": {
-        "__init__": "(self, client)"
-      }
-    },
-    "CallRpcCommand": {
-      "bases": [],
-      "members": {}
-    },
-    "Command": "TypeVar",
-    "CommandList": {
-      "bases": [],
-      "members": {
-        "count": "(self, type_)",
-        "get": "(self, type_, multiple_ok=False)",
-        "get_all": "(self, type_)",
-        "has": "(self, type_)",
-        "types": "(self)"
       }
     },
     "Config": {
@@ -2846,24 +2754,10 @@
         "send_event": "async (self, event_message, options)"
       }
     },
-    "InternalQueue": {
-      "bases": [],
-      "members": {
-        "empty": "(self)",
-        "full": "(self)",
-        "get": "async (self)",
-        "get_nowait": "(self)",
-        "join": "async (self)",
-        "put": "async (self, item)",
-        "put_nowait": "(self, item)",
-        "qsize": "(self)",
-        "task_done": "(self)"
-      }
-    },
     "MockResult": {
       "bases": [],
       "members": {
-        "__init__": "(self, mocker_context, mock_responses, mock_events)",
+        "__init__": "(self, mock_responses, mock_events)",
         "assertEventFired": "(self, full_event_name, *, times=None)",
         "assertEventNotFired": "(self, full_event_name)",
         "assertRpcCalled": "(self, full_rpc_name, *, times=None)",
@@ -2884,17 +2778,6 @@
         "mock_rpc_call": "(self, full_rpc_name, result=None, **rpc_result_message_kwargs)",
         "rpcNamesCalled": "property",
         "rpc_names_called": "property"
-      }
-    },
-    "QueueMockContext": {
-      "bases": [],
-      "members": {
-        "__init__": "(self, queue)",
-        "blackhole": "(self, *command_types)",
-        "commands": "property",
-        "got_commands": "property",
-        "items": "property",
-        "put_commands": "property"
       }
     },
     "ResultMessage": {
@@ -2958,10 +2841,6 @@
         "store": "async (self, api_name, schema, ttl_seconds)"
       }
     },
-    "SendEventCommand": {
-      "bases": [],
-      "members": {}
-    },
     "T": "TypeVar",
     "TransportRegistry": {
       "bases": [],
@@ -2994,9 +2873,9 @@
         "__init__": "(self, bus, require_mocking=True)"
       }
     },
-    "make_test_event_transport": "(mock_events)",
+    "make_test_event_transport": "(mock_events, mock_results)",
     "make_test_result_transport": "(mock_responses)",
-    "make_test_rpc_transport": "()",
+    "make_test_rpc_transport": "(mock_results)",
     "make_test_schema_transport": "()"
   }
 }

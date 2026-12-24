@@ -83,7 +83,10 @@ async def test_rpc_execution(
 
     await dummy_bus.client.consume_rpcs()
     # Give the bus worker a moment to execute the hooks
-    await asyncio.sleep(0.01)
+    for _ in range(50):
+        if len(hook_tracker()) == 2:
+            break
+        await asyncio.sleep(0.01)
 
     assert hook_tracker() == ["before_rpc_execution", "after_rpc_execution"]
 

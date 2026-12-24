@@ -1,17 +1,14 @@
 import pytest
 
 from lightbus import EventMessage, RpcMessage
-from lightbus.client.commands import SendEventCommand, CallRpcCommand
 from lightbus.utilities import testing
-from lightbus.utilities.testing import BusQueueMockerContext
 
 pytestmark = pytest.mark.unit
 
 
 @pytest.fixture
-def mock_result(dummy_bus):
-    with BusQueueMockerContext(dummy_bus) as mocker_context:
-        yield testing.MockResult(mocker_context, mock_responses={}, mock_events=set())
+def mock_result():
+    return testing.MockResult(mock_responses={}, mock_events=set())
 
 
 @pytest.mark.parametrize(
@@ -19,12 +16,7 @@ def mock_result(dummy_bus):
 )
 def test_mock_result_assert_events_fired_simple(mock_result: testing.MockResult, method_name):
     assert_events_fired = getattr(mock_result, method_name)
-    mock_result.mocker_context.event.to_transport.put_items = [
-        (
-            SendEventCommand(message=EventMessage(api_name="api", event_name="event"), options={}),
-            None,
-        )
-    ]
+    mock_result.event_messages = [EventMessage(api_name="api", event_name="event")]
 
     # No exception
     try:
@@ -41,15 +33,9 @@ def test_mock_result_assert_events_fired_simple(mock_result: testing.MockResult,
 )
 def test_mock_result_assert_events_fired_times(mock_result: testing.MockResult, method_name):
     assert_events_fired = getattr(mock_result, method_name)
-    mock_result.mocker_context.event.to_transport.put_items = [
-        (
-            SendEventCommand(message=EventMessage(api_name="api", event_name="event"), options={}),
-            None,
-        ),
-        (
-            SendEventCommand(message=EventMessage(api_name="api", event_name="event"), options={}),
-            None,
-        ),
+    mock_result.event_messages = [
+        EventMessage(api_name="api", event_name="event"),
+        EventMessage(api_name="api", event_name="event"),
     ]
 
     # No error
@@ -82,7 +68,7 @@ def test_mock_result_assert_events_fired_times(mock_result: testing.MockResult, 
 )
 def test_mock_result_assert_events_fired_zero(mock_result: testing.MockResult, method_name):
     assert_events_fired = getattr(mock_result, method_name)
-    mock_result.mocker_context.event.to_transport.put_items = []
+    mock_result.event_messages = []
 
     # No error
     try:
@@ -100,12 +86,7 @@ def test_mock_result_assert_events_fired_zero(mock_result: testing.MockResult, m
 )
 def test_mock_result_assert_event_not_fired(mock_result: testing.MockResult, method_name):
     assert_event_not_fired = getattr(mock_result, method_name)
-    mock_result.mocker_context.event.to_transport.put_items = [
-        (
-            SendEventCommand(message=EventMessage(api_name="api", event_name="event"), options={}),
-            None,
-        )
-    ]
+    mock_result.event_messages = [EventMessage(api_name="api", event_name="event")]
 
     # No exception
     try:
@@ -125,17 +106,10 @@ def test_mock_result_get_event_messages(mock_result: testing.MockResult, method_
 
     event1 = EventMessage(api_name="api", event_name="event1")
     event2 = EventMessage(api_name="api", event_name="event2")
-    # fmt: off
-    mock_result.mocker_context.event.to_transport.put_items = [
-        (
-            SendEventCommand(message=event1, options={}),
-            None,
-        ), (
-            SendEventCommand(message=event2, options={}),
-            None,
-        ),
+    mock_result.event_messages = [
+        event1,
+        event2,
     ]
-    # fmt: on
 
     assert get_event_messages() == [event1, event2]
 
@@ -148,17 +122,10 @@ def test_mock_result_get_event_messages_filtered(mock_result: testing.MockResult
 
     event1 = EventMessage(api_name="api", event_name="event1")
     event2 = EventMessage(api_name="api", event_name="event2")
-    # fmt: off
-    mock_result.mocker_context.event.to_transport.put_items = [
-        (
-            SendEventCommand(message=event1, options={}),
-            None,
-        ), (
-            SendEventCommand(message=event2, options={}),
-            None,
-        ),
+    mock_result.event_messages = [
+        event1,
+        event2,
     ]
-    # fmt: on
 
     assert get_event_messages("api.event2") == [event2]
 
@@ -170,14 +137,9 @@ def test_mock_result_assert_rpc_called_simple(mock_result: testing.MockResult, m
     assert_rpc_called = getattr(mock_result, method_name)
 
     rpc_message = RpcMessage(api_name="api", procedure_name="rpc")
-    # fmt: off
-    mock_result.mocker_context.rpc_result.to_transport.put_items = [
-        (
-            CallRpcCommand(message=rpc_message, options={}),
-            None,
-        ),
+    mock_result.rpc_messages = [
+        rpc_message,
     ]
-    # fmt: on
 
     # No exception
     try:
@@ -197,17 +159,10 @@ def test_mock_result_assert_rpc_called_times(mock_result: testing.MockResult, me
 
     rpc_message1 = RpcMessage(api_name="api", procedure_name="rpc")
     rpc_message2 = RpcMessage(api_name="api", procedure_name="rpc")
-    # fmt: off
-    mock_result.mocker_context.rpc_result.to_transport.put_items = [
-        (
-            CallRpcCommand(message=rpc_message1, options={}),
-            None,
-        ), (
-            CallRpcCommand(message=rpc_message2, options={}),
-            None,
-        ),
+    mock_result.rpc_messages = [
+        rpc_message1,
+        rpc_message2,
     ]
-    # fmt: on
 
     # No error
     try:
@@ -240,7 +195,7 @@ def test_mock_result_assert_rpc_called_times(mock_result: testing.MockResult, me
 def test_mock_result_assert_rpc_called_zero(mock_result: testing.MockResult, method_name):
     assert_rpc_called = getattr(mock_result, method_name)
 
-    mock_result.mocker_context.rpc_result.to_transport.put_items = []
+    mock_result.rpc_messages = []
 
     # No error
     try:
@@ -260,14 +215,9 @@ def test_mock_result_assert_rpc_not_called(mock_result: testing.MockResult, meth
     assert_rpc_not_called = getattr(mock_result, method_name)
 
     rpc_message = RpcMessage(api_name="api", procedure_name="rpc")
-    # fmt: off
-    mock_result.mocker_context.rpc_result.to_transport.put_items = [
-        (
-            CallRpcCommand(message=rpc_message, options={}),
-            None,
-        ),
+    mock_result.rpc_messages = [
+        rpc_message,
     ]
-    # fmt: on
 
     # No exception
     try:
@@ -287,17 +237,10 @@ def test_mock_result_get_rpc_messages(mock_result: testing.MockResult, method_na
 
     rpc_message1 = RpcMessage(api_name="api", procedure_name="rpc")
     rpc_message2 = RpcMessage(api_name="api", procedure_name="rpc")
-    # fmt: off
-    mock_result.mocker_context.rpc_result.to_transport.put_items = [
-        (
-            CallRpcCommand(message=rpc_message1, options={}),
-            None,
-        ), (
-            CallRpcCommand(message=rpc_message2, options={}),
-            None,
-        ),
+    mock_result.rpc_messages = [
+        rpc_message1,
+        rpc_message2,
     ]
-    # fmt: on
 
     assert get_rpc_messages() == [rpc_message1, rpc_message2]
 
@@ -310,17 +253,10 @@ def test_mock_result_get_rpc_messages_filtered(mock_result: testing.MockResult, 
 
     rpc_message1 = RpcMessage(api_name="api", procedure_name="rpc1")
     rpc_message2 = RpcMessage(api_name="api", procedure_name="rpc2")
-    # fmt: off
-    mock_result.mocker_context.rpc_result.to_transport.put_items = [
-        (
-            CallRpcCommand(message=rpc_message1, options={}),
-            None,
-        ), (
-            CallRpcCommand(message=rpc_message2, options={}),
-            None,
-        ),
+    mock_result.rpc_messages = [
+        rpc_message1,
+        rpc_message2,
     ]
-    # fmt: on
 
     assert get_rpc_messages("api.rpc2") == [rpc_message2]
 
@@ -331,17 +267,10 @@ def test_mock_result_get_rpc_messages_filtered(mock_result: testing.MockResult, 
 def test_mock_result_event_names_fired(mock_result: testing.MockResult, property_name):
     event1 = EventMessage(api_name="api1", event_name="event1")
     event2 = EventMessage(api_name="api2", event_name="event2")
-    # fmt: off
-    mock_result.mocker_context.event.to_transport.put_items = [
-        (
-            SendEventCommand(message=event1, options={}),
-            None,
-        ), (
-            SendEventCommand(message=event2, options={}),
-            None,
-        ),
+    mock_result.event_messages = [
+        event1,
+        event2,
     ]
-    # fmt: on
     assert getattr(mock_result, property_name) == ["api1.event1", "api2.event2"]
 
 
@@ -351,17 +280,10 @@ def test_mock_result_event_names_fired(mock_result: testing.MockResult, property
 def test_mock_result_rpc_names_called(mock_result: testing.MockResult, property_name):
     rpc_message1 = RpcMessage(api_name="api", procedure_name="rpc")
     rpc_message2 = RpcMessage(api_name="api2", procedure_name="rpc2")
-    # fmt: off
-    mock_result.mocker_context.rpc_result.to_transport.put_items = [
-        (
-            CallRpcCommand(message=rpc_message1, options={}),
-            None,
-        ), (
-            CallRpcCommand(message=rpc_message2, options={}),
-            None,
-        ),
+    mock_result.rpc_messages = [
+        rpc_message1,
+        rpc_message2,
     ]
-    # fmt: on
     assert getattr(mock_result, property_name) == ["api.rpc", "api2.rpc2"]
 
 
