@@ -17,3 +17,7 @@ Each test starts its own Redis server and real `lightbus run` processes. The tes
 Tests marked `questionable` pin down behaviour that looks wrong. Their docstrings say what happens. Change one only on purpose, with a line in the changelog.
 
 The files `expected_*.json` were recorded with version 1.3.0a6. `expected_public_api.json` lists every public name with its parameters.
+
+Tests marked `fixed_after_1_3_0a6` fail on 1.3.0a6. Leave them out with `-m "not fixed_after_1_3_0a6"`.
+
+`python soak.py --minutes 30` is a strain test. It stops and kills workers and restarts Redis at random, and counts every event sent and handled. It needs `psutil` too.
