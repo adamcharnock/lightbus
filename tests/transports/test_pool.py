@@ -196,8 +196,8 @@ def test_each_event_loop_has_its_own_transports(redis_pool: TransportPool):
 
     for _ in range(3):
         asyncio.run(fire())
-        # The transports of the earlier loops are forgotten
-        assert redis_pool.total == 1
+        # They are closed together with the loop
+        assert redis_pool.total == 0
 
 
 @pytest.mark.asyncio
@@ -215,7 +215,7 @@ async def test_overlapping_contexts(dummy_pool: TransportPool):
         async with dummy_pool as transport:
             in_second.set()
             await first_done.wait()
-            assert dummy_pool._this_loop().in_use == {transport}
+            assert (await dummy_pool._this_loop()).in_use == {transport}
 
     await asyncio.gather(first(), second())
     assert dummy_pool.free == 2
@@ -230,6 +230,53 @@ async def test_does_not_keep_many_idle_transports(dummy_pool: TransportPool):
         await dummy_pool.checkin(transport)
     assert dummy_pool.in_use == 0
     assert dummy_pool.free == MAX_IDLE
+
+
+@pytest.mark.asyncio
+async def test_closes_transports_which_nobody_uses(mocker, dummy_pool: TransportPool):
+    transports = [await dummy_pool.checkout() for _ in range(5)]
+    for transport in transports:
+        await dummy_pool.checkin(transport)
+    assert dummy_pool.free == 5
+
+    mocker.patch("lightbus.transports.pool.MAX_IDLE_SECONDS", 0.2)
+    for _ in range(3):
+        await asyncio.sleep(0.1)
+        async with dummy_pool as transport:
+            # The one used last
+            assert transport is transports[-1]
+    assert dummy_pool.free == 1
+
+
+def test_forgets_ended_threads(redis_pool: TransportPool):
+    def fire():
+        message = EventMessage(api_name="api", event_name="event")
+        block(redis_pool.send_event(message, options={}), timeout=5)
+
+    for _ in range(3):
+        thread = Thread(target=fire)
+        thread.start()
+        thread.join()
+    fire()
+    assert redis_pool.total == 1
+
+
+@pytest.mark.asyncio
+async def test_closes_connections_of_ended_threads(
+    redis_pool: TransportPool, get_total_redis_connections
+):
+    def fire():
+        message = EventMessage(api_name="api", event_name="event")
+        block(redis_pool.send_event(message, options={}), timeout=5)
+
+    for _ in range(10):
+        thread = Thread(target=fire)
+        thread.start()
+        thread.join()
+
+    await redis_pool.close()
+    await asyncio.sleep(0.2)
+    assert await get_total_redis_connections() == 1
 
 
 @pytest.mark.skipif(not hasattr(os, "fork"), reason="Needs fork()")
@@ -309,7 +356,7 @@ async def test_context(dummy_pool: TransportPool):
 @pytest.mark.asyncio
 async def test_close(dummy_pool: TransportPool):
     await dummy_pool.grow()
-    transport = dummy_pool._this_loop().idle[0]
+    transport = (await dummy_pool._this_loop()).idle[0][0]
 
     # Fancy footwork to mock the close coroutine
     # (because it is async, not sync)

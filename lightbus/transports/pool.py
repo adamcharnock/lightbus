@@ -1,9 +1,25 @@
 import asyncio
 import os
 import threading
+import time
 import weakref
+from collections import deque
+from functools import partial
 from inspect import iscoroutinefunction, isasyncgenfunction
-from typing import Dict, Generic, List, NamedTuple, Set, Type, TypeVar, TYPE_CHECKING
+from typing import (
+    AsyncGenerator,
+    Deque,
+    Dict,
+    Generic,
+    List,
+    NamedTuple,
+    Optional,
+    Set,
+    Tuple,
+    Type,
+    TypeVar,
+    TYPE_CHECKING,
+)
 
 from lightbus.exceptions import (
     TransportPoolIsClosed,
@@ -23,8 +39,10 @@ else:
     VT = TypeVar("VT")
 
 
-# Per event loop. Above this number, transports are closed when they are no longer in use.
+# An event loop keeps this many transports which are not in use, and closes those which nobody has
+# used for so many seconds
 MAX_IDLE = 100
+MAX_IDLE_SECONDS = 60
 
 
 class LoopTransports(Generic[VT]):
@@ -32,8 +50,10 @@ class LoopTransports(Generic[VT]):
 
     def __init__(self):
         self.thread = threading.current_thread()
-        self.idle: List[VT] = []
+        # The one used last is at the end, with the time at which it was checked in
+        self.idle: Deque[Tuple[VT, float]] = deque()
         self.in_use: Set[VT] = set()
+        self.closer: Optional[AsyncGenerator] = None
 
 
 class TransportPool(Generic[VT]):
@@ -84,24 +104,62 @@ class TransportPool(Generic[VT]):
         transport = self._instantiate_transport()
         return str(transport)
 
-    def _this_loop(self) -> LoopTransports[VT]:
+    async def _this_loop(self) -> LoopTransports[VT]:
         loop = asyncio.get_running_loop()
+        transports = self._loops.get(loop)
+        if not transports:
+            transports = LoopTransports()
+            transports.closer = self._close_at_end_of_loop(transports)
+            await transports.closer.__anext__()
+            with self._lock:
+                self._loops[loop] = transports
+        transports.thread = threading.current_thread()
+        return transports
+
+    async def _close_at_end_of_loop(self, transports: LoopTransports[VT]):
+        """Close the idle transports when asyncio.run() is done
+
+        It closes all generators which are still open at that time, so this is one.
+        """
+        try:
+            yield
+        finally:
+            while transports.idle:
+                transport, _ = transports.idle.popleft()
+                await self._close_transport(transport)
+
+    async def _drop_unused(self, transports: LoopTransports[VT]):
+        """Close what nobody needs any more"""
+        for loop, others in self._pop_ended_loops().items():
+            if not loop.is_closed():
+                # Connections can only be closed in their own loop, and nobody runs it any more
+                close = partial(loop.run_until_complete, others.closer.aclose())
+                threading.Thread(target=close, name="lightbus_close_transports").start()
+
+        idle = transports.idle
+        while idle and (
+            self.closed or len(idle) > MAX_IDLE or idle[0][1] < time.monotonic() - MAX_IDLE_SECONDS
+        ):
+            transport, _ = idle.popleft()
+            await self._close_transport(transport)
+
+    def _pop_ended_loops(self) -> Dict[asyncio.AbstractEventLoop, LoopTransports[VT]]:
         with self._lock:
-            if loop not in self._loops:
-                # Forget the loops which will not run again. Their transports can no longer be
-                # closed properly, but Python closes the connections.
-                for other, transports in list(self._loops.items()):
-                    if other.is_closed() or not transports.thread.is_alive():
-                        del self._loops[other]
-                self._loops[loop] = LoopTransports()
-            return self._loops[loop]
+            ended = {
+                loop: transports
+                for loop, transports in self._loops.items()
+                if loop.is_closed() or not (transports.thread.is_alive() or loop.is_running())
+            }
+            for loop in ended:
+                del self._loops[loop]
+        return ended
 
     async def grow(self):
-        self._this_loop().idle.append(await self._create_transport())
+        await self.checkin(await self._create_transport())
 
     async def shrink(self):
         try:
-            transport = self._this_loop().idle.pop()
+            transport, _ = (await self._this_loop()).idle.pop()
         except IndexError:
             raise CannotShrinkEmptyPool("Transport pool is already empty, cannot shrink it further")
         await self._close_transport(transport)
@@ -110,18 +168,19 @@ class TransportPool(Generic[VT]):
         if self.closed:
             raise TransportPoolIsClosed("Cannot get a connection, transport pool is closed")
 
-        transports = self._this_loop()
-        transport = transports.idle.pop() if transports.idle else await self._create_transport()
+        transports = await self._this_loop()
+        if transports.idle:
+            transport, _ = transports.idle.pop()
+        else:
+            transport = await self._create_transport()
         transports.in_use.add(transport)
         return transport
 
     async def checkin(self, transport: VT):
-        transports = self._this_loop()
+        transports = await self._this_loop()
         transports.in_use.discard(transport)
-        if self.closed or len(transports.idle) >= MAX_IDLE:
-            await self._close_transport(transport)
-        else:
-            transports.idle.append(transport)
+        transports.idle.append((transport, time.monotonic()))
+        await self._drop_unused(transports)
 
     @property
     def free(self) -> int:
@@ -155,9 +214,7 @@ class TransportPool(Generic[VT]):
         Transports which are in use are closed when they are checked in.
         """
         self.closed = True
-        idle = self._this_loop().idle
-        while idle:
-            await self._close_transport(idle.pop())
+        await self._drop_unused(await self._this_loop())
 
     def _after_fork_in_child(self) -> Dict[asyncio.AbstractEventLoop, LoopTransports[VT]]:
         """Start again without any transports, and return those of the parent process"""
