@@ -42,7 +42,8 @@
     jsonpath-ng = "^1.6.1"
 
 [tool.poetry.group.dev.dependencies]
-    bpython = "*"
+    # bpython 0.26 claims to support Python 3.9, but does not start there
+    bpython = [{version = "<0.26", python = "<3.10"}, {version = "*", python = ">=3.10"}]
     coverage = "*"
     markdown = "*"
     markdown-include = "*"
