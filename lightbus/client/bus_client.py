@@ -101,6 +101,7 @@ class BusClient:
         # Tasks which run until the worker stops, besides those of the event and RPC clients
         self._worker_tasks: List[WorkerTask] = []
         self._error_monitor_task = None
+        # Called at once after an error, while the worker may still have to finish its work
         self._on_error: Callable = lambda: None
         self._is_starting = False
         self._is_started = False
@@ -117,9 +118,6 @@ class BusClient:
 
     async def close_async(self):
         """Async version of close()"""
-        await self._close()
-
-    async def _close(self, all_threads: bool = False):
         if getattr(self._this_thread, "closed", False):
             raise BusAlreadyClosed()
 
@@ -128,9 +126,9 @@ class BusClient:
         await self._stop_worker_tasks()
         await cancel_and_log_exceptions(*of_this_loop(self._background_tasks))
 
-        await self.event_client.close(all_threads)
-        await self.rpc_result_client.close(all_threads)
-        await self.schema.close(all_threads)
+        await self.event_client.close()
+        await self.rpc_result_client.close()
+        await self.schema.close()
 
         if runs_worker or not self._worker_tasks:
             while not self.error_queue.empty():
@@ -147,13 +145,11 @@ class BusClient:
     def loop(self):
         return get_event_loop()
 
-    def run_forever(self, on_error: Callable = None):
+    def run_forever(self):
         """Run the worker until something stops it
 
-        This is a signal, `request_shutdown()`, or an error. `on_error` is then called at once if it
-        is an error, while the worker may still have to finish its work.
+        This is a signal, `request_shutdown()`, or an error
         """
-        self._on_error = on_error or (lambda: None)
         try:
             self._is_starting = True
             try:
@@ -192,7 +188,7 @@ class BusClient:
     def _close_after_worker(self):
         logger.debug("Closing bus")
         shutdown_thread_pool_executors()
-        block(self._close(all_threads=True))
+        block(self.close_async())
 
     def _start_error_monitor(self):
         if not self._error_monitor_task:

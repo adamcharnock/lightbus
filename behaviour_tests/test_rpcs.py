@@ -2,6 +2,7 @@
 
 import json
 import time
+from signal import SIGCONT, SIGSTOP
 
 import pytest
 
@@ -247,6 +248,56 @@ def test_calls_from_many_threads(service, wait_until_listening):
             result = list(pool.map(call, range(20)))
         """)
     assert result == [i * 2 for i in range(20)]
+
+
+def test_worker_stands_still_while_a_call_arrives(service, wait_until_listening):
+    """Redis has handed out the call to nobody else, so the worker must not drop it"""
+    config = with_timeouts(service, api=30, transport=30)
+    worker = service.start_worker(SERVER, config=config)
+    wait_until_listening(rpcs=1)
+    worker.signal(SIGSTOP)
+    client = service.start_client("result = bus.my.shop.add(a=1, b=2)", config=config)
+    # Longer than the worker waits for an answer of Redis
+    time.sleep(11)
+    worker.signal(SIGCONT)
+    assert client.result() == 3
+
+
+def test_caller_stands_still_while_the_result_arrives(service, wait_until_listening):
+    config = with_timeouts(service, api=30, transport=30)
+    service.start_worker(SERVER, config=config)
+    wait_until_listening(rpcs=1)
+    client = service.start_client(
+        """
+        async def main():
+            call = asyncio.ensure_future(bus.my.shop.wait_for.call_async(name="call"))
+            await asyncio.sleep(1)
+            time.sleep(11)
+            return await call
+
+        result = asyncio.get_event_loop().run_until_complete(main())
+        """,
+        config=config,
+    )
+    service.wait_for_records("wait_for")
+    time.sleep(2)
+    service.release("call")
+    assert client.result() == "call"
+
+
+def test_timeouts_of_none_and_zero(service, redis_client, wait_until_listening):
+    """The call is always sent. A plain one never waits for much longer than the configured time."""
+    result = service.run_client(
+        """
+        started_at = time.monotonic()
+        result = [attempt(bus.my.shop.add.call, a=1, b=2, bus_options={"timeout": None})]
+        assert 1 < time.monotonic() - started_at < 4
+        result.append(attempt(bus.my.shop.add.call, a=1, b=2, bus_options={"timeout": 0}))
+        """,
+        config=with_timeouts(service, api=1, transport=1),
+    )
+    assert result == ["TimeoutError", "LightbusTimeout"]
+    assert redis_client.llen("my.shop:rpc_queue") == 2
 
 
 def test_client_in_a_forked_process(service, redis_client, wait_until_listening):

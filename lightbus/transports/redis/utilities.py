@@ -14,6 +14,7 @@ from lightbus.transports.redis.connection import (
     RedisForWorker,
     create_redis_client,
     use_redis_pool,
+    wait_for_answer,
 )
 from lightbus.utilities.frozendict import frozendict
 from lightbus.utilities.human import without_password
@@ -256,6 +257,6 @@ async def retry_on_redis_connection_failure(
     reconnect = Reconnect(action, retry_delay)
     while True:
         try:
-            return await asyncio.wait_for(fn(*args), timeout)
+            return await wait_for_answer(fn(*args), timeout)
         except Exception as e:  # pylint: disable=broad-except
             await reconnect.wait(e)

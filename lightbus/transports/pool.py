@@ -21,6 +21,7 @@ from typing import (
     TYPE_CHECKING,
 )
 
+from lightbus.utilities.async_tools import is_our_loop
 from lightbus.exceptions import (
     TransportPoolIsClosed,
     CannotShrinkEmptyPool,
@@ -80,7 +81,6 @@ class TransportPool(Generic[VT]):
         self.transport_class = transport_class
         self.transport_config = transport_config
         self.config = config
-        self._closed = False
         self._this_thread = threading.local()
 
         self._loops: Dict[asyncio.AbstractEventLoop, LoopTransports[VT]] = {}
@@ -112,7 +112,7 @@ class TransportPool(Generic[VT]):
     @property
     def closed(self) -> bool:
         """Is the pool closed for the current thread?"""
-        return self._closed or getattr(self._this_thread, "closed", False)
+        return getattr(self._this_thread, "closed", False)
 
     async def _this_loop(self) -> LoopTransports[VT]:
         loop = asyncio.get_running_loop()
@@ -141,8 +141,9 @@ class TransportPool(Generic[VT]):
     async def _drop_unused(self, transports: LoopTransports[VT]):
         """Close what nobody needs any more"""
         for loop, others in self._pop_ended_loops().items():
-            if not loop.is_closed():
-                # Connections can only be closed in their own loop, and nobody runs it any more
+            if not loop.is_closed() and is_our_loop(loop):
+                # Connections can only be closed in their own loop, and nobody runs it any more. The
+                # user may still need any other loop. Python then closes the connections.
                 close = partial(loop.run_until_complete, others.closer.aclose())
                 threading.Thread(target=close, name="lightbus_close_transports").start()
 
@@ -218,14 +219,13 @@ class TransportPool(Generic[VT]):
             del self._entered[task]
         await self.checkin(transport)
 
-    async def close(self, all_threads: bool = False):
+    async def close(self):
         """Close the pool for the current thread, and the idle transports of its event loop
 
-        Transports which are in use are closed when they are checked in. With `all_threads` nobody
-        can use the pool any more. The idle transports of a thread are then closed if it has ended.
+        Transports which are in use are closed when they are checked in. Other threads can still
+        use the pool.
         """
         self._this_thread.closed = True
-        self._closed = self._closed or all_threads
         await self._drop_unused(await self._this_loop())
 
     def _after_fork_in_child(self) -> Dict[asyncio.AbstractEventLoop, LoopTransports[VT]]:

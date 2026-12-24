@@ -226,3 +226,29 @@ def test_worker_without_apis_serves_no_rpcs(service, wait_until_listening):
     service.run_client(fire(1))
     assert order_ids(service.wait_for_records("handled")) == [1]
     assert worker.is_running()
+
+
+def test_client_class_with_its_own_run_forever(service, wait_until_listening):
+    service.start_worker("""
+class Client(lightbus.BusClient):
+    def run_forever(self):
+        record("run_forever")
+        return super().run_forever()
+
+bus = lightbus.create(client_class=Client)
+bus.client.register_api(ShopApi())
+""")
+    wait_until_listening(rpcs=1)
+    assert service.records("run_forever")
+
+
+@pytest.mark.fixed_after_1_3_0a6
+def test_two_buses_with_the_same_configuration(service):
+    result = service.run_client("""
+        from lightbus.config import Config
+
+        config = Config.load_dict({})
+        buses = [lightbus.create(config=config, service_name=name) for name in ("one", "two")]
+        result = [bus.client.config.service_name for bus in buses]
+        """)
+    assert result == ["one", "two"]

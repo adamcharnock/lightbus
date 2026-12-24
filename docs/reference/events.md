@@ -47,6 +47,10 @@ bus.auth.user_created.fire(username='adam', email='adam@example.com')
 If `fire()` raises an error because of the connection, the event may have been sent even so. If you
 then fire it again, listeners may get both.
 
+`fire()` gives up after the `event_fire_timeout` (see [configuration](configuration.md)). `fire_async()`
+has no time limit of its own. If the connection dies without notice, it raises an error after about 30 seconds.
+If you need a limit, use `asyncio.wait_for()`.
+
 ## Firing events (asynchronously)
 
 You can also fire events asynchronously using asyncio:

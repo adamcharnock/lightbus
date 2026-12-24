@@ -131,7 +131,7 @@ def validate_config(config: dict):
             message = message.replace(repr(e.instance), "This section")
         path = ".".join(map(str, e.absolute_path)) or "the top level"
         raise jsonschema.ValidationError(
-            f"Invalid configuration at {path}: {without_password(message)}"
+            f"Invalid configuration at {path}: {without_password(message)}", path=e.absolute_path
         ) from None
 
 

@@ -428,10 +428,24 @@ class CallableObject:
         pass
 
 
+class Decorator:
+    def __init__(self, fn):
+        functools.update_wrapper(self, fn)
+        self.fn = fn
+
+    def __call__(self, *args, **kwargs):
+        return self.fn(*args, **kwargs)
+
+
+@Decorator
+def decorated_by_a_class(a: int, b):
+    pass
+
+
 @pytest.mark.parametrize(
     "function",
-    [functools.partial(CallableObject().__call__, b=1), CallableObject()],
-    ids=["partial", "object"],
+    [functools.partial(CallableObject().__call__, b=1), CallableObject(), decorated_by_a_class],
+    ids=["partial", "object", "decorated"],
 )
 def test_cast_to_signature_of_objects(function):
     assert cast_to_signature({"a": "1", "b": "2"}, function) == {"a": 1, "b": "2"}

@@ -3,6 +3,8 @@ import socket
 from datetime import datetime, timezone
 
 import pytest
+
+from lightbus.transports.redis.connection import parse_redis_url
 import redis
 
 from lightbus.transports.redis.utilities import (
@@ -121,3 +123,10 @@ async def test_reconnect_delays(monkeypatch, caplog):
 async def test_reconnect_raises_other_errors():
     with pytest.raises(redis.AuthenticationError):
         await Reconnect("testing", delay=5).wait(redis.AuthenticationError())
+
+
+@pytest.mark.parametrize("ssl", ["yes", "1", "True"])
+def test_url_with_invalid_ssl(ssl):
+    """The connection must not silently do without encryption"""
+    with pytest.raises(ValueError):
+        parse_redis_url(f"redis://localhost/0?ssl={ssl}")

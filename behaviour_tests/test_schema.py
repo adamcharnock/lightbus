@@ -1,6 +1,7 @@
 """The schema which services share through Redis"""
 
 import json
+import time
 
 import pytest
 
@@ -237,3 +238,29 @@ def test_validate_response(service):
         result = [attempt(bus.my.shop.add.validate_response, response=r) for r in (3, "x")]
         """)
     assert result == ["ok", "ValidationError"]
+
+
+def test_service_is_away_for_longer_than_its_schema(service, wait_until_listening):
+    """Its callers still know the API, also with strict validation"""
+    config = service.config()
+    config["bus"]["schema"]["ttl"] = 1
+    config["apis"]["default"]["strict_validation"] = True
+    worker = service.start_worker(SERVER, config=config)
+    wait_until_listening(rpcs=1)
+    client = service.start_client(
+        """
+        bus = lightbus.create()
+        result = [bus.my.shop.add(a=1, b=1)]
+        record("called")
+        wait_until_released("call")
+        result.append(bus.my.shop.add(a=1, b=2))
+        """,
+        config=config,
+    )
+    service.wait_for_records("called")
+    worker.kill()
+    time.sleep(2)
+    service.release("call")
+    time.sleep(1)
+    service.start_worker(SERVER, config=config)
+    assert client.result() == [2, 3]

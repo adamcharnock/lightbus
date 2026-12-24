@@ -24,6 +24,9 @@ from lightbus.utilities.human import human_time
 
 logger = logging.getLogger(__name__)
 
+# In seconds. A call is sent even if its caller does not want to wait for the result.
+TIME_TO_SEND = 1
+
 
 class RpcResultClient(BaseSubClient):
     """Functionality for both RPCs and results"""
@@ -82,9 +85,8 @@ class RpcResultClient(BaseSubClient):
 
         timeout = options.get("timeout", self.config.api(api_name).rpc_timeout)
         try:
-            result_message = await asyncio.wait_for(
-                self._send_and_receive(rpc_message, {**options, "timeout": timeout}),
-                timeout=timeout,
+            result_message = await self._send_and_receive(
+                rpc_message, {**options, "timeout": timeout}, start_time
             )
         except asyncio.TimeoutError:
             call_time = time.monotonic() - start_time
@@ -131,15 +133,24 @@ class RpcResultClient(BaseSubClient):
 
         return result_message.result
 
-    async def _send_and_receive(self, rpc_message: RpcMessage, options: dict) -> ResultMessage:
+    async def _send_and_receive(
+        self, rpc_message: RpcMessage, options: dict, start_time: float
+    ) -> ResultMessage:
+        timeout = options["timeout"]
         rpc_transport = self.transport_registry.get_rpc_transport(rpc_message.api_name)
         result_transport = self.transport_registry.get_result_transport(rpc_message.api_name)
 
         # TODO: Perhaps move return_path out of RpcMessage, as this feels a little gross
         rpc_message.return_path = await result_transport.get_return_path(rpc_message)
-        await rpc_transport.call_rpc(rpc_message, options=options)
-        return await result_transport.receive_result(
-            rpc_message=rpc_message, return_path=rpc_message.return_path, options=options
+        await asyncio.wait_for(
+            rpc_transport.call_rpc(rpc_message, options=options),
+            timeout=None if timeout is None else max(timeout, TIME_TO_SEND),
+        )
+        return await asyncio.wait_for(
+            result_transport.receive_result(
+                rpc_message=rpc_message, return_path=rpc_message.return_path, options=options
+            ),
+            timeout=None if timeout is None else start_time + timeout - time.monotonic(),
         )
 
     async def _call_rpc_local(self, api_name: str, name: str, kwargs: dict = frozendict()):
@@ -176,13 +187,13 @@ class RpcResultClient(BaseSubClient):
             )
             return result
 
-    async def close(self, all_threads: bool = False):
+    async def close(self):
         await self.stop()
         for transport in (
             *self.transport_registry.get_all_rpc_transports(),
             *self.transport_registry.get_all_result_transports(),
         ):
-            await transport.close(all_threads)
+            await transport.close()
 
     async def _execute_rpc(self, rpc_message: RpcMessage):
         """An RPC call has been received and must be executed locally"""

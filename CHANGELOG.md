@@ -2,7 +2,7 @@
 
 ## 1.3.0
 
-* Enhancement: Python 3.10 & 3.11 now supported
+* Enhancement: Python 3.10 to 3.14 now supported
 * Breaking: Python 3.7 & 3.8 no longer supported
 * Bug: A worker told to stop (SIGTERM or SIGINT) while a plain function was handling an event carried
   on for ever. It now lets the function finish, and stops
@@ -32,7 +32,9 @@
     * With `stream_use: per_event`, nothing was shown without `--event`
     * `--show-casting` failed
 * Bug: `lightbus.create()` ignored `service_name` and `process_name`, also those of the command line,
-  if it was given a configuration
+  if it was given a configuration. **Check this before you upgrade a service which does so**: its
+  listeners get a new consumer group if the service name changes, and a new group only receives new
+  events. To keep the old group, pass the name which the configuration has
 * Bug: Values and type hints which stopped the worker, or were refused, without need:
     * A text which is no date, or no base64, for a parameter with the type hint `datetime` or `bytes`.
       As with other types, it is now passed on as it is, with a warning
@@ -74,7 +76,8 @@
   events were acknowledged
 * All threads now use the same bus client, in place of one for each thread. Each thread still has its
   own connections. This is what you may notice:
-    * `bus.client.close()` closes the connections of the current thread, as before
+    * `bus.client.close()` closes the connections of the current thread, as before. If you use the bus
+      in that thread afterwards, you get a `TransportPoolIsClosed` in place of a `TimeoutError`
     * Listeners, hooks and background tasks can be registered in any thread. Previously, those of
       other threads were accepted and never ran. As in the main thread, it is now an error to use the
       name of a listener twice, or to add a listener once the worker has started
@@ -110,7 +113,7 @@
   held up the whole worker while it ran. It now runs in a thread, as other plain listeners do
 * Bug: These documented options had no effect: `features` of `lightbus.create()`, and `rpc_retry_delay`
   in the configuration of the RPC transport. `validate_response()` checked the parameters in place of
-  the response
+  the response. `lightbus run` replaced the features set by `bus.client.set_features()`
 * Newer versions of `python-dateutil` can now be used, and `pyyaml` must be 5.4 or later
 * A worker no longer handles an event a second time because its own handler took longer than
   `acknowledgement_timeout`. Another worker still does
@@ -129,6 +132,7 @@
 * Bug: An invalid item in a list gave a `TypeError` in place of a `ValidationError`
 * Bug: `Dict[str, int]` and similar type hints no longer log a warning with the whole value each time
 * Bug: `event.datetime` and `history()` failed for stream IDs with a large second part
+* The unused `lightbus.utilities.singledispatch` and `async_tools.delayed_startup()` are gone
 * References in a JSON schema must be to the schema itself, or to a standard JSON schema
 * Bug: With Python 3.13 and later, a value for a parameter with the type hint `Decimal` arrived as a
   string

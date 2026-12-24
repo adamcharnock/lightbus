@@ -295,7 +295,10 @@ class Schema:
         if self._remote_schemas is None:
             await self.load_from_bus()
         elif self.max_age_seconds and time.monotonic() - self._loaded_at > self.max_age_seconds:
+            former_schemas = self._remote_schemas
             await self.refresh()
+            # A service which is away for a moment is still known
+            self._remote_schemas = {**former_schemas, **self._remote_schemas}
 
     async def refresh(self):
         """Load the schemas again. If that fails then we go on with those we have."""
@@ -426,8 +429,8 @@ class Schema:
         indent = 2 if self.human_readable else None
         return json_encode(schema, indent=indent)
 
-    async def close(self, all_threads: bool = False):
-        await self.schema_transport.close(all_threads)
+    async def close(self):
+        await self.schema_transport.close()
 
 
 class Parameter(inspect.Parameter):

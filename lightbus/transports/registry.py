@@ -5,7 +5,7 @@ from lightbus.exceptions import TransportNotFound, TransportsNotInstalled
 from lightbus.transports.pool import TransportPool
 from lightbus.utilities.importing import load_entrypoint_classes
 
-empty = NamedTuple("Empty")
+empty = NamedTuple("Empty", [])
 
 if TYPE_CHECKING:
     # pylint: disable=unused-import,cyclic-import

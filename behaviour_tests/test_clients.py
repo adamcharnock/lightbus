@@ -343,3 +343,45 @@ def test_close_while_firing(service, redis_client):
     stored = {int(fields[b":order_id"]) for _, fields in redis_client.xrange(STREAM)}
     assert successful <= stored
     assert not any(waiting for _, waiting in result)
+
+
+def test_fork_after_a_plain_hook(service, redis_client):
+    """The threads for hooks do not exist in the forked process"""
+    service.run_client("""
+        import os
+
+        @bus.client.before_event_sent()
+        def hook(event_message, client):
+            pass
+
+        bus.my.shop.order_placed.fire(order_id=1)
+        child = os.fork()
+        if not child:
+            record("child", outcome=attempt(bus.my.shop.order_placed.fire, order_id=2))
+            os._exit(0)
+        os.waitpid(child, 0)
+        """)
+    assert service.records("child")[0]["outcome"] == "ok"
+    assert redis_client.xlen(STREAM) == 2
+
+
+def test_threads_share_an_event_loop(service, redis_client):
+    """One after the other, while the main thread uses the bus too"""
+    result = service.run_client("""
+        loop = asyncio.new_event_loop()
+        result = []
+
+        def fire(i):
+            try:
+                loop.run_until_complete(bus.my.shop.order_placed.fire_async(order_id=i))
+            except Exception as e:
+                result.append(repr(e))
+
+        for i in range(40):
+            thread = threading.Thread(target=fire, args=[i])
+            thread.start()
+            thread.join()
+            bus.my.shop.order_placed.fire(order_id=i)
+        """)
+    assert result == []
+    assert redis_client.xlen(STREAM) == 80

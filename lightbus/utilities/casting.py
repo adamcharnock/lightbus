@@ -55,11 +55,15 @@ def get_parameter_hints(function: Callable, names: Sequence[str]) -> dict:
     A hint may use a name which cannot be resolved, for example because it is only imported
     for type checkers. That makes no difference to the other parameters.
     """
-    while isinstance(function, partial):
-        function = function.func
-    if not inspect.isroutine(function) and not inspect.isclass(function):
-        # An object which can be called
-        function = type(function).__call__
+    while not inspect.isroutine(function) and not inspect.isclass(function):
+        if isinstance(function, partial):
+            function = function.func
+        elif hasattr(function, "__wrapped__"):
+            # From a decorator which is a class
+            function = function.__wrapped__
+        else:
+            # An object which can be called
+            function = type(function).__call__
 
     try:
         hints = get_type_hints(function)

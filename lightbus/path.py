@@ -80,13 +80,12 @@ class BusPath:
         In contrast to __call__(), this method provides the ability to call
         with the additional `bus_options` argument.
         """
-        timeout = (bus_options or {}).get(
-            "timeout", self.client.config.api(self.api_name).rpc_timeout
-        )
+        timeout = (bus_options or {}).get("timeout") or 0
+        timeout = max(timeout, self.client.config.api(self.api_name).rpc_timeout)
         return block(
             self.call_async(*args, **kwargs, bus_options=bus_options),
             # Use a larger value because call_rpc_remote() should handle the timeout
-            timeout=None if timeout is None else timeout * 1.5,
+            timeout=timeout * 1.5,
         )
 
     async def call_async(self, *args, bus_options=None, **kwargs):

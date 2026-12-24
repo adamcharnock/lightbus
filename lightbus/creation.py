@@ -4,6 +4,7 @@ import logging
 import os
 import sys
 import weakref
+from copy import copy
 from typing import Union, Mapping, Type, List, Optional
 
 from lightbus import Schema
@@ -99,6 +100,9 @@ def create_client(
     elif isinstance(config, RootConfig):
         config = Config(config)
 
+    if service_name or process_name:
+        # The caller may use the same configuration for another bus
+        config = Config(copy(config._config))
     if service_name:
         config._config.set_service_name(service_name)
     if process_name:

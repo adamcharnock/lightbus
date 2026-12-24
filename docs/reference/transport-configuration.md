@@ -145,6 +145,9 @@ exiting ungracefully.
     another worker will process the event again. Events are fetched in batches of up to `batch_size`, and
     the time counts for the whole batch.
 
+    Also keep it well above 10 seconds. A worker needs about that long to notice a connection which has died
+    without notice, and to acknowledge its events over a new one.
+
 ### `reclaim_interval`
 
 *Type: `float`, default is the value of `acknowledgement_timeout`, in seconds* 

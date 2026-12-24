@@ -170,3 +170,61 @@ def test_client_exits_without_close(service):
         """)
     assert client.wait() == 3
     assert "Traceback" not in client.output
+
+
+def test_other_threads_can_use_the_bus_after_the_worker(service, redis_client):
+    """Such as a thread which has to pass on what it received before the worker was told to stop"""
+    worker = service.start_worker("""
+bus = lightbus.create()
+bus.client.register_api(ShopApi())
+
+def fire():
+    bus.my.shop.order_placed.fire(order_id=1)
+    record("fired")
+    wait_until_released("stopped")
+    time.sleep(1)
+    bus.my.shop.order_placed.fire(order_id=2)
+
+@bus.client.on_start()
+def on_start(**kwargs):
+    threading.Thread(target=fire).start()
+
+@bus.client.on_stop()
+async def on_stop(**kwargs):
+    record("stopped")
+""")
+    service.wait_for_records("fired")
+    worker.signal()
+    service.wait_for_records("stopped")
+    service.release("stopped")
+    assert worker.wait() == 0
+    assert [e[b":order_id"] for _, e in redis_client.xrange("my.shop.*:stream")] == [b"1", b"2"]
+
+
+@pytest.mark.fixed_after_1_3_0a6
+def test_worker_in_a_thread(service, redis_client):
+    """The main thread can use the bus afterwards, and another worker can start"""
+    result = service.run_client("""
+        class StopApi(lightbus.Api):
+            class Meta:
+                name = "my.stop"
+
+            async def stop(self) -> int:
+                bus.client.request_shutdown()
+                return 1
+
+        bus = lightbus.create()
+        bus.client.register_api(ShopApi())
+        bus.client.register_api(StopApi())
+        result = []
+        for i in range(2):
+            thread = threading.Thread(target=bus.client.run_forever, daemon=True)
+            thread.start()
+            time.sleep(1.5)
+            result.append(attempt(bus.my.stop.stop))
+            thread.join(8)
+            result.append(thread.is_alive())
+            result.append(attempt(bus.my.shop.order_placed.fire, order_id=i))
+        """)
+    assert result == ["ok", False, "ok"] * 2
+    assert redis_client.xlen("my.shop.*:stream") == 2

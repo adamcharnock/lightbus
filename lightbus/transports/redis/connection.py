@@ -5,7 +5,7 @@ import logging
 import socket
 from ssl import SSLContext
 from types import SimpleNamespace
-from typing import Optional, Tuple, Type, Union
+from typing import Awaitable, Optional, Tuple, Type, Union
 from urllib.parse import parse_qsl, urlparse
 
 import redis
@@ -18,6 +18,8 @@ logger = logging.getLogger("lightbus.transports.redis")
 # again. So it always gets an answer in good time, unless the connection has died without notice.
 MAX_BLOCK_TIME = 5
 RESPONSE_TIMEOUT = 10
+# Time to read an answer which arrived while this process stood still
+TIME_TO_READ = 1
 
 # With these, the operating system notices a dead connection. The times are in seconds, except for
 # the last one, which limits in milliseconds how long sent data may remain unconfirmed.
@@ -177,13 +179,33 @@ def create_redis_client(
     return use_redis_pool(pool)
 
 
+async def wait_for_answer(answer: Awaitable, timeout: Optional[float]):
+    """Like asyncio.wait_for(), but notices an answer which came while this process stood still
+
+    The time is then over too, but the answer only has to be read. It must not be lost, as it can be
+    a call which Redis has handed out to nobody else.
+    """
+    if timeout is None:
+        return await answer
+
+    task = asyncio.ensure_future(answer)
+    try:
+        for seconds in (timeout, TIME_TO_READ):
+            await asyncio.wait({task}, timeout=seconds)
+            if task.done():
+                return task.result()
+        raise asyncio.TimeoutError()
+    finally:
+        if not task.done():
+            task.cancel()
+            await asyncio.wait({task})
+
+
 class RedisForWorker(Redis):
     """Raises an error if there is no answer in good time, as the worker can try again"""
 
     async def execute_command(self, *args, **options):
-        return await asyncio.wait_for(
-            super().execute_command(*args, **options), timeout=RESPONSE_TIMEOUT
-        )
+        return await wait_for_answer(super().execute_command(*args, **options), RESPONSE_TIMEOUT)
 
 
 def use_redis_pool(pool: ConnectionPool, client_class: Type[Redis] = Redis) -> Redis:
@@ -225,6 +247,8 @@ def _parse_redis_url(url: str) -> Tuple[Address, dict]:
         options["db"] = int(db)
     if parsed.password or query.get("password"):
         options["password"] = parsed.password or query["password"]
+    if query.get("ssl", "true") not in ("true", "false"):
+        raise ValueError("The option 'ssl' must be true or false")
     if parsed.scheme == "rediss" or query.get("ssl") == "true":
         options["ssl"] = True
     if "timeout" in query:

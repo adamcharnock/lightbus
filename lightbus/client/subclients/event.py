@@ -222,10 +222,10 @@ class EventClient(BaseSubClient):
                 # Log here. Acknowledgement will follow in below
                 logger.exception(e)
 
-    async def close(self, all_threads: bool = False):
+    async def close(self):
         await self.stop()
         for event_transport in self.transport_registry.get_all_event_transports():
-            await event_transport.close(all_threads)
+            await event_transport.close()
 
     async def start_registered_listeners(self):
         """Start all listeners which have been previously registered via listen()"""

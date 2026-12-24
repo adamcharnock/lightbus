@@ -173,7 +173,8 @@ class Command:
 
         try:
             block(plugin_registry.execute_hook("receive_args", args=args), timeout=5)
-            bus.client.run_forever(on_error=exit_soon)
+            bus.client._on_error = exit_soon  # pylint: disable=protected-access
+            bus.client.run_forever()
 
         finally:
             # Cleanup signal handlers

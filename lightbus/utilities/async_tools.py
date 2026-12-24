@@ -1,7 +1,9 @@
 import sys
 import asyncio
 import logging
+import os
 import threading
+import weakref
 from concurrent.futures.thread import ThreadPoolExecutor
 from time import time
 from typing import Coroutine, TYPE_CHECKING
@@ -50,7 +52,16 @@ def get_event_loop():
     except RuntimeError:
         loop = asyncio.new_event_loop()
         asyncio.set_event_loop(loop)
+        _our_loops.add(loop)
     return loop
+
+
+_our_loops = weakref.WeakSet()
+
+
+def is_our_loop(loop: asyncio.AbstractEventLoop) -> bool:
+    """Did we create this event loop? Then nobody else runs it."""
+    return loop in _our_loops
 
 
 async def cancel(*tasks):
@@ -113,6 +124,11 @@ def shutdown_thread_pool_executors():
     """Wait for the threads to finish"""
     for type_name in list(thread_pool_executors):
         thread_pool_executors.pop(type_name).shutdown(wait=True)
+
+
+if hasattr(os, "register_at_fork"):
+    # The threads of the parent process do not exist in a forked one
+    os.register_at_fork(after_in_child=thread_pool_executors.clear)
 
 
 async def run_user_provided_callable(callable_, args, kwargs, type_name):

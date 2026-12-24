@@ -48,7 +48,7 @@ class BaseSubClient:
         """Stop the work which this client does for the worker"""
         await asyncio.gather(*(task.stop() for task in of_this_loop(self.worker_tasks)))
 
-    async def close(self, all_threads: bool = False):
+    async def close(self):
         """Close the connections of the current thread, or of all"""
 
     async def _validate(
