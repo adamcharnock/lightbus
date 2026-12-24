@@ -9,8 +9,11 @@ import threading
 from lightbus import BusPath
 from lightbus.commands import utilities as command_utilities
 from lightbus.plugins import PluginRegistry
-from lightbus.utilities.async_tools import block, thread_pool_executors
-from lightbus.creation import thread_cleanup
+from lightbus.utilities.async_tools import (
+    block,
+    shutdown_thread_pool_executor,
+    thread_pool_executors,
+)
 from lightbus.utilities.features import Feature, ALL_FEATURES
 from lightbus.utilities.logging import log_welcome_message
 
@@ -112,24 +115,16 @@ class Command:
 
             logger.debug("Caught signal. Stopping Lightbus worker")
 
-            # We've created a bunch of ThreadPoolExecutors while lightbus has
-            # been running, so let's shut each one down.
-            for type_name in thread_pool_executors:
-                executor = thread_pool_executors[type_name]
-                futures = []
-                for thread in executor._threads:
-                    logger.info(f"Shutdown of {thread.name}")
-                    # TODO: Actually send to a specific thread, rather than just
-                    #       assuming each worker will pick up a single task
-                    futures.append(executor.submit(thread_cleanup))
-
-                # Wait for them all to finish
-                [f.result() for f in futures]
-
-                executor.shutdown(wait=True)
-
-            logger.info(f"Shutdown of {threading.current_thread().name}")
-            bus.client.request_shutdown()
+            try:
+                # Let functions finish which are running in threads. We keep the threads
+                # for hooks, because the on_stop hooks are still to come.
+                for type_name in list(thread_pool_executors):
+                    if type_name != "hook":
+                        shutdown_thread_pool_executor(type_name)
+            finally:
+                # Whatever happens above, a worker which was told to stop must stop
+                logger.info(f"Shutdown of {threading.current_thread().name}")
+                bus.client.request_shutdown()
 
         for signal_ in restart_signals:
             asyncio.get_event_loop().add_signal_handler(
@@ -147,6 +142,7 @@ class Command:
         try:
             block(plugin_registry.execute_hook("receive_args", args=args), timeout=5)
             bus.client.run_forever()
+            shutdown_thread_pool_executor("hook")
 
         finally:
             # Cleanup signal handlers

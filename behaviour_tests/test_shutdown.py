@@ -45,32 +45,55 @@ def test_idle_worker_stops(service, redis_client, wait_until_listening, signal):
     assert redis_client.xinfo_consumers(STREAM, "shop-handle"), "The consumer is kept"
 
 
-@pytest.mark.questionable
-def test_worker_with_busy_thread_does_not_stop(service, redis_client, wait_until_listening):
-    """The shutdown fails while a plain function handles an event. Only a second signal helps."""
+@pytest.mark.fixed_after_1_3_0a6
+def test_worker_finishes_handler_in_a_thread(service, redis_client, wait_until_listening):
+    """A plain function may finish its event. The worker takes no further events, and stops."""
     worker = service.start_worker(BUS_MODULE)
     wait_until_listening(events=1, rpcs=1)
-    service.run_client("bus.my.shop.order_placed.fire(order_id=1)")
+    service.run_client("for i in range(3): bus.my.shop.order_placed.fire(order_id=i)")
     service.wait_for_records("started")
     worker.signal()
-    wait_for(lambda: "RuntimeError: Set changed size during iteration" in worker.output)
-    service.release("handler")
-    service.run_client("bus.my.shop.order_placed.fire(order_id=2)")
-    service.wait_for_records("handled", 2)
-    wait_for(lambda: redis_client.xpending(STREAM, "shop-handle")["pending"] == 0)
+    wait_for(lambda: "Shutdown of listener_user_tpe" in worker.output)
     assert worker.is_running()
-    assert not service.records("on_stop")
-    assert worker.stop() == -SIGTERM
+    service.release("handler")
+    assert worker.wait() == 0
+    assert "Traceback" not in worker.output
+    assert [r["what"] for r in service.records()] == ["started", "handled", "on_stop"]
 
 
-@pytest.mark.questionable
-def test_plain_stop_hook_does_not_run(service, wait_until_listening):
-    """Threads are shut down before the hook is called, so the worker stops with an error"""
+@pytest.mark.fixed_after_1_3_0a6
+def test_no_event_is_lost_by_restarts(service, redis_client, wait_until_listening):
+    """Events keep coming while a busy worker is stopped and started again"""
+    bus_module = BUS_MODULE.replace('wait_until_released("handler")', "time.sleep(0.02)")
+    bus_module = "import time\n" + bus_module
+    worker = service.start_worker(bus_module)
+    wait_until_listening(events=1, rpcs=1)
+    client = service.start_client("""
+        import time
+        result = 0
+        while not is_released("enough"):
+            bus.my.shop.order_placed.fire(order_id=result)
+            result += 1
+            time.sleep(0.01)
+        """)
+    for _ in range(5):
+        handled = len(service.records("handled"))
+        service.wait_for_records("handled", handled + 5)
+        assert worker.stop() == 0
+        worker = service.start_worker(bus_module)
+    service.release("enough")
+    fired = set(range(client.result()))
+    wait_for(lambda: {r["order_id"] for r in service.records("handled")} == fired)
+    wait_for(lambda: redis_client.xpending(STREAM, "shop-handle")["pending"] == 0)
+
+
+@pytest.mark.fixed_after_1_3_0a6
+def test_plain_stop_hook(service, wait_until_listening):
     worker = service.start_worker(BUS_MODULE.replace("async def on_stop", "def on_stop"))
     wait_until_listening(events=1, rpcs=1)
-    assert worker.stop() == 1
-    assert "LightbusShutdownInProgress" in worker.output
-    assert not service.records("on_stop")
+    assert worker.stop() == 0
+    [record] = service.records("on_stop")
+    assert record["thread"].startswith("hook_user_tpe")
 
 
 def test_worker_cancels_async_handler(service, redis_client, wait_until_listening):

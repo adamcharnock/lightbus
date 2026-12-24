@@ -5,6 +5,10 @@
 * Enhancement: Python 3.10 & 3.11 now supported
 * Vendored aioredis due to compatibility issues
 * Breaking: Python 3.7 & 3.8 no longer supported
+* Bug: A worker told to stop (SIGTERM or SIGINT) while a plain function was handling an event carried
+  on for ever. It now lets the function finish, and stops
+* Bug: Plain (not async) `on_stop` and `after_worker_stopped` hooks did not run, and the worker
+  stopped with exit code 1
 
 ## 1.2.0
 
