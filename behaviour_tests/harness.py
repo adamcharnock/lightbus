@@ -17,7 +17,7 @@ import sys
 import textwrap
 import time
 from pathlib import Path
-from signal import SIGTERM
+from signal import SIGTERM, SIGUSR1
 
 import pytest
 import redis
@@ -110,19 +110,50 @@ class RedisServer:
         )
 
 
+class Network:
+    """Stands between the services and Redis, and can fail without telling anyone
+
+    When it does, everything sent over the present connections disappears, in both directions,
+    and no connection is closed. New connections work. That is what a service sees when a host
+    or a firewall in between has died and another took its place.
+    """
+
+    def __init__(self, redis_server: RedisServer, directory: Path):
+        self.port = free_port()
+        self.url = f"redis://127.0.0.1:{self.port}/0"
+        self.process = subprocess.Popen(
+            [sys.executable, str(HERE / "network.py"), str(self.port), str(redis_server.port)],
+            stdout=(directory / "network.log").open("w"),
+            stderr=subprocess.STDOUT,
+        )
+        wait_for(self.is_up, message="network")
+
+    def is_up(self):
+        with socket.socket() as s:
+            return s.connect_ex(("127.0.0.1", self.port)) == 0
+
+    def silence_connections(self):
+        self.process.send_signal(SIGUSR1)
+
+    def stop(self):
+        self.process.kill()
+        self.process.wait()
+
+
 class Service:
     """A directory holding the bus module and configuration of a small service"""
 
     def __init__(self, directory: Path, redis_server: RedisServer):
         self.directory = directory
         self.redis_server = redis_server
+        self.redis_url = None  # If different from that of the server
         self.processes = []
 
     def config(self, **event_options) -> dict:
         """A configuration with short delays, which tests may change further"""
 
         def redis_transport(**options):
-            return {"redis": {"url": self.redis_server.url, **options}}
+            return {"redis": {"url": self.redis_url or self.redis_server.url, **options}}
 
         return {
             "apis": {

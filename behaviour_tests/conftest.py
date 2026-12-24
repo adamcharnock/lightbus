@@ -1,6 +1,6 @@
 import pytest
 
-from harness import RedisServer, Service, wait_for
+from harness import Network, RedisServer, Service, wait_for
 
 
 @pytest.fixture
@@ -23,6 +23,15 @@ def service(tmp_path, redis_server):
     service = Service(directory, redis_server)
     yield service
     service.stop()
+
+
+@pytest.fixture
+def network(service, redis_server, tmp_path):
+    """Put a network between the service and Redis, which can go silent"""
+    network = Network(redis_server, tmp_path)
+    service.redis_url = network.url
+    yield network
+    network.stop()
 
 
 @pytest.fixture

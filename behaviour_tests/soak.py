@@ -3,7 +3,7 @@
     python soak.py --minutes 30
 
 Starts Redis, some workers and some clients. Then, at random moments, it stops and kills workers,
-drops connections and restarts Redis. Stopped workers are started again, as Kubernetes would.
+drops connections, lets them go silent, and restarts Redis. Stopped workers are started again, as Kubernetes would.
 At the end it lets everything finish, and compares what was sent with what was handled.
 
 Events may be handled more than once. The test fails if one is lost, if a worker hangs or does not
@@ -22,9 +22,11 @@ from signal import SIGTERM
 
 import psutil
 
-from harness import RedisServer, Service, wait_for
+from harness import Network, RedisServer, Service, wait_for
 
 GRACE_PERIOD = 10
+# A process which does nothing for so long, while the others are busy, will never do anything
+HUNG_AFTER = 45
 LISTENERS = ("plain", "slow", "failing", "in_loop")
 STREAM = "my.shop.*:stream"
 
@@ -145,25 +147,38 @@ class Soak:
         self.redis_server.start()
         (directory / "service").mkdir()
         self.service = Service(directory / "service", self.redis_server)
+        self.network = Network(self.redis_server, directory)
+        self.service.redis_url = self.network.url
         self.config = self.service.config(
             acknowledgement_timeout=5, reclaim_interval=2, max_stream_length=None
         )
         self.events = Counter()
         self.problems = []
         self.memory = {}
+        self.last_output = {}
         self.workers = {}
         for i in range(workers):
             self.start_worker(f"worker_{i}")
         wait_for(lambda: self.redis_server.blocked_on("blpop") == workers, timeout=30)
-        self.clients = [self.start_client(i) for i in range(clients)]
+        self.next_client = 0
+        self.clients = []
+        for _ in range(clients):
+            self.start_client()
 
     def start_worker(self, name):
         self.workers[name] = self.service.start_worker(
             WORKER, process_name=name, config=self.config
         )
 
-    def start_client(self, number):
-        return self.service.start_client(CLIENT.format(number=number), config=self.config)
+    def start_client(self, like=None):
+        """Even clients use an event loop differently from odd ones, see CLIENT"""
+        number = self.next_client
+        if like is not None and number % 2 != like % 2:
+            number += 1
+        self.next_client = number + 1
+        client = self.service.start_client(CLIENT.format(number=number), config=self.config)
+        client.number = number
+        self.clients.append(client)
 
     def restart_stopped_workers(self):
         for name, worker in list(self.workers.items()):
@@ -200,6 +215,35 @@ class Soak:
         self.events["connections dropped"] += 1
         self.redis_server.drop_connections()
 
+    def silence_connections(self):
+        self.events["network went silent"] += 1
+        self.network.silence_connections()
+
+    def replace_hung_processes(self):
+        """The test goes on after a process hangs, to see everything else that can go wrong"""
+        directory = self.service.directory
+        processes = {
+            **{worker: f"handled-{worker.process.pid}" for worker in self.workers.values()},
+            **{client: f"sent-{client.number}" for client in self.clients},
+        }
+        now = time.monotonic()
+        for process, file_name in processes.items():
+            path = directory / file_name
+            size = path.stat().st_size if path.exists() else 0
+            last_size, since = self.last_output.get(process, (None, now))
+            if size != last_size:
+                self.last_output[process] = (size, now)
+            elif now - since > HUNG_AFTER:
+                process.kill()
+                if process in self.clients:
+                    self.events["CLIENT HUNG, killed"] += 1
+                    self.clients.remove(process)
+                    self.start_client(like=process.number)
+                else:
+                    self.events["WORKER HUNG, killed"] += 1
+                    name = next(n for n, worker in self.workers.items() if worker is process)
+                    self.start_worker(name)
+
     def restart_redis(self):
         self.events["Redis restarted"] += 1
         self.redis_server.stop()
@@ -230,13 +274,15 @@ class Soak:
                 handled[listener][int(order_id)] += 1
         return sent, handled
 
-    def progress(self):
-        return sum(path.stat().st_size for path in self.service.directory.glob("handled-*"))
-
     def run(self, minutes, quiet):
         end = time.monotonic() + minutes * 60
-        actions = [self.stop_worker, self.kill_worker, self.drop_connections, self.restart_redis]
-        last_progress, last_change = 0, time.monotonic()
+        actions = [
+            self.stop_worker,
+            self.kill_worker,
+            self.drop_connections,
+            self.silence_connections,
+            self.restart_redis,
+        ]
         next_action = time.monotonic() + 5
         while time.monotonic() < end:
             time.sleep(0.5)
@@ -245,11 +291,7 @@ class Soak:
             if not quiet and time.monotonic() > next_action:
                 self.random.choice(actions)()
                 next_action = time.monotonic() + self.random.uniform(1, 10)
-            if self.progress() != last_progress:
-                last_progress, last_change = self.progress(), time.monotonic()
-            elif time.monotonic() - last_change > 30:
-                self.problems.append("Nothing was handled for 30 seconds")
-                break
+            self.replace_hung_processes()
         self.finish()
 
     def finish(self):
@@ -265,12 +307,13 @@ class Soak:
 
         def all_handled():
             self.restart_stopped_workers()
+            self.replace_hung_processes()
             sent, handled = self.count()
             expected = {order_id for order_id, outcome in sent.items() if outcome == "ok"}
             return all(expected <= set(handled[listener]) for listener in LISTENERS)
 
         try:
-            wait_for(all_handled, timeout=90)
+            wait_for(all_handled, timeout=150)
         except AssertionError:
             pass
         groups = self.redis_server.client.xinfo_groups(STREAM)
@@ -293,6 +336,8 @@ class Soak:
             self.problems.append("Calls got a wrong answer")
         if self.events["WORKER DID NOT STOP, killed"]:
             self.problems.append("Workers did not stop when told to")
+        if self.events["WORKER HUNG, killed"] or self.events["CLIENT HUNG, killed"]:
+            self.problems.append("Processes hung")
         growth = {}
         for pid, samples in self.memory.items():
             if len(samples) > 200:
@@ -323,6 +368,7 @@ class Soak:
 
     def close(self):
         self.service.stop()
+        self.network.stop()
         self.redis_server.stop()
 
 

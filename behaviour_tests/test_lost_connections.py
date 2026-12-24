@@ -214,3 +214,57 @@ def test_password_is_changed(service, redis_client, worker):
     redis_client.connection_pool.reset()
     redis_client.execute_command("CLIENT", "KILL", "TYPE", "normal", "SKIPME", "yes")
     assert worker.wait() == 1
+
+
+@pytest.mark.parametrize("in_loop", [False, True])
+def test_event_after_idle_connection_was_closed(service, redis_server, redis_client, in_loop):
+    """The first event after a long pause arrives, although Redis closed the connection"""
+    client = service.start_client(f"""
+        async def main():
+            for i in (1, 2, 3):
+                await bus.my.shop.order_placed.fire_async(order_id=i)
+                record("fired", order_id=i)
+                while not is_released(str(i)):
+                    await asyncio.sleep(0.01)
+
+        def plain():
+            for i in (1, 2, 3):
+                bus.my.shop.order_placed.fire(order_id=i)
+                record("fired", order_id=i)
+                wait_until_released(str(i))
+
+        {"asyncio.get_event_loop().run_until_complete(main())" if in_loop else "plain()"}
+        """)
+    for i in (1, 2, 3):
+        service.wait_for_records("fired", count=i)
+        redis_server.drop_connections()
+        service.release(str(i))
+    client.result()
+    # The first message only creates the stream
+    assert redis_client.xlen(STREAM) >= 3
+
+
+@pytest.mark.xfail(strict=True, reason="The worker waits for ever, as in 1.3.0a6")
+def test_worker_notices_silent_connections(service, network, wait_until_listening):
+    """Events and calls arrive again, although nobody told the worker about the failure"""
+    service.start_worker(LISTENER)
+    wait_until_listening(events=1, rpcs=1)
+    network.silence_connections()
+    service.run_client(fire(1))
+    service.wait_for_records("handled", timeout=30)
+    assert service.run_client("result = bus.my.shop.add(a=1, b=2)") == 3
+
+
+def test_client_recovers_from_silent_connections(service, network, redis_client):
+    """A plain client gets an error, and then goes on over a new connection"""
+    client = service.start_client("""
+        bus.my.shop.order_placed.fire(order_id=1)
+        record("fired")
+        wait_until_released("silent")
+        result = [attempt(bus.my.shop.order_placed.fire, order_id=i) for i in (2, 3, 4)]
+        """)
+    service.wait_for_records("fired")
+    network.silence_connections()
+    service.release("silent")
+    result = client.result()
+    assert result == ["TimeoutError", "ok", "ok"]
