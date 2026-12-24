@@ -40,6 +40,18 @@ class ShopApi(lightbus.Api):
         return name
 
 
+class OtherApi(lightbus.Api):
+    """With the configuration of other_api_unreachable(), its Redis is not there"""
+
+    happened = lightbus.Event(parameters=("n",))
+
+    class Meta:
+        name = "my.other"
+
+    async def ping(self):
+        return "pong"
+
+
 def record(what, **details):
     """Tell the test that something happened"""
     line = json.dumps(

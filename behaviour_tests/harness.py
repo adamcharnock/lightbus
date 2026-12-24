@@ -168,6 +168,14 @@ class Service:
             "bus": {"schema": {"transport": redis_transport()}},
         }
 
+    def config_with_other_api_unreachable(self) -> dict:
+        """The Redis of my.other is not there, while all else works"""
+        config = self.config()
+        nowhere = {"redis": {"url": "redis://127.0.0.1:1/0"}}
+        transports = ("rpc_transport", "result_transport", "event_transport")
+        config["apis"]["my.other"] = {name: nowhere for name in transports}
+        return config
+
     def environment(self, **extra):
         inherited = {
             k: v for k, v in os.environ.items() if not k.startswith(("LIGHTBUS", "PYTHON"))
@@ -275,13 +283,17 @@ bus.client.register_api(ShopApi())
 
 CLIENT_SCRIPT = """
 from client_bus import *
+from contextlib import suppress
 import sys
+
+from lightbus.exceptions import BusAlreadyClosed
 
 if __name__ == "__main__":
     result = None
 {code}
     print("RESULT" + json.dumps(result, default=repr))
-    bus.client.close()
+    with suppress(BusAlreadyClosed):
+        bus.client.close()
 """
 
 
