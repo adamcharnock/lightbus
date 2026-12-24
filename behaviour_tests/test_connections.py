@@ -1,4 +1,5 @@
 """The ways to say where Redis is, and how to connect to it"""
+
 import subprocess
 import tempfile
 from pathlib import Path

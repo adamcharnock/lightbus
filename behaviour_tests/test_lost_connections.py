@@ -205,3 +205,12 @@ def test_password(service, redis_server, redis_client, wait_until_listening, pas
         assert worker.wait() == 1
     else:
         assert_works(service, wait_until_listening)
+
+
+def test_password_is_changed(service, redis_client, worker):
+    """The worker does not try again for ever with a password which Redis refuses"""
+    redis_client.config_set("requirepass", "new")
+    redis_client.connection_pool.connection_kwargs["password"] = "new"
+    redis_client.connection_pool.reset()
+    redis_client.execute_command("CLIENT", "KILL", "TYPE", "normal", "SKIPME", "yes")
+    assert worker.wait() == 1

@@ -10,14 +10,14 @@ from fnmatch import fnmatch
 from pathlib import Path
 from typing import Optional, List, get_type_hints
 
-from jsonpath import jsonpath
+from jsonpath_ng.exceptions import JSONPathError
+from jsonpath_ng.ext import parse as parse_json_path
 
 from lightbus import EventMessage, BusPath, EventTransport, ValidationError
 from lightbus.commands import utilities as command_utilities
 from lightbus.plugins import PluginRegistry
 from lightbus.utilities.async_tools import block
 from lightbus.utilities.casting import cast_to_signature
-
 
 CACHE_PATH = Path("~/.lightbus/inspect_cache").expanduser()
 
@@ -312,13 +312,14 @@ class Command:
             sys.exit(1)
 
         query, comparator, value = match.groups()
-        found_values = jsonpath(data, query)
+        try:
+            path = parse_json_path(query)
+        except JSONPathError as e:
+            sys.stderr.write(f"Invalid json query: {e}\n")
+            sys.exit(1)
 
-        if not found_values:
-            return False
-
-        for found_value in found_values:
-            if self.compare(comparator, left_value=found_value, right_value=value):
+        for found in path.find(data):
+            if self.compare(comparator, left_value=found.value, right_value=value):
                 return True
 
         return False

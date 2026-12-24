@@ -162,3 +162,11 @@ def test_shell(service, events):
         "shell", "--bus=bus", input="print('result', bus.my.shop.add(a=1, b=2))\n"
     )
     assert "result 3" in result.stdout or "bpython" in result.stderr + result.stdout
+
+
+@pytest.mark.fixed_after_1_3_0a6
+def test_inspect_with_invalid_query(service, events):
+    result = inspect(service, "--json-path=order_id[(=1")
+    assert result.returncode == 1
+    assert "Invalid json query" in result.stderr
+    assert "Traceback" not in result.stderr

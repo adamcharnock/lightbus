@@ -185,6 +185,9 @@ async def retry_on_redis_connection_failure(fn, *, args=tuple(), retry_delay: in
                 f"Redis server is still loading, retrying " f"in {retry_delay} seconds..."
             )
             await asyncio.sleep(retry_delay)
+        except redis.AuthenticationError:
+            # For redis-py this is a connection error too, but trying again will not help
+            raise
         except (redis.ConnectionError, ConnectionResetError):
             logger.warning(
                 f"Redis connection lost while {action}, reconnecting "
