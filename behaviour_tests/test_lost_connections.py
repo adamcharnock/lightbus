@@ -2,6 +2,7 @@
 
 import json
 import time
+from signal import SIGCONT, SIGSTOP
 
 import pytest
 import redis
@@ -378,6 +379,88 @@ def test_stop_while_the_connection_is_silent(service, network, wait_until_listen
     service.release(2)
     # As patient as Docker
     worker.wait(timeout=9)
+
+
+SLOW_PROCEDURE = """
+class SlowApi(lightbus.Api):
+    class Meta:
+        name = "my.slow"
+
+    def get(self, size: int) -> str:
+        record("called")
+        wait_until_released("get")
+        return "x" * size
+
+bus = lightbus.create()
+bus.client.register_api(ShopApi())
+bus.client.register_api(SlowApi())
+"""
+CALL = """
+try:
+    result = len(bus.my.slow.get(size={}))
+except Exception as e:
+    result = type(e).__name__
+"""
+
+
+def with_rpc_timeout(config, seconds):
+    options = config["apis"]["default"]
+    options["rpc_timeout"] = options["rpc_transport"]["redis"]["rpc_timeout"] = seconds
+    return config
+
+
+def test_stop_while_redis_stands_still(service, redis_server, wait_until_listening):
+    """The caller gets the result of the last call, once Redis goes on"""
+    config = with_rpc_timeout(service.config(), 20)
+    worker = service.start_worker(SLOW_PROCEDURE, config=config)
+    wait_until_listening(rpcs=1)
+    client = service.start_client(CALL.format(3), config=config)
+    service.wait_for_records("called")
+    redis_server.process.send_signal(SIGSTOP)
+    try:
+        worker.signal()
+        service.release("get")
+        time.sleep(6.5)
+    finally:
+        redis_server.process.send_signal(SIGCONT)
+    assert client.result() == 3
+    assert worker.wait() == 0
+
+
+@pytest.mark.fixed_after_1_3_0a6
+def test_stop_while_a_result_cannot_be_sent(service, network, redis_server, wait_until_listening):
+    """The call was in order, so the caller gets no other error than after any lost connection"""
+    network.set_up(redis_server, silent_at="LPUSH")
+    service.redis_url = network.url
+    worker = service.start_worker(SLOW_PROCEDURE, config=with_rpc_timeout(service.config(), 12))
+    wait_until_listening(rpcs=1)
+    service.redis_url = redis_server.url
+    client = service.start_client(CALL.format(3), config=with_rpc_timeout(service.config(), 12))
+    service.wait_for_records("called")
+    worker.signal()
+    service.release("get")
+    # As patient as Docker
+    worker.wait(timeout=9.5)
+    assert "Could not send the result of my.slow.get" in worker.output
+    assert client.result() == "LightbusTimeout"
+
+
+@pytest.mark.fixed_after_1_3_0a6
+def test_silence_while_sending_a_large_result(service, network, redis_server, wait_until_listening):
+    """The worker soon goes on with the next call"""
+    network.set_up(redis_server, silent_at="LPUSH")
+    service.redis_url = network.url
+    service.start_worker(SLOW_PROCEDURE, config=with_rpc_timeout(service.config(), 30))
+    wait_until_listening(rpcs=1)
+    service.release("get")
+    service.redis_url = redis_server.url
+    config = with_rpc_timeout(service.config(), 30)
+    client = service.start_client(CALL.format(500_000), config=config)
+    service.wait_for_records("called")
+    started_at = time.monotonic()
+    assert service.run_client("result = bus.my.shop.add(a=1, b=2)", config=config) == 3
+    assert time.monotonic() - started_at < 20
+    assert client.result() == 500_000
 
 
 @pytest.mark.fixed_after_1_3_0a6

@@ -25,7 +25,6 @@ from lightbus.serializers import ByFieldMessageSerializer, ByFieldMessageDeseria
 from lightbus.transports.redis.connection import (
     MAX_BLOCK_TIME,
     RESPONSE_TIMEOUT,
-    RESPONSE_TIMEOUT_WHEN_FINISHING,
     wait_for_answer,
 )
 from lightbus.transports.redis.utilities import (
@@ -436,7 +435,7 @@ class RedisEventTransport(RedisTransportMixin, EventTransport):
             args=event_messages,
             retry_delay=self.consumption_restart_delay,
             action="acknowledging events",
-            timeout=RESPONSE_TIMEOUT_WHEN_FINISHING,
+            timeout=RESPONSE_TIMEOUT,
         )
 
     async def _acknowledge(self, *event_messages: RedisEventMessage):

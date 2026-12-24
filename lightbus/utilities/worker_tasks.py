@@ -96,21 +96,24 @@ def finish_before_stop():
 
 
 async def take_what_arrives(answer: Awaitable):
-    """Wait for something which would be lost if we were interrupted while it is on its way"""
+    """Wait for something which would be lost if the worker stopped while it is on its way
+
+    Then it is still returned. The worker task knows that it has to stop, although it was not
+    cancelled. Any other task would not know, so it is cancelled as usual.
+    """
     task = asyncio.ensure_future(answer)
     try:
         return await asyncio.shield(task)
     except asyncio.CancelledError:
-        await asyncio.wait({task}, timeout=TIME_TO_ARRIVE)
+        if is_stopping():
+            await asyncio.wait({task}, timeout=TIME_TO_ARRIVE)
         if not task.done():
             task.cancel()
             await asyncio.wait({task})
-        if task.cancelled() or task.exception() or not task.result():
+        if task.cancelled() or task.exception() or not task.result() or not is_stopping():
             raise
-        worker_task = _current()
-        if worker_task:
-            # It still counts as the work in hand, which can be interrupted later
-            worker_task.is_interrupted = False
+        # It still counts as the work in hand, which can be interrupted later
+        _current().is_interrupted = False
         return task.result()
 
 
