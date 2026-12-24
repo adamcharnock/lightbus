@@ -1,6 +1,12 @@
+import signal
+
 import pytest
 
 from harness import Network, RedisServer, Service, wait_for
+
+# Processes which a shell starts in the background ignore Ctrl-C, and so do their children.
+# Some tests stop a command with it.
+signal.signal(signal.SIGINT, signal.default_int_handler)
 
 
 @pytest.fixture

@@ -70,6 +70,10 @@ RedisServer = namedtuple("RedisServer", "name tcp_address unixsocket version")
 
 logger = logging.getLogger(__file__)
 
+# Processes which a shell starts in the background ignore Ctrl-C, and so do their children.
+# Some tests stop a command with it.
+signal.signal(signal.SIGINT, signal.default_int_handler)
+
 
 def pytest_sessionstart(session):
     # Set custom lightbus policy on event loop
@@ -563,7 +567,7 @@ def debug_config_file():
 
 
 @pytest.fixture()
-def run_lightbus_command(make_test_bus_module, redis_config_file):
+def run_lightbus_command(make_test_bus_module, redis_config_file, tmp_path):
     processes = []
 
     def inner(
@@ -580,6 +584,9 @@ def run_lightbus_command(make_test_bus_module, redis_config_file):
         env.setdefault("LIGHTBUS_MODULE", make_test_bus_module(code=bus_module_code))
         # Set the python path so we can load the bus module we've just create
         env.setdefault("PYTHONPATH", ":".join(sys.path))
+
+        # Keep out of the user's home directory
+        env.setdefault("HOME", str(tmp_path))
 
         # Set the PATH so the 'lightbus' command can be found
         env.setdefault("PATH", os.environ.get("PATH", ""))
