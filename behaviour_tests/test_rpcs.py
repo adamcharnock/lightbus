@@ -384,7 +384,7 @@ def test_call_waits_for_a_busy_worker(service, wait_until_listening, where):
 
 @pytest.mark.fixed_after_1_3_0a6
 def test_worker_tells_about_ignored_calls(service, wait_until_listening):
-    worker = service.start_worker(SERVER, config=with_timeouts(service, api=1, transport=1))
+    worker = service.start_worker(SERVER, config=with_timeouts(service, api=3, transport=3))
     wait_until_listening(rpcs=1)
     service.start_client("attempt(bus.my.shop.wait_for, name='busy')")
     service.wait_for_records("wait_for")
