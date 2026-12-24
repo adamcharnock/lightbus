@@ -28,11 +28,6 @@ CLIENT_PYTHON = os.environ.get("LIGHTBUS_CLIENT_PYTHON", sys.executable)
 REDIS_SERVER = os.environ.get("REDIS_SERVER", "redis-server")
 
 # Seen with 1.3.0a6: Decimal and similar types are taken for classes of the user
-fails_with_python_3_13 = pytest.mark.xfail(
-    sys.version_info >= (3, 13), reason="Built-in types are not converted", strict=False
-)
-
-
 def wait_for(condition, *, timeout=10, message="condition"):
     """Wait until condition() returns something true, and return it"""
     deadline = time.monotonic() + timeout

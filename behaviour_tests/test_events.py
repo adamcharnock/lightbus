@@ -4,7 +4,7 @@ import time
 
 import pytest
 
-from harness import fails_with_python_3_13, wait_for
+from harness import wait_for
 
 STREAM = b"my.shop.*:stream"
 METADATA = {"id": "1", "api_name": "my.shop", "event_name": "order_placed", "version": "1"}
@@ -318,7 +318,6 @@ def test_listen_for_several_events(service, wait_until_listening, events):
     ]
 
 
-@fails_with_python_3_13
 def test_what_a_handler_receives(service, redis_client, wait_until_listening):
     """Handlers get the message, then arguments converted to their type hints"""
     service.start_worker("""

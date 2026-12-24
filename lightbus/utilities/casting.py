@@ -2,6 +2,7 @@
 import datetime
 import inspect
 import logging
+from decimal import Decimal
 from enum import Enum
 from typing import Mapping, Type, get_type_hints, Union, TypeVar, Callable, Any
 from base64 import b64decode
@@ -53,6 +54,7 @@ H = TypeVar("A")
 # Create as a list (not tuple) so it can be mutated by
 # lightbus user's if it really has to be.
 ALLOW_DIRECT_INSTANTIATION = [
+    Decimal,
     Enum,
     frozendict,
     UUID,

@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from harness import fails_with_python_3_13, wait_for
+from harness import wait_for
 
 SERVER = """
 bus = lightbus.create()
@@ -155,7 +155,6 @@ def test_error_includes_the_remote_stack_trace(service, wait_until_listening):
     assert "ValueError: The shop is closed" in message
 
 
-@fails_with_python_3_13
 def test_arguments_and_results_are_converted(service, wait_until_listening):
     """The procedure gets its hinted types. The caller gets plain values."""
     module = """

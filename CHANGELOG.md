@@ -23,6 +23,8 @@
   configuration
 * `lightbus inspect --json-path` now uses the `jsonpath-ng` package, and reports an invalid query.
   Python expressions within a query are no longer supported
+* Bug: With Python 3.13 and later, a value for a parameter with the type hint `Decimal` arrived as a
+  string
 
 ## 1.2.0
 
