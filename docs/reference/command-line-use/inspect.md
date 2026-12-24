@@ -114,7 +114,7 @@ usage: lightbus inspect [-h] [--json-path JSON_SEARCH]
                         [--process-name PROCESS_NAME] [--config FILE]
                         [--log-level LOG_LEVEL]
 
-optional arguments:
+options:
   -h, --help            show this help message and exit
 
 Inspect command arguments:

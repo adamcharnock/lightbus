@@ -24,6 +24,8 @@ helpful error messages.
 For example, a naïve authentication API:
 
 ``` python3
+from lightbus import Api, Event
+
 class AuthApi(Api):
     user_registered = Event(parameters=('username', 'email'))
 
@@ -65,9 +67,10 @@ def send_signup_email(event_message,
     )
 
 @bus.client.on_start()
-def bus_start(client):
+def on_start(**kwargs):
     bus.auth.user_registered.listen(
-        send_signup_email
+        send_signup_email,
+        listener_name="send_signup_email"
     )
 ```
 

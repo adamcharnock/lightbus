@@ -21,10 +21,7 @@ and validation enabled, no event/RPC parameters):
 The Redis server has the potential to be a central bottleneck in Lightbus' performance. You may start to run into 
 these limits if you are sending tens thousands of events per second.
 
-In these cases you can either:
-
-* Scale via Redis by setting up [Redis Cluster](https://redis.io/topics/cluster-tutorial)
-* Scale via Lightbus by specifying a different Redis instance per-API. See 
-  [configuration](../reference/configuration.md)
+In these cases you can specify a different Redis instance per-API. See 
+[configuration](../reference/configuration.md). Lightbus does not support Redis Cluster.
 
 [^1]: See [how to modify Lightbus](../howto/modify-lightbus.md) for details on how to run the benchmarks via `pytest`

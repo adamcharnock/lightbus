@@ -36,6 +36,8 @@ must define a Lightbus client as follows:
 
 ```python3
 # Must be in your bus.py file
+import lightbus
+
 bus = lightbus.create()
 ```
 
@@ -55,17 +57,19 @@ The following service-level options are available:
 
 ```python3
 # Available service-level configuration options
+import lightbus
 
 bus = lightbus.create(
-    # Relevant to event consumption
+    # Relevant to event consumption. The default is a random name,
+    # so you should set this if your service listens for events
     service_name='my_service',
 
-    # Will be replaced 4 random characters. Default
+    # Will be replaced by 4 random characters. Default
     process_name='{random4}',
 
     # Path to the global bus config. 
     # Can be .yaml or .json, and http(s) URLs are supported.
-    config='/path/to/lightbus.yaml',
+    config_file='/path/to/lightbus.yaml',
     
     # Features to enable. Default is to enable all features.
     # Can be configured using the --skip and --only arguments 
@@ -84,13 +88,20 @@ environment variables or command line arguments:
 | Features             | `LIGHTBUS_FEATURES`     | `--only`, `--skip`    | Features to enable/disable. Comma separated list of `rpcs`, `events`, `tasks` | 
 
 
+If you set an option in several places, then the first of these counts:
+
+1. The command line argument
+2. The argument of `lightbus.create()`
+3. The [global bus configuration] (service name and process name only)
+4. The environment variable
+
 ### Service & process name placeholders
 
 The following placeholders may be used within your service and
 process name values:
 
 
-| Paceholder    | Example value | Notes                                                                               |
+| Placeholder   | Example value | Notes                                                                               |
 | ------------- | ------------- | ----------------------------------------------------------------------------------- |
 | `{hostname}`  | `my-host`     | Lower case hostname |
 | `{pid}`       | `12345`       | The process' ID |
@@ -201,8 +212,8 @@ following keys:
 
 The schema config resides under the [bus config].
 
-* `human_readable` (default: `True`) – Should the schema JSON be transmitted
-  with human-friendly indentation and spacing?
+* `human_readable` (default: `True`) – Should [`lightbus dumpschema`](command-line-use/dumpschema.md)
+  write JSON with human-friendly indentation and spacing?
 * `ttl` (default: `60`) – Integer number of seconds that an API schema should
   live on the bus. Each schema will be pinged every `ttl * 0.8` seconds
   in order to keep it alive. The bus will also check for new remote schemas
@@ -221,13 +232,13 @@ APIs do not inherit from the default configuration.
 For example:
 
 ```yaml
-...
 apis:
 
   # Catch-all api config
   default:
     # See 'API config'
-    ... default config as above ...
+    # ... default config as above ...
+    validate: true
 
   # Specific config for the 'marketing.analytics' API.
   # Use a different Redis instance for the high
@@ -258,16 +269,15 @@ The API config resides under the [API configuration listing].
 
 APIs are configured using the options below:
 
-* `rpc_timeout` (default: `5`) – Timeout when calling RPCs on this API 
-   (must also be specified on the [RPC](transport-configuration.md#rpc_timeout) and [result](transport-configuration.md#rpc_timeout_1) transport)
-* `event_listener_setup_timeout` (default: `1`) – Timeout seconds when setting up event listeners
-  (only applies when using the blocking api)
-* `event_fire_timeout` (default: `1`) – Timeout seconds when firing events on the bus
+* `rpc_timeout` (default: `5`) – How many seconds to wait for the result
+  when calling RPCs on this API. You do not have to set the option of the same name of the transports too.
+* `event_listener_setup_timeout` (default: `1`) – Has no effect at present
+* `event_fire_timeout` (default: `5`) – Timeout seconds when firing events on the bus
   (only applies when using the blocking api)
 * `validate` – Contains the [api validation config]. May also be set to
   boolean `true` or `false` to blanket enable/disable.
-* `strict_validation` (default: `false`) – Raise an exception if we receive a message
-  from an API for which there is no schema available on the bus. If `false`
+* `strict_validation` (default: `false`) – Raise an exception if we send or receive a message
+  of an API for which there is no schema available on the bus. If `false`
   a warning will be emitted instead.
 * `event_transport` – Contains the [transport selector].
 * `rpc_transport` – Contains the [transport selector].
@@ -351,15 +361,9 @@ configuration options will vary from plugin to plugin, so you should read
 the plugin's documentation for details.
 
 However, all plugins support the `enabled` property, which defaults to `false`. 
-You must there set `enabled: true` if you wish to use the plugin. For example:
+You must therefore set `enabled: true` if you wish to use the plugin. For example:
 
 ```yaml
-bus:
-  ...
-
-apis:
-  ...
-
 plugins:
   internal_metrics:
     # Plugin configuration
@@ -380,6 +384,6 @@ plugins:
 [service name explanation]: ../explanation/events.md#service-names-listener-names
 [process name explanation]: ../explanation/events.md#process-names
 [pyproject.toml]: https://github.com/adamcharnock/lightbus/blob/master/pyproject.toml
-[plugins reference]: plugins.md
+[plugins reference]: plugins-development.md
 [configuration explanation]: ../explanation/configuration.md
 [Plugin configuration listing]: #plugin-configuration-listing

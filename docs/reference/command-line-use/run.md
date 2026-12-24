@@ -72,7 +72,7 @@ usage: lightbus run [-h] [--only ONLY] [--skip SKIP]
                     [--process-name PROCESS_NAME] [--config FILE]
                     [--log-level LOG_LEVEL]
 
-optional arguments:
+options:
   -h, --help            show this help message and exit
 
 Run command arguments:

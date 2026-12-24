@@ -2,9 +2,9 @@
 
 Lightbus ships with built-in support for Redis. This is provided by the following transports:
 
-* An event transport – sends and consumes RPC calls
-* An RPC transport – sends and receives RPC results
-* A result transport – sends and consumes events
+* An event transport – sends and consumes events
+* An RPC transport – sends and consumes RPC calls
+* A result transport – sends and receives RPC results
 * A schema transport – stores and retrieves the [bus schema](../explanation/schema.md)
 
 {!docs/includes/note-configuration-auto-complete.md!}
@@ -12,12 +12,11 @@ Lightbus ships with built-in support for Redis. This is provided by the followin
 ## Complete configuration example
 
 ```yaml
-...
 apis:
 
   # Catch-all api config
   default:
-    # ...API Config options here (see configuration reference)...
+    # API config options go here (see configuration reference)
     
     # Per-transport configuration
     event_transport:
@@ -28,6 +27,7 @@ apis:
         serializer: "lightbus.serializers.ByFieldMessageSerializer"
         deserializer: "lightbus.serializers.ByFieldMessageDeserializer"
         acknowledgement_timeout: 60
+        reclaim_interval: 60
         max_stream_length: 100000
         stream_use: "per_api"
         consumption_restart_delay: 5
@@ -47,21 +47,22 @@ apis:
       redis:
         url: "redis://redis_host:6379/0"
         serializer: "lightbus.serializers.BlobMessageSerializer"
-        deserializer: "lightbus.serializers.BlobMessageDeserializer" 
-        rpc_timeout: 5 
-        rpc_retry_delay: 1 
-        consumption_restart_delay: 5 
+        deserializer: "lightbus.serializers.BlobMessageDeserializer"
+        result_ttl: 60
   
   # Can respecify the above config for specific APIs 
   # if customisation is needed.
   marketing.analytics:
-    ...
+    event_transport:
+      redis:
+        url: "redis://other_redis_host:6379/0"
 
-# Schema transport configuration is at the root level
-schema:
+# The schema transport is the same for all APIs, so its configuration is in the bus section
+bus:
+  schema:
     transport:
       redis:
-        url: "redis://redis.svc.cluster.local:6379/0"
+        url: "redis://redis_host:6379/0"
 ```
 
 ## Redis Event Transport configuration
@@ -72,8 +73,33 @@ schema:
 
 The connection string for the redis server. Format is:
 
-    `redis://host:port/db_number`
+    redis://host:port/db_number
+    redis://:password@host:port/db_number
 
+Use `rediss://` for an encrypted connection. A user name in the URL is ignored.
+
+### `connection_parameters`
+
+*Type: `dict`*
+
+Further options for the connection to Redis:
+
+* `maxsize` (default: `100`) – The maximum number of connections in the pool. Each event listener needs one
+* `timeout` – How many seconds to wait for a connection to be made. No limit by default
+* `password`, `db` and `ssl` (`true` or `false`) – Only used if the `url` does not contain them
+
+
+### `service_name`
+
+*Type: `str`, default: the service name of the bus*
+
+Used instead of the [service name](configuration.md#2-service-level-configuration) for listeners of this API.
+
+### `consumer_name`
+
+*Type: `str`, default: the process name of the bus*
+
+Used instead of the [process name](configuration.md#2-service-level-configuration) for listeners of this API.
 
 ### `batch_size`
 
@@ -88,7 +114,7 @@ processed out-of-order.
 
 ### `reclaim_batch_size`
 
-*Type: `int`, default: `reclaim_batch_size * 10`* 
+*Type: `int`, default: ten times the `batch_size`*
 
 The maximum number of messages to be fetched at one time *when reclaiming timed out messages*.
 
@@ -108,8 +134,8 @@ The deserializer to be used in converting the lightbus message into a bus-approp
 
 *Type: `float`, default: `60.0`, seconds* 
 
-Any message not processed `acknowledgement_timeout` seconds will assume to have failed and 
-will therefore be reclaimed up by another Lightbus worker. This is typically caused by a Lightbus worker 
+Any message not processed within `acknowledgement_timeout` seconds will be assumed to have failed and 
+will therefore be reclaimed by another Lightbus worker. This is typically caused by a Lightbus worker 
 exiting ungracefully.
 
 !!! important "Long running events"
@@ -117,7 +143,7 @@ exiting ungracefully.
     You will need to modify this if you have event handlers which take a long time to execute. 
     This value must exceed the length of time it takes any event to be processed. If it does not, then
     another worker will process the event again. Events are fetched in batches of up to `batch_size`, and
-    the time counts for the whole batch
+    the time counts for the whole batch.
 
 ### `reclaim_interval`
 
@@ -126,7 +152,7 @@ exiting ungracefully.
 How often should each Lightbus client attempt to reclaim events?
 
 When an error occurs in a Lightbus worker then it may die while still holding a claim over events. 
-Other Lightbus works therefore periodically check for any events which have timed out 
+Other Lightbus workers therefore periodically check for any events which have timed out 
 (see `acknowledgement_timeout`) and attempt to reclaim any events found. Reclaimed 
 events are then processed and acknowledged as normal. 
 
@@ -134,7 +160,10 @@ events are then processed and acknowledged as normal.
 
 *Type: `int`, default: `100_000`* 
 
-Streams will be trimmed so they never exceed the given length. Set to `null` for no limit.
+Streams will be trimmed to roughly the given length. Set to `null` for no limit.
+
+The oldest events are removed first, even if a listener has not received them yet. So choose a value which
+leaves enough room for the time that a listener may be behind.
 
 ### `stream_use`
 
@@ -148,7 +177,8 @@ How should Redis streams be created? There are two options:
 Setting this to `per_api` will ensure event listeners receive all events on an api in order. 
 However, all events for the API will be received even if not needed (Lightbus will discard these 
 unwanted events before passing them to your event handler). This will consume unnecessary resources 
-if an API contains high-volume events which your listener does not care for.
+if an API contains high-volume events which your listener does not care for. Also see
+[adding an event to a running service](events.md#adding-an-event-to-a-running-service).
 
 Setting this to `per_event` will ensure that Lightbus only receives the needed events, but 
 messages will only be ordered for an individual event.
@@ -175,9 +205,13 @@ How long to wait before cleaning up inactive consumers. Default is 30 days.
 
 *Type: `str`, default: `redis://127.0.0.1:6379/0`*
 
-The connection string for the redis server. Format is:
+The connection string for the redis server. See the [event transport](#url) for the format.
 
-    `redis://host:port/db_number`
+### `connection_parameters`
+
+*Type: `dict`*
+
+See the [event transport](#connection_parameters).
 
 ### `batch_size`
 
@@ -202,23 +236,17 @@ The deserializer to be used in converting the lightbus message into a bus-approp
 
 *Type: `int`, default: `5`, seconds*
 
-How long to wait before we give up waiting for an RPC to be processed.
+Workers drop a call which has waited for longer than this, unless its caller is still waiting.
 
-!!! note "Note on `rpc_timeout`"
-    
-    This configuration option is also repeated in the [API config]. For now 
-    this value needs to be specified in three places:
-        
-      * The [API config]    
-      * RPC transport config
-      * Result transport config (see below)
+To set how long the caller waits for the result, use the `rpc_timeout` of the [API config]. You
+normally do not need this one.
 
 ### `rpc_retry_delay`
 
 *Type: `int`, default: `1`, seconds* 
 
-How long to wait before reattempting to call the remote RPC. For example, 
-in cases where Redis errors (e.g. connection issues). Execution will be retried once only.
+How long to wait before trying again if a call could not be sent, for example because Redis refused the 
+connection. There are up to three attempts. A call which may have arrived is never sent again.
 
 ### `consumption_restart_delay`
 
@@ -237,9 +265,13 @@ Lightbus logs a warning at each attempt.
 
 *Type: `str`, default: `redis://127.0.0.1:6379/0`*
 
-The connection string for the redis server. Format is:
+The connection string for the redis server. See the [event transport](#url) for the format.
 
-    `redis://host:port/db_number`
+### `connection_parameters`
+
+*Type: `dict`*
+
+See the [event transport](#connection_parameters).
 
 ### `serializer`
 
@@ -253,37 +285,17 @@ The serializer to be used in converting the lightbus message into a bus-appropri
 
 The deserializer to be used in converting the lightbus message into a bus-appropriate format.
 
+### `result_ttl`
+
+*Type: `int`, default: `60`, seconds*
+
+How long a result stays in Redis if the caller does not fetch it.
+
 ### `rpc_timeout`
 
 *Type: `int`, default: `5`, seconds*
 
-How long to wait before we give up waiting for an RPC result to be received.
-
-!!! note "Note on `rpc_timeout`"
-    
-    This configuration option is also repeated in the [API config]. For now 
-    this value needs to be specified in three places:
-        
-      # The [API config]    
-      * RPC transport config (see above)
-      * Result transport config
-
-### `rpc_retry_delay`
-
-*Type: `int`, default: `1`, seconds* 
-
-How long to wait before reattempting to call the remote RPC. For example, 
-in cases where Redis errors (e.g. connection issues). Execution will be retried once only.
-
-### `consumption_restart_delay`
-
-*Type: `int`, default: `5`, seconds* 
-
-Roughly how long to wait before attempting to reconnect after losing the connection to Redis.
-
-The first wait is up to this long. If Redis stays away, the waits grow to up to six times this long.
-Each one is a random part of that, so that not all of your workers reconnect at the same moment.
-Lightbus logs a warning at each attempt.
+Has no effect. Use the `rpc_timeout` of the [API config].
 
 ## Redis Schema Transport configuration
 
@@ -291,9 +303,13 @@ Lightbus logs a warning at each attempt.
 
 *Type: `str`, default: `redis://127.0.0.1:6379/0`*
 
-The connection string for the redis server. Format is:
+The connection string for the redis server. See the [event transport](#url) for the format.
 
-    `redis://host:port/db_number`
+### `connection_parameters`
+
+*Type: `dict`*
+
+See the [event transport](#connection_parameters).
 
 
 [API config]: configuration.md#api-config

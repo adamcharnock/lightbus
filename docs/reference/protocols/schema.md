@@ -36,7 +36,6 @@ Below is the schema for the example `my_company.auth` API shown above
 (generalised format follows):
 
 ```json
-// Auto-generated schema for auth API
 {
   "my_company.auth": {
 
@@ -47,10 +46,10 @@ Below is the schema for the example `my_company.auth` API shown above
           "$schema": "http://json-schema.org/draft-07/schema#",
           "title": "Event my_company.auth.user_registered parameters",
           "type": "object",
+          "properties": {
             "username": {
               "type": "string"
             },
-          "properties": {
             "email": {
               "type": "string"
             },
@@ -148,8 +147,8 @@ A schema can be stored on the bus as follows:
 
 ```
 SET "schema:{api_name}" "{json_schema}"
+EXPIRE "schema:{api_name}" {ttl_seconds}
 SADD "schemas" "{api_name}"
-EXPIRE "schema:{api_name}" "{json_schema}" {ttl_seconds}
 ```
 
 Where:
@@ -169,7 +168,7 @@ Available schemas are loaded as follows:
 
 ```
 schemas = SMEMBERS "schemas"
-for api_name in scheams:
+for api_name in schemas:
     GET "schema:{api_name}"
 ```
 

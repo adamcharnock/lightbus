@@ -9,6 +9,7 @@ your API elsewhere and import it into your `bus.py` file.
 ```python3
 # An example API. You can define this in your bus.py,
 # or import into your bus.py file from elsewhere
+from lightbus import Api, Event
 
 class SupportCaseApi(Api):
     # An event,
@@ -36,16 +37,16 @@ accessed on the bus.
 You could call an RPC on the above API as follows:
 
 ```python3
-bus = lightbus.create()
+from bus import bus
 
-# Call the get_case() RPC.
-case = bus.support.case.get_case(id=123)
+# Call the get() RPC.
+case = bus.support.case.get(id=123)
 ```
 
 You can also fire an event on this API:
 
 ```python3
-bus = lightbus.create()
+from bus import bus
 
 # Fire the case_created event
 bus.support.case.case_created.fire(
@@ -65,14 +66,20 @@ on the bus. See [naming](#naming-your-apis), below.
 
 `name` is a required option.
 
+### `version (int)`
+
+*Default: `1`*
+
+Sent with each event of this API, and available to listeners as `event.version`.
+
 ## Naming your APIs
 
-As you can from the `Meta.name` option in the example above, API names
+As you can see from the `Meta.name` option in the example above, API names
 can contain periods which allow you
 to structure your bus in a suitable form for your situation.
 Some example API naming schemes may look like:
 
-```yaml
+```
 # Example API naming schemes for use within Meta.name
 Format:  <service>
 Example: support.get_case()
@@ -84,7 +91,7 @@ Example: support.case.get()
          support.activity.get()
 
 
-Format:  <deparment>.<service>.<object>
+Format:  <department>.<service>.<object>
 Example: marketing.website.stats.get()
          ops.monitoring.servers.get_status()
 ```

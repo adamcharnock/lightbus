@@ -4,8 +4,8 @@ classes. They are useful when either:
 * You require information from a service
 * You wish to wait until a remote procedure has completed an action
 
-**RPCs provide at-most-once delivery semantics.** If you need
-at-least-once semantics you should consder using events instead.
+**RPCs provide at-most-once delivery semantics.** Each call is sent once. If you need
+at-least-once semantics you should consider using events instead.
 
 ## Definition
 
@@ -30,7 +30,7 @@ class AuthApi(Api):
     def get_user(self, username):
         return get_user(username)
 
-    def promote_to_admin(username):
+    def promote_to_admin(self, username):
         user = get_user(username)
         user.admin = True
         user.save()
@@ -66,6 +66,24 @@ is_valid = await bus.auth.check_password.call_async(
 )
 ```
 
+## Timeouts and errors
+
+If there is no result within the [`rpc_timeout`](configuration.md#api-config) (5 seconds by default), you get a
+`LightbusTimeout` exception. The procedure may have been executed even so.
+You can set the timeout for a single call:
+
+```python3
+from bus import bus
+
+is_valid = bus.auth.check_password(
+    username="adam",
+    password="secr3t",
+    bus_options={"timeout": 20}
+)
+```
+
+If the remote procedure raises an error, you get a `LightbusWorkerError` exception.
+
 ## Type hints
 
 See the [typing reference](typing.md).
@@ -97,7 +115,7 @@ RPCs often represent a tight coupling between your code and the
 service you are calling. This may be acceptable to you, but it is
 worth being aware of potential pitfalls:
 
-* Failures & timeouts may occurr, which should ideally be
+* Failures & timeouts may occur, which should ideally be
   handled gracefully
 * Modifications to the remote RPC may require updates to the
   code which calls the RPC
@@ -127,6 +145,7 @@ When deciding the values your RPC should receive, consider:
 
 RPCs can only be called with keyword arguments. For example:
 
+<!-- not run: shows an error -->
 ```python3
 # Raises an InvalidParameters exception
 result = bus.auth.check_password('admin', 'secret')  # ERROR

@@ -49,8 +49,10 @@ clear and helpful error messages.
 For example, a naïve authentication API:
 
 ```python3
+from lightbus import Api, Event
+
 class AuthApi(Api):
-    user_registered = Event(parameters=('user', 'email'))
+    user_registered = Event(parameters=('username', 'email'))
 
     class Meta:
         name = 'auth'
@@ -86,14 +88,14 @@ bus = lightbus.create()
 
 # Our event handler
 def send_signup_email(event_message,
-                      user, email):
+                      username, email):
     send_mail(email,
-        subject=f'Welcome {user}'
+        subject=f'Welcome {username}'
     )
 
 # Setup our listeners on startup
 @bus.client.on_start()
-def on_start():
+def on_start(**kwargs):
     bus.auth.user_registered.listen(
         send_signup_email,
         listener_name="send_signup_email"

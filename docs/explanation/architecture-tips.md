@@ -26,6 +26,7 @@ class Customer(NamedTuple):
 
 You can then take advantage of Lightbus' schema checking and data casting:
 
+<!-- not run: needs the class above -->
 ```python3
 import lightbus
 
@@ -34,7 +35,7 @@ class CustomerApi(lightbus.Api):
     class Meta:
         name = "customer"
 
-    def create(customer: Customer):
+    def create(self, customer: Customer):
         # Lightbus will ensure the incoming data conforms to
         # Customer, and will cast the data to be a Customer object
         ...
@@ -42,6 +43,7 @@ class CustomerApi(lightbus.Api):
 
 You would call the `customer.create()` API as follows:
 
+<!-- not run: needs the class above -->
 ```python3
 import lightbus
 bus = lightbus.create()
@@ -57,10 +59,12 @@ your services.
 !!! note
 
     You can still send and receive events even if you do
-    not have the data strucuture available. To send you can simply
+    not have the data structure available. To send you can simply
     use a dictionary:
 
     ```python3
+    from bus import bus
+
     bus.customer.create(
         customer={"name": "Joe", "email": "joe@gmail.com", "age": 54}
     )

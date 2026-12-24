@@ -29,13 +29,13 @@ from my_project.bus import bus
 
 # Perform a remote procedure call
 is_valid = bus.auth.check_password(
-    user="admin",
+    username="admin",
     password="secret"
 )
 
 # Fire an event
-bus.auth.user_registered(
-    user="sally",
+bus.auth.user_registered.fire(
+    username="sally",
     email="sally@example.com"
 )
 ```
@@ -58,7 +58,7 @@ You can use this client anywhere you need to, such as:
 The Lightbus worker is a long running process started using the `lightbus run` console command. 
 This process serves two purposes:
 
-* Listens for events and fires any executes any listeners you have created.
+* Listens for events and executes any listeners you have created.
 * Respond to incoming remote procedure calls for the service's registered APIs.
 
 This process imports your bus module (see the [module loading configuration] reference) 
@@ -89,10 +89,11 @@ def create_user_for_customer(event_message,
 
 # Setup our listeners on startup
 @bus.client.on_start()
-def on_start():
+def on_start(**kwargs):
     # Create a new user for each new customer
     bus.customers.new_customer.listen(
-        create_user_for_customer
+        create_user_for_customer,
+        listener_name="create_user_for_customer"
     )
 ```
 
@@ -108,7 +109,6 @@ for incoming events and remote procedure calls.
 will only need a Lightbus process if it wishes to listen
 for [events] or provide any [RPCs] which can be called.**
 
-[service]: concepts.md#service
 [events]: events.md
 [rpcs]: rpcs.md
 [remote procedure calls]: rpcs.md

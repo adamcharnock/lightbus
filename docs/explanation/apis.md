@@ -7,6 +7,8 @@ For example, consider an API for support tickets within a company's
 help desk:
 
 ```python3
+from lightbus import Api, Event
+
 class TicketApi(Api):
     ticket_created = Event(parameters=('id', 'sender', 'subject', 'body'))
 
@@ -28,12 +30,12 @@ An API can be registered with your service's bus client as follows:
 
 ```python3
 import lightbus
-from my_apis import HelpDeskApi
+from my_apis import TicketApi
 
 bus = lightbus.create()
 
 # Register the API with your service's client
-bus.client.register_api(HelpDeskApi())
+bus.client.register_api(TicketApi())
 ```
 
 Registering an API will:
@@ -47,9 +49,9 @@ Services which do not register a given API are *non-authoritative* for the API.
 **Both authoritative and non-authoritative services can listen for events on any API and 
 call remote procedures on any API.**
 
-For example, a separate online store service could not fire the `help_desk.ticket_created`
+For example, a separate online store service could not fire the `help_desk.ticket.ticket_created`
 event on the API we defined above. Nor would you reasonably expect the online store to 
-services remote procedure calls for `help_desk.ticket_created()`.
+service remote procedure calls for `help_desk.ticket.get()`.
 
 ## Why?
 
