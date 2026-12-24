@@ -13,6 +13,7 @@ stop, if a call gets a wrong answer, or if memory keeps growing.
 import argparse
 import json
 import random
+import re
 import sys
 import tempfile
 import time
@@ -141,7 +142,8 @@ result = [calls, errors]
 
 
 class Soak:
-    def __init__(self, directory, workers, clients, seed):
+    def __init__(self, directory, workers, clients, seed, logs=None):
+        self.logs = logs
         self.random = random.Random(seed)
         self.redis_server = RedisServer(directory / "redis")
         self.redis_server.start()
@@ -183,12 +185,18 @@ class Soak:
     def restart_stopped_workers(self):
         for name, worker in list(self.workers.items()):
             if not worker.is_running():
-                last_line = [line for line in worker.output.splitlines() if "ERROR:" in line] or [
-                    "no error shown"
-                ]
-                reason = last_line[-1].split("ERROR:")[-1].strip()[:60]
+                # Only the first error is the reason. While the worker stops, others can follow.
+                errors = [line for line in worker.output.splitlines() if "ERROR:" in line]
+                reason = errors[0].split("ERROR:")[1].strip()[:60] if errors else "no error shown"
                 self.events[f"worker ended by itself: {reason}"] += 1
+                self.keep_log(worker, reason)
                 self.start_worker(name)
+
+    def keep_log(self, process, reason):
+        if self.logs:
+            name = re.sub(r"\W+", "-", reason).strip("-")
+            path = self.logs / f"{time.strftime('%H%M%S')}-{process.process.pid}-{name}.log"
+            path.write_text(process.output)
 
     def stop_worker(self):
         name = self.random.choice(list(self.workers))
@@ -201,6 +209,7 @@ class Soak:
         if worker.is_running():
             self.events["WORKER DID NOT STOP, killed"] += 1
             worker.kill()
+            self.keep_log(worker, "did not stop")
         elif worker.process.returncode:
             self.events[f"exit code {worker.process.returncode} after stop"] += 1
         self.start_worker(name)
@@ -235,6 +244,7 @@ class Soak:
                 self.last_output[process] = (size, now)
             elif now - since > HUNG_AFTER:
                 process.kill()
+                self.keep_log(process, "hung")
                 if process in self.clients:
                     self.events["CLIENT HUNG, killed"] += 1
                     self.clients.remove(process)
@@ -379,9 +389,16 @@ if __name__ == "__main__":
     parser.add_argument("--clients", type=int, default=2)
     parser.add_argument("--seed", type=int, default=1)
     parser.add_argument("--quiet", action="store_true", help="No stops and no lost connections")
+    parser.add_argument(
+        "--logs",
+        type=Path,
+        help="Keep the output of processes which ended by themselves or hung here",
+    )
     args = parser.parse_args()
+    if args.logs:
+        args.logs.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as directory:
-        soak = Soak(Path(directory), args.workers, args.clients, args.seed)
+        soak = Soak(Path(directory), args.workers, args.clients, args.seed, args.logs)
         try:
             soak.run(args.minutes, args.quiet)
             report = soak.report()
