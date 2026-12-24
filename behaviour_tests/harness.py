@@ -1,0 +1,271 @@
+"""Runs Redis servers, Lightbus workers and Lightbus clients as real processes
+
+Nothing here imports Lightbus. The versions under test are chosen by these variables,
+which may differ from each other in order to test two versions side by side:
+
+    LIGHTBUS_WORKER_PYTHON   Python of the environment used for workers and commands
+    LIGHTBUS_CLIENT_PYTHON   Python of the environment used for clients
+    REDIS_SERVER             The redis-server program to run
+"""
+import json
+import os
+import socket
+import subprocess
+import sys
+import textwrap
+import time
+from pathlib import Path
+from signal import SIGTERM
+
+import redis
+
+HERE = Path(__file__).parent
+WORKER_PYTHON = os.environ.get("LIGHTBUS_WORKER_PYTHON", sys.executable)
+CLIENT_PYTHON = os.environ.get("LIGHTBUS_CLIENT_PYTHON", sys.executable)
+REDIS_SERVER = os.environ.get("REDIS_SERVER", "redis-server")
+
+
+def wait_for(condition, *, timeout=10, message="condition"):
+    """Wait until condition() returns something true, and return it"""
+    deadline = time.monotonic() + timeout
+    while True:
+        value = condition()
+        if value:
+            return value
+        if time.monotonic() > deadline:
+            raise AssertionError(f"Timed out after {timeout}s waiting for {message}")
+        time.sleep(0.01)
+
+
+def free_port():
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+class RedisServer:
+    """A Redis server which belongs to a single test, and keeps its data across restarts"""
+
+    def __init__(self, directory: Path):
+        self.directory = directory
+        self.directory.mkdir()
+        self.port = free_port()
+        self.url = f"redis://127.0.0.1:{self.port}/0"
+        self.process = None
+        # A new connection for each command, so the test never holds a dead connection
+        self.client = redis.Redis(port=self.port, socket_timeout=5)
+
+    def start(self):
+        self.process = subprocess.Popen(
+            [
+                *(REDIS_SERVER, "--port", str(self.port), "--bind", "127.0.0.1"),
+                *("--dir", str(self.directory), "--save", ""),
+                *("--appendonly", "yes", "--appendfsync", "always"),
+            ],
+            stdout=open(self.directory / "log", "a"),
+            stderr=subprocess.STDOUT,
+            env={**os.environ, "LC_ALL": "C"},
+        )
+        wait_for(self.is_up, message="Redis to start")
+
+    def is_up(self):
+        assert self.process.poll() is None, (self.directory / "log").read_text()
+        try:
+            return self.client.ping()
+        except redis.RedisError:
+            return False
+
+    def stop(self):
+        """Stop at once, as in a crash. Written data survives."""
+        if self.process:
+            self.process.kill()
+            self.process.wait()
+            self.process = None
+        self.client.connection_pool.disconnect()
+
+    def drop_connections(self):
+        """Close every connection except our own"""
+        self.client.execute_command("CLIENT", "KILL", "TYPE", "normal", "SKIPME", "yes")
+
+    def blocked_on(self, command):
+        """How many connections are waiting for something to happen in this command?"""
+        return sum(
+            1 for c in self.client.client_list() if c["cmd"] == command and "b" in c["flags"]
+        )
+
+
+class Service:
+    """A directory holding the bus module and configuration of a small service"""
+
+    def __init__(self, directory: Path, redis_server: RedisServer):
+        self.directory = directory
+        self.redis_server = redis_server
+        self.processes = []
+
+    def config(self, **event_options) -> dict:
+        """A configuration with short delays, which tests may change further"""
+
+        def redis_transport(**options):
+            return {"redis": {"url": self.redis_server.url, **options}}
+
+        return {
+            "apis": {
+                "default": {
+                    "rpc_transport": redis_transport(consumption_restart_delay=1),
+                    "result_transport": redis_transport(),
+                    "event_transport": redis_transport(consumption_restart_delay=1, **event_options),
+                }
+            },
+            "bus": {"schema": {"transport": redis_transport()}},
+        }
+
+    def environment(self, **extra):
+        inherited = {k: v for k, v in os.environ.items() if not k.startswith(("LIGHTBUS", "PYTHON"))}
+        return {
+            **inherited,
+            "TEST_DIRECTORY": str(self.directory),
+            "PYTHONPATH": str(HERE),
+            "PYTHONUNBUFFERED": "1",
+            "LIGHTBUS_CONFIG": str(self.directory / "lightbus.json"),
+            **extra,
+        }
+
+    def write(self, name, bus_module, config=None):
+        """Write the bus module, and the configuration which all processes share"""
+        prelude = "import asyncio\nimport lightbus\nfrom shop import *\n"
+        (self.directory / f"{name}.py").write_text(prelude + textwrap.dedent(bus_module))
+        config_path = self.directory / "lightbus.json"
+        if config is not None or not config_path.exists():
+            config_path.write_text(json.dumps(config or self.config()))
+
+    def start_worker(
+        self, bus_module, *arguments, module="bus", process_name="worker_1", config=None, env=None
+    ) -> "Worker":
+        """Run `lightbus run` with the given bus module"""
+        self.write(module, bus_module, config)
+        worker = Worker(
+            [
+                *(str(Path(WORKER_PYTHON).parent / "lightbus"), "run", "--bus", module),
+                *("--service-name", "shop", "--process-name", process_name, *arguments),
+            ],
+            log=self.directory / f"worker-{len(self.processes)}.log",
+            cwd=self.directory,
+            env=self.environment(**(env or {})),
+        )
+        self.processes.append(worker)
+        return worker
+
+    def run_command(self, *arguments, input=None, env=None) -> subprocess.CompletedProcess:
+        """Run any `lightbus` command until it ends"""
+        return subprocess.run(
+            [str(Path(WORKER_PYTHON).parent / "lightbus"), *arguments],
+            cwd=self.directory,
+            env=self.environment(**(env or {})),
+            input=input,
+            text=True,
+            capture_output=True,
+            timeout=40,
+        )
+
+    def start_client(self, code, *, config=None, env=None) -> "Client":
+        """Run code in a new process, which has a `bus`. It can set `result`."""
+        self.write("client_bus", CLIENT_BUS, config)
+        number = len(self.processes)
+        script = self.directory / f"client_{number}.py"
+        script.write_text(CLIENT_SCRIPT.format(code=textwrap.indent(textwrap.dedent(code), "    ")))
+        client = Client(
+            [CLIENT_PYTHON, str(script)],
+            log=self.directory / f"client-{number}.log",
+            cwd=self.directory,
+            env=self.environment(**(env or {})),
+        )
+        self.processes.append(client)
+        return client
+
+    def run_client(self, code, **kwargs):
+        """Run code as start_client() does, and return its result"""
+        return self.start_client(code, **kwargs).result()
+
+    def records(self, what=None):
+        """What the processes told us with record()"""
+        path = self.directory / "records"
+        lines = path.read_text().splitlines() if path.exists() else []
+        found = [json.loads(line) for line in lines]
+        return [r for r in found if what in (None, r["what"])]
+
+    def wait_for_records(self, what, count=1, timeout=10):
+        try:
+            return wait_for(
+                lambda: len(r := self.records(what)) >= count and r,
+                timeout=timeout,
+                message=f"{count} x {what!r}",
+            )
+        except AssertionError as e:
+            logs = "\n".join(p.log.read_text()[-3000:] for p in self.processes)
+            raise AssertionError(f"{e}. Records: {self.records()}\n{logs}") from None
+
+    def release(self, name):
+        """Let wait_until_released(name) return"""
+        (self.directory / f"release-{name}").touch()
+
+    def stop(self):
+        for process in self.processes:
+            process.kill()
+
+
+CLIENT_BUS = """
+bus = lightbus.create()
+bus.client.register_api(ShopApi())
+"""
+
+CLIENT_SCRIPT = """
+from client_bus import *
+import sys
+
+if __name__ == "__main__":
+    result = None
+{code}
+    print("RESULT" + json.dumps(result, default=repr))
+    bus.client.close()
+"""
+
+
+class Worker:
+    def __init__(self, command, *, log: Path, **kwargs):
+        self.log = log
+        self.process = subprocess.Popen(
+            command, stdout=log.open("w"), stderr=subprocess.STDOUT, **kwargs
+        )
+
+    @property
+    def output(self):
+        return self.log.read_text()
+
+    def is_running(self):
+        return self.process.poll() is None
+
+    def signal(self, signal=SIGTERM):
+        self.process.send_signal(signal)
+
+    def wait(self, timeout=10) -> int:
+        """Wait for the worker to end by itself, and return its exit code"""
+        try:
+            return self.process.wait(timeout)
+        except subprocess.TimeoutExpired:
+            raise AssertionError(f"Worker still running after {timeout}s:\n{self.output}") from None
+
+    def stop(self, signal=SIGTERM) -> int:
+        self.signal(signal)
+        return self.wait()
+
+    def kill(self):
+        """Stop at once, as in a crash"""
+        self.process.kill()
+        self.process.wait()
+
+
+class Client(Worker):
+    def result(self, timeout=30):
+        exit_code = self.wait(timeout)
+        assert exit_code == 0, self.output
+        return json.loads(self.output.rsplit("RESULT", 1)[1].splitlines()[0])
