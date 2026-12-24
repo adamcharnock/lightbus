@@ -23,6 +23,21 @@
   configuration
 * `lightbus inspect --json-path` now uses the `jsonpath-ng` package, and reports an invalid query.
   Python expressions within a query are no longer supported
+* Bug: `lightbus.create()` ignored `service_name` and `process_name`, also those of the command line,
+  if it was given a configuration
+* Bug: Values and type hints which stopped the worker, or were refused, without need:
+    * A text which is no date, or no base64, for a parameter with the type hint `datetime` or `bytes`.
+      As with other types, it is now passed on as it is, with a warning
+    * `Tuple[int, ...]`, and `None` for a `Dict` within a dataclass
+    * A type hint which only type checkers can resolve, and listeners which are a `functools.partial`
+      or another object which can be called
+    * Dataclasses with a property, or with a field which has `init=False`
+    * Decimals such as `Decimal("0.00000000")`, which are now sent without an exponent
+    * Default values such as an `Enum`, `Decimal` or `datetime`
+* Bug: An invalid item in a list gave a `TypeError` in place of a `ValidationError`
+* Bug: `Dict[str, int]` and similar type hints no longer log a warning with the whole value each time
+* Bug: `event.datetime` and `history()` failed for stream IDs with a large second part
+* References in a JSON schema must be to the schema itself, or to a standard JSON schema
 * Bug: With Python 3.13 and later, a value for a parameter with the type hint `Decimal` arrived as a
   string
 

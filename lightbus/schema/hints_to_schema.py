@@ -2,6 +2,7 @@ import inspect
 import itertools
 import logging
 from decimal import Decimal
+from functools import cached_property
 from typing import Union, Any, Tuple, Sequence, Mapping, Callable, TYPE_CHECKING, get_type_hints
 
 import datetime
@@ -96,7 +97,7 @@ def parameter_to_schema(parameter):
     schemas = []
     for type_schema in type_schemas:
         if parameter.default is not empty:
-            type_schema["default"] = parameter.default
+            type_schema["default"] = deform_to_bus(parameter.default)
         schemas.append(type_schema)
 
     return wrap_with_any_of(schemas)
@@ -195,7 +196,7 @@ def python_type_to_json_schemas(type_):
         except KeyError:
             logger.warning(f"Could not determine type for values in enum: {type_}")
         return [schema]
-    elif issubclass_safe(type_, (Tuple,)) and hint_args:
+    elif issubclass_safe(type_, (Tuple,)) and hint_args and hint_args[-1] is not ...:
         return [
             {
                 "type": "array",
@@ -269,7 +270,9 @@ def make_custom_object_schema(type_, property_names=None):
             properties[property_name] = {}
 
         if default is empty:
-            required.append(property_name)
+            # Properties are computed, and we do not send them
+            if not isinstance(property_value, (property, cached_property)):
+                required.append(property_name)
         else:
             properties[property_name]["default"] = deform_to_bus(default)
 

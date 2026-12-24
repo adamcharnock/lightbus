@@ -53,7 +53,10 @@ def deform_to_bus(value):
         return value
     elif isinstance_safe(value, (bytes, memoryview)):
         return b64encode(bytes(value)).decode("utf8")
-    elif isinstance_safe(value, (Decimal, complex)):
+    elif isinstance_safe(value, Decimal):
+        # Without an exponent, which our schema does not allow
+        return format(value, "f")
+    elif isinstance_safe(value, complex):
         return str(value)
     elif hasattr(value, "__module__"):
         # some kind of custom object we don't recognise

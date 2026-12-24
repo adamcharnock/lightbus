@@ -1,7 +1,7 @@
 import asyncio
 import logging
 from typing import Type
-from unittest.mock import MagicMock
+from unittest.mock import ANY, MagicMock
 
 import jsonschema
 import pytest
@@ -276,6 +276,7 @@ async def test_validation_rpc(loop, bus: lightbus.path.BusPath, dummy_api, mocke
             "title": "RPC my.dummy.my_proc() response",
             "type": "string",
         },
+        registry=ANY,
     )
 
 
@@ -314,6 +315,7 @@ async def test_validation_event(
             "required": ["field"],
             "title": "Event my.dummy.my_event parameters",
         },
+        registry=ANY,
     )
 
 

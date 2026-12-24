@@ -9,6 +9,7 @@ import itertools
 import sys
 
 import jsonschema
+from jsonschema_specifications import REGISTRY
 
 from lightbus.exceptions import (
     InvalidApiForSchemaCreation,
@@ -141,7 +142,7 @@ class Schema:
         """
         json_schema = self.get_event_or_rpc_schema(api_name, event_or_rpc_name)["parameters"]
         try:
-            jsonschema.validate(parameters, json_schema)
+            jsonschema.validate(parameters, json_schema, registry=REGISTRY)
         except jsonschema.ValidationError as e:
             logger.error(e)
             path = list(e.absolute_path)
@@ -176,7 +177,7 @@ class Schema:
                     "\n"
                     "This was an error in validating the internal structure of one \n"
                     "of the parameters' values. The path to this error is \n"
-                    f"'<root>.{'.'.join(e.absolute_path)}'.\n"
+                    f"'<root>.{'.'.join(map(str, path))}'.\n"
                     "\n"
                     f"The error given was: {e.message}\n"
                     "\n"
@@ -194,7 +195,7 @@ class Schema:
         """
         json_schema = self.get_rpc_schema(api_name, rpc_name)["response"]
         try:
-            jsonschema.validate(response, json_schema)
+            jsonschema.validate(response, json_schema, registry=REGISTRY)
         except jsonschema.ValidationError as e:
             logger.error(e)
             path = list(e.absolute_path)
@@ -217,7 +218,7 @@ class Schema:
                     "\n"
                     "This was an error in validating the internal structure of the \n"
                     "data returned values. The path to this error is \n"
-                    f"'<root>.{'.'.join(e.absolute_path)}'.\n"
+                    f"'<root>.{'.'.join(map(str, path))}'.\n"
                     "\n"
                     f"The error given was: {e.message}\n"
                     "\n"

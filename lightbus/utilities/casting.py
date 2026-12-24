@@ -2,9 +2,13 @@
 import datetime
 import inspect
 import logging
+import sys
+from functools import partial
+from itertools import chain, repeat
+from types import SimpleNamespace
 from decimal import Decimal
 from enum import Enum
-from typing import Mapping, Type, get_type_hints, Union, TypeVar, Callable, Any
+from typing import Mapping, Type, get_type_hints, Union, TypeVar, Callable, Any, Literal, Sequence
 from base64 import b64decode
 from uuid import UUID
 
@@ -39,13 +43,56 @@ def cast_to_signature(parameters: dict, callable) -> dict:
     Will resolve functions which have been wrapped using itertools.wrap()
     """
     casted_parameters = parameters.copy()
-    for key, hint in get_type_hints(callable).items():
-        if key not in casted_parameters:
-            continue
-
+    for key, hint in get_parameter_hints(callable, names=list(parameters)).items():
         casted_parameters[key] = cast_to_hint(value=casted_parameters[key], hint=hint)
 
     return casted_parameters
+
+
+def get_parameter_hints(function: Callable, names: Sequence[str]) -> dict:
+    """Get the type hints of the named parameters
+
+    A hint may use a name which cannot be resolved, for example because it is only imported
+    for type checkers. That makes no difference to the other parameters.
+    """
+    while isinstance(function, partial):
+        function = function.func
+    if not inspect.isroutine(function) and not inspect.isclass(function):
+        # An object which can be called
+        function = type(function).__call__
+
+    try:
+        hints = get_type_hints(function)
+    except Exception:  # Anything can go wrong, as this evaluates the hints
+        hints = _get_resolvable_hints(function, names)
+    return {name: hint for name, hint in hints.items() if name in names}
+
+
+def _get_resolvable_hints(function: Callable, names: Sequence[str]) -> dict:
+    if sys.version_info >= (3, 14):
+        from annotationlib import Format, get_annotations
+
+        annotations = get_annotations(function, format=Format.FORWARDREF)
+    else:
+        annotations = function.__annotations__
+
+    hints = {}
+    for name, annotation in annotations.items():
+        if name not in names:
+            continue
+        try:
+            hints.update(
+                get_type_hints(
+                    SimpleNamespace(__annotations__={name: annotation}),
+                    globalns=getattr(inspect.unwrap(function), "__globals__", {}),
+                )
+            )
+        except Exception as e:
+            logger.warning(
+                f"Cannot resolve the type hint of parameter '{name}' of {function}. Will "
+                f"continue without casting its value. Error was: {e}"
+            )
+    return hints
 
 
 V = TypeVar("V")
@@ -104,7 +151,7 @@ def cast_to_hint(value: V, hint: Type[H]) -> Union[V, H]:
         # so just pass it do __from_bus__ to do with as it wishes
         return hint.__from_bus__(value)
     elif issubclass_safe(hint, bytes):
-        return b64decode(value.encode("utf8"))
+        return cast_or_warning(lambda v: b64decode(v.encode("utf8")), value)
     elif type_is_namedtuple(hint) and isinstance_safe(value, Mapping):
         # Namedtuple from dict
         return _mapping_to_instance(mapping=value, destination_type=hint)
@@ -113,7 +160,7 @@ def cast_to_hint(value: V, hint: Type[H]) -> Union[V, H]:
         return _mapping_to_instance(mapping=value, destination_type=hint)
     elif is_class and issubclass_safe(hint_type, datetime.datetime) and isinstance_safe(value, str):
         # Datetime as a string
-        return iso_datetime_parser(value)
+        return cast_or_warning(iso_datetime_parser, value)
     elif is_class and issubclass_safe(hint_type, datetime.date) and isinstance_safe(value, str):
         # Date as a string
         return cast_or_warning(lambda v: iso_datetime_parser(v).date(), value)
@@ -125,7 +172,12 @@ def cast_to_hint(value: V, hint: Type[H]) -> Union[V, H]:
     elif is_class and issubclass_safe(hint_type, tuple):
         # Tuples
         if hint_args and hasattr(value, "__iter__"):
-            value = [cast_to_hint(h, hint_args[i]) for i, h in enumerate(value)]
+            if len(hint_args) == 2 and hint_args[1] is ...:
+                # Any number of items of one type
+                value = [cast_to_hint(i, hint_args[0]) for i in value]
+            else:
+                hints = chain(hint_args, repeat(Any))
+                value = [cast_to_hint(i, hint) for i, hint in zip(value, hints)]
         return cast_or_warning(tuple, value)
     elif is_class and issubclass_safe(hint_type, set):
         # Sets
@@ -143,6 +195,9 @@ def cast_to_hint(value: V, hint: Type[H]) -> Union[V, H]:
             "use a NamedTuple, 2) use a dataclass, or 3) specify the "
             "__from_bus__() and __to_bus__() magic methods."
         )
+        return value
+    elif hint_type is Literal or (hint_args and isinstance_safe(value, hint_type)):
+        # For example Dict[str, int] or Sequence[int]. We do not convert the items of these.
         return value
     else:
         return cast_or_warning(hint, value)
@@ -183,6 +238,11 @@ def _mapping_to_instance(
             # This attribute has not been provided by in the mapping. Skip it
             continue
 
+        field = getattr(destination_type, "__dataclass_fields__", {}).get(key)
+        if field and not field.init:
+            # The dataclass sets this attribute itself
+            continue
+
         hint_type, hint_args = parse_hint(hint)
 
         # Is this an Optional[] hint (which looks like Union[Thing, None])
@@ -190,7 +250,12 @@ def _mapping_to_instance(
             # Yep, it's an Optional. So unwrap it.
             hint = hint_args[0]
 
-        if issubclass_safe(hint_type, Mapping) and hint_args and len(hint_args) == 2:
+        if (
+            issubclass_safe(hint_type, Mapping)
+            and hint_args
+            and len(hint_args) == 2
+            and isinstance_safe(value, Mapping)
+        ):
             parameters[key] = dict()
             for k, v in value.items():
                 parameters[key][k] = cast_to_hint(v, hint_args[1])

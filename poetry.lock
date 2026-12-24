@@ -2070,4 +2070,4 @@ testing = ["big-O", "jaraco.functools", "jaraco.itertools", "more-itertools", "p
 [metadata]
 lock-version = "2.1"
 python-versions = ">=3.9"
-content-hash = "3181699f36ab61abe1dedf2e441a10bf7576358c6e30509540608375ce60d909"
+content-hash = "c237091e6a2c0918ebf7915dcf9628ad62b875c34c11d276da9b6db74e5bae73"

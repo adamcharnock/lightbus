@@ -3,12 +3,24 @@ import logging
 from datetime import datetime, timezone, date
 from decimal import Decimal
 from enum import Enum
-from typing import NamedTuple, Optional, List, Any, SupportsRound, Mapping, Set, Tuple
+from typing import (
+    Any,
+    Dict,
+    List,
+    Literal,
+    Mapping,
+    NamedTuple,
+    Optional,
+    Sequence,
+    Set,
+    SupportsRound,
+    Tuple,
+)
 from unittest.mock import patch
 from uuid import UUID
 
 import pytest
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import dateutil.parser
 
 import lightbus.utilities.casting
@@ -375,3 +387,61 @@ def test_cast_to_annotation_custom_class_with_magic_method_non_mapping():
     casted = cast_to_hint(value="abc", hint=CustomClassWithMagicMethodNonMapping)
     assert isinstance(casted, CustomClassWithMagicMethodNonMapping)
     assert casted.value == "abc"
+
+
+@dataclass
+class DataclassWithDict:
+    prices: Dict[str, int] = None
+
+
+@dataclass
+class DataclassWithComputedField:
+    a: int
+    b: int = field(init=False, default=5)
+
+
+@pytest.mark.parametrize(
+    "value,hint,expected",
+    [
+        (["1", "2", "3"], Tuple[int, ...], (1, 2, 3)),
+        (["1", "2", "3"], Tuple[int, int], (1, 2, "3")),
+        ({"prices": None}, DataclassWithDict, DataclassWithDict(prices=None)),
+        ({"a": "1", "b": 5}, DataclassWithComputedField, DataclassWithComputedField(a=1)),
+        ({"a": "1"}, Dict[str, int], {"a": "1"}),
+        (["1"], Sequence[int], ["1"]),
+        ("a", Literal["a", "b"], "a"),
+    ],
+)
+def test_cast_to_hint_without_warning(value, hint, expected, caplog):
+    assert cast_to_hint(value, hint) == expected
+    assert not caplog.records
+
+
+@pytest.mark.parametrize("value,hint", [("next week", datetime), ("", datetime), ("a", bytes)])
+def test_cast_to_hint_falls_back_to_the_value(value, hint, caplog):
+    assert cast_to_hint(value, hint) == value
+    assert "Failed to cast" in caplog.text
+
+
+class CallableObject:
+    def __call__(self, a: int, b):
+        pass
+
+
+@pytest.mark.parametrize(
+    "function",
+    [functools.partial(CallableObject().__call__, b=1), CallableObject()],
+    ids=["partial", "object"],
+)
+def test_cast_to_signature_of_objects(function):
+    assert cast_to_signature({"a": "1", "b": "2"}, function) == {"a": 1, "b": "2"}
+
+
+def test_cast_to_signature_with_unknown_names(caplog):
+    def fn(event: "OnlyForTypeCheckers", a: "int", b: "List[OnlyForTypeCheckers]"):  # noqa: F821
+        pass
+
+    assert cast_to_signature({"a": "1"}, fn) == {"a": 1}
+    assert not caplog.records
+    assert cast_to_signature({"a": "1", "b": ["2"]}, fn) == {"a": 1, "b": ["2"]}
+    assert "Cannot resolve the type hint of parameter 'b'" in caplog.text

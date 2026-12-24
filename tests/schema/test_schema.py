@@ -2,11 +2,12 @@ import asyncio
 import json
 from enum import Enum
 from pathlib import Path
-from typing import NamedTuple, Optional
+from typing import List, NamedTuple, Optional
 
 import jsonschema
 import os
 import pytest
+from referencing.exceptions import Unresolvable
 
 from lightbus import Event, Api, Parameter, Schema, RedisSchemaTransport
 from lightbus.exceptions import InvalidApiForSchemaCreation, SchemaNotFound, ValidationError
@@ -464,6 +465,55 @@ async def test_parameter_validation_error_bad_structure(schema):
 
     # Error message gives some sensible hints
     assert "internal structure" in str(ex_info.value)
+
+
+@pytest.mark.asyncio
+async def test_validation_error_in_a_list(schema):
+    class ListApi(Api):
+        my_event = Event([Parameter("ids", List[int])])
+
+        class Meta:
+            name = "my.list_api"
+
+        def my_proc(self) -> List[int]:
+            pass
+
+    await schema.add_api(ListApi())
+    with pytest.raises(ValidationError) as ex_info:
+        schema.validate_parameters("my.list_api", "my_event", {"ids": [1, "x"]})
+    assert "<root>.ids.1" in str(ex_info.value)
+
+    with pytest.raises(ValidationError) as ex_info:
+        schema.validate_response("my.list_api", "my_proc", [1, "x"])
+    assert "<root>.1" in str(ex_info.value)
+
+
+@pytest.mark.asyncio
+async def test_references_in_schemas(schema):
+    """They may be to the schema itself, or to a standard schema"""
+    schema.local_schemas["my.api"] = {
+        "rpcs": {},
+        "events": {
+            "my_event": {
+                "parameters": {
+                    "$schema": "http://json-schema.org/draft-07/schema#",
+                    "definitions": {"id": {"type": "integer"}},
+                    "properties": {
+                        "id": {"$ref": "#/definitions/id"},
+                        "schema": {"$ref": "http://json-schema.org/draft-07/schema#"},
+                        "other": {"$ref": "http://127.0.0.1:1/other"},
+                    },
+                }
+            }
+        },
+    }
+    schema.validate_parameters("my.api", "my_event", {"id": 1, "schema": {"type": "integer"}})
+    with pytest.raises(ValidationError):
+        schema.validate_parameters("my.api", "my_event", {"id": "x"})
+    with pytest.raises(ValidationError):
+        schema.validate_parameters("my.api", "my_event", {"schema": {"type": 1}})
+    with pytest.raises(Unresolvable):
+        schema.validate_parameters("my.api", "my_event", {"other": 1})
 
 
 @pytest.mark.asyncio

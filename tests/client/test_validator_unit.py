@@ -1,4 +1,5 @@
 from typing import NamedTuple
+from unittest.mock import ANY
 
 import jsonschema
 import pytest
@@ -56,7 +57,7 @@ def test_rpc_validate_incoming(create_bus_client_with_unhappy_schema):
     message = RpcMessage(api_name="api", procedure_name="proc", kwargs={"p": 1})
     with pytest.raises(ValidationError):
         validate_outgoing(config=client.config, schema=client.schema, message=message)
-    jsonschema.validate.assert_called_with({"p": 1}, {"p": {}})
+    jsonschema.validate.assert_called_with({"p": 1}, {"p": {}}, registry=ANY)
 
 
 def test_result_validate(create_bus_client_with_unhappy_schema):
@@ -67,7 +68,7 @@ def test_result_validate(create_bus_client_with_unhappy_schema):
     )
     with pytest.raises(ValidationError):
         validate_outgoing(config=client.config, schema=client.schema, message=message)
-    jsonschema.validate.assert_called_with("123", {})
+    jsonschema.validate.assert_called_with("123", {}, registry=ANY)
 
 
 def test_event_validate(create_bus_client_with_unhappy_schema):
@@ -76,7 +77,7 @@ def test_event_validate(create_bus_client_with_unhappy_schema):
     message = EventMessage(api_name="api", event_name="proc", kwargs={"p": 1})
     with pytest.raises(ValidationError):
         validate_outgoing(config=client.config, schema=client.schema, message=message)
-    jsonschema.validate.assert_called_with({"p": 1}, {"p": {}})
+    jsonschema.validate.assert_called_with({"p": 1}, {"p": {}}, registry=ANY)
 
 
 def test_validate_disabled(create_bus_client_with_unhappy_schema):
