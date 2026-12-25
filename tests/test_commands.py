@@ -37,6 +37,9 @@ def test_commands_run_clean_shutdown(run_lightbus_command, make_test_bus_module)
         # Have Python tell us about connections which were not closed
         env={"LIGHTBUS_MODULE": "", "PYTHONWARNINGS": "always::ResourceWarning"},
     )
+    for line in p.stderr:
+        if b"on_start hooks was successful" in line:
+            break
     os.kill(p.pid, signal.SIGINT)
     time.sleep(0.5)
     logging_output = p.stderr.read().decode("utf8")
