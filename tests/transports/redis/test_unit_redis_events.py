@@ -359,6 +359,10 @@ async def test_consume_events_multiple_consumers_one_group(redis_pool, redis_cli
             events.append(messages)
             await event_transport.acknowledge(*messages)
 
+    # Otherwise the group could be created after the event, and never receive it
+    await redis_client.xgroup_create(
+        "my.dummy.my_event:stream", "test_service-test_listener", mkstream=True
+    )
     task1 = asyncio.ensure_future(co_consume(1))
     task2 = asyncio.ensure_future(co_consume(2))
     await asyncio.sleep(0.1)
@@ -373,6 +377,7 @@ async def test_consume_events_multiple_consumers_one_group(redis_pool, redis_cli
             b":field": b'"value"',
         },
     )
+    await wait_until(lambda: events)
     await asyncio.sleep(0.1)
     await cancel(task1, task2)
 
