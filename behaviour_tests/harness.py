@@ -211,7 +211,7 @@ class Network:
         self.process.send_signal(SIGUSR1)
 
     def lose_answer_to_next_call(self):
-        """Redis receives the next RPC call, but the caller only sees that the connection closes"""
+        """Redis receives the next RPC call or event, but the sender only sees that the connection closes"""
         self.process.send_signal(SIGUSR2)
 
     def stop(self):

@@ -7,6 +7,7 @@ import pytest
 
 from harness import RedisServer, Sentinel, free_port, wait_for
 from test_events import LISTENER, SLOW_LISTENER, STREAM, fire, order_ids
+from test_lost_connections import FIRE_WHILE_DOWN, config_with_retries
 
 pytestmark = pytest.mark.fixed_after_1_3_0a6
 
@@ -163,6 +164,19 @@ def test_client_goes_on_after_failover(service, group):
     service.release("failover")
     assert client.result() == "ok"
     assert new_primary.client.xlen(STREAM) >= 2
+
+
+def test_event_is_sent_after_the_failover(service, group):
+    """With the option for it, the caller waits for the new primary and gets no error"""
+    service.start_worker(LISTENER, config=config_with_retries(service))
+    wait_until_listening(group.primary)
+    client = service.start_client(FIRE_WHILE_DOWN)
+    service.wait_for_records("handled")
+    group.wait_until_copied()
+    group.primary.stop()
+    service.release("down")
+    assert client.result()[0] == "ok"
+    wait_for(lambda: order_ids(service.records("handled")) == [1, 2], timeout=20)
 
 
 def test_former_primary_comes_back(service, group):

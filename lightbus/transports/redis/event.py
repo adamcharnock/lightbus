@@ -1,4 +1,6 @@
+import asyncio
 import logging
+import random
 import time
 from collections import OrderedDict
 from datetime import datetime
@@ -16,7 +18,7 @@ from typing import (
     TYPE_CHECKING,
 )
 
-from redis import ResponseError
+from redis import BusyLoadingError, ResponseError
 
 from lightbus.client.utilities import ErrorQueueType
 from lightbus.transports.base import EventTransport, EventMessage
@@ -34,6 +36,7 @@ from lightbus.transports.redis.utilities import (
     RedisTransportMixin,
     normalise_since_value,
     datetime_to_redis_steam_id,
+    is_temporary,
     redis_stream_id_add_one,
     redis_stream_id_subtract_one,
     retry_on_redis_connection_failure,
@@ -41,6 +44,7 @@ from lightbus.transports.redis.utilities import (
 from lightbus.utilities.frozendict import frozendict
 from lightbus.utilities.human import human_time
 from lightbus.utilities.importing import import_from_string
+from lightbus.utilities.worker_tasks import is_stopping
 
 if TYPE_CHECKING:
     # pylint: disable=unused-import,cyclic-import
@@ -97,6 +101,7 @@ class RedisEventTransport(RedisTransportMixin, EventTransport):
         stream_use: StreamUse = StreamUse.PER_API,
         consumption_restart_delay: int = 5,
         consumer_ttl: int = 2_592_000,
+        send_retry_timeout: float = 0,
     ):
         self.set_redis_pool(redis_pool, url, connection_parameters)
         self.batch_size = batch_size
@@ -109,6 +114,7 @@ class RedisEventTransport(RedisTransportMixin, EventTransport):
         self.stream_use = stream_use
         self.consumption_restart_delay = consumption_restart_delay
         self.consumer_ttl = consumer_ttl
+        self.send_retry_timeout = send_retry_timeout
         super().__init__(serializer=serializer, deserializer=deserializer)
 
     @classmethod
@@ -129,6 +135,7 @@ class RedisEventTransport(RedisTransportMixin, EventTransport):
         stream_use: StreamUse = StreamUse.PER_API,
         consumption_restart_delay: int = 5,
         consumer_ttl: int = 2_592_000,
+        send_retry_timeout: float = 0,
     ):
         serializer = import_from_string(serializer)()
         deserializer = import_from_string(deserializer)(RedisEventMessage)
@@ -156,6 +163,7 @@ class RedisEventTransport(RedisTransportMixin, EventTransport):
             stream_use=stream_use,
             consumption_restart_delay=consumption_restart_delay,
             consumer_ttl=consumer_ttl,
+            send_retry_timeout=send_retry_timeout,
         )
 
     async def send_event(self, event_message: EventMessage, options: dict):
@@ -175,16 +183,8 @@ class RedisEventTransport(RedisTransportMixin, EventTransport):
             )
         )
 
-        # Performance: I suspect getting a connection from the connection manager each time is causing
-        # performance issues. Need to confirm.
-        redis = await self.connection_manager()
         start_time = time.time()
-        native_id: bytes = await redis.xadd(
-            stream,
-            self.serializer(event_message),
-            maxlen=self.max_stream_length or None,
-            approximate=True,
-        )
+        native_id = await self._add_to_stream(stream, self.serializer(event_message))
 
         logger.debug(
             L(
@@ -197,6 +197,45 @@ class RedisEventTransport(RedisTransportMixin, EventTransport):
 
         event_message.native_id = native_id.decode("utf8")
         return event_message
+
+    async def _add_to_stream(self, stream: str, fields: dict) -> bytes:
+        """Send an event, and get the ID which Redis gave it
+
+        Tries again for `send_retry_timeout` seconds, but only if the event has certainly not
+        arrived. Otherwise listeners could get it twice.
+        """
+        give_up_at = time.monotonic() + self.send_retry_timeout
+        is_first_failure = True
+        while True:
+            redis = await self.connection_manager()
+            p = redis.pipeline(transaction=False)
+            p.xadd(stream, fields, maxlen=self.max_stream_length or None, approximate=True)
+            may_have_arrived = False
+            try:
+                # Connect in a separate step, to know whether something may have been sent
+                p.connection = await redis.connection_pool.get_connection("PIPELINE")
+                may_have_arrived = True
+                [answer] = await p.execute(raise_on_error=False)
+            except BusyLoadingError as e:
+                error = e
+            except Exception as e:  # pylint: disable=broad-except
+                if may_have_arrived:
+                    raise
+                error = e
+            else:
+                if not isinstance(answer, Exception):
+                    return answer
+                error = answer
+
+            if not is_temporary(error) or is_stopping() or time.monotonic() >= give_up_at:
+                raise error
+            if is_first_failure:
+                logger.warning(
+                    f"An event for the stream {stream} could not be sent. Will try again for up to"
+                    f" {self.send_retry_timeout:g} seconds. ({error!r})"
+                )
+                is_first_failure = False
+            await asyncio.sleep(random.uniform(0.2, 0.6))
 
     async def consume(
         self,

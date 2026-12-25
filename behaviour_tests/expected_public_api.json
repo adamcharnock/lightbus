@@ -516,12 +516,12 @@
         "Transport"
       ],
       "members": {
-        "__init__": "(self, redis_pool=None, *, service_name, consumer_name, url=None, serializer=..., deserializer=..., connection_parameters=<frozendict {'maxsize': 100}>, batch_size=10, reclaim_batch_size=None, acknowledgement_timeout=60, reclaim_interval=60, max_stream_length=100000, stream_use=<StreamUse.PER_API: 'per_api'>, consumption_restart_delay=5, consumer_ttl=2592000)",
+        "__init__": "(self, redis_pool=None, *, service_name, consumer_name, url=None, serializer=..., deserializer=..., connection_parameters=<frozendict {'maxsize': 100}>, batch_size=10, reclaim_batch_size=None, acknowledgement_timeout=60, reclaim_interval=60, max_stream_length=100000, stream_use=<StreamUse.PER_API: 'per_api'>, consumption_restart_delay=5, consumer_ttl=2592000, send_retry_timeout=0)",
         "acknowledge": "async (self, *event_messages)",
         "close": "async (self)",
         "connection_manager": "async (self)",
         "consume": "(self, listen_for, listener_name, error_queue, since='$', forever=True)",
-        "from_config": "(cls, config, service_name=None, consumer_name=None, url='redis://127.0.0.1:6379/0', connection_parameters=<frozendict {'maxsize': 100}>, batch_size=10, reclaim_batch_size=None, serializer='lightbus.serializers.ByFieldMessageSerializer', deserializer='lightbus.serializers.ByFieldMessageDeserializer', acknowledgement_timeout=60, reclaim_interval=None, max_stream_length=100000, stream_use=<StreamUse.PER_API: 'per_api'>, consumption_restart_delay=5, consumer_ttl=2592000)",
+        "from_config": "(cls, config, service_name=None, consumer_name=None, url='redis://127.0.0.1:6379/0', connection_parameters=<frozendict {'maxsize': 100}>, batch_size=10, reclaim_batch_size=None, serializer='lightbus.serializers.ByFieldMessageSerializer', deserializer='lightbus.serializers.ByFieldMessageDeserializer', acknowledgement_timeout=60, reclaim_interval=None, max_stream_length=100000, stream_use=<StreamUse.PER_API: 'per_api'>, consumption_restart_delay=5, consumer_ttl=2592000, send_retry_timeout=0)",
         "history": "(self, api_name, event_name, start=None, stop=None, start_inclusive=True, batch_size=100)",
         "lag": "async (self, api_name, event_name, listener_name, include_pending=True, max_count=100)",
         "open": "async (self)",
@@ -2193,12 +2193,12 @@
         "Transport"
       ],
       "members": {
-        "__init__": "(self, redis_pool=None, *, service_name, consumer_name, url=None, serializer=..., deserializer=..., connection_parameters=<frozendict {'maxsize': 100}>, batch_size=10, reclaim_batch_size=None, acknowledgement_timeout=60, reclaim_interval=60, max_stream_length=100000, stream_use=<StreamUse.PER_API: 'per_api'>, consumption_restart_delay=5, consumer_ttl=2592000)",
+        "__init__": "(self, redis_pool=None, *, service_name, consumer_name, url=None, serializer=..., deserializer=..., connection_parameters=<frozendict {'maxsize': 100}>, batch_size=10, reclaim_batch_size=None, acknowledgement_timeout=60, reclaim_interval=60, max_stream_length=100000, stream_use=<StreamUse.PER_API: 'per_api'>, consumption_restart_delay=5, consumer_ttl=2592000, send_retry_timeout=0)",
         "acknowledge": "async (self, *event_messages)",
         "close": "async (self)",
         "connection_manager": "async (self)",
         "consume": "(self, listen_for, listener_name, error_queue, since='$', forever=True)",
-        "from_config": "(cls, config, service_name=None, consumer_name=None, url='redis://127.0.0.1:6379/0', connection_parameters=<frozendict {'maxsize': 100}>, batch_size=10, reclaim_batch_size=None, serializer='lightbus.serializers.ByFieldMessageSerializer', deserializer='lightbus.serializers.ByFieldMessageDeserializer', acknowledgement_timeout=60, reclaim_interval=None, max_stream_length=100000, stream_use=<StreamUse.PER_API: 'per_api'>, consumption_restart_delay=5, consumer_ttl=2592000)",
+        "from_config": "(cls, config, service_name=None, consumer_name=None, url='redis://127.0.0.1:6379/0', connection_parameters=<frozendict {'maxsize': 100}>, batch_size=10, reclaim_batch_size=None, serializer='lightbus.serializers.ByFieldMessageSerializer', deserializer='lightbus.serializers.ByFieldMessageDeserializer', acknowledgement_timeout=60, reclaim_interval=None, max_stream_length=100000, stream_use=<StreamUse.PER_API: 'per_api'>, consumption_restart_delay=5, consumer_ttl=2592000, send_retry_timeout=0)",
         "history": "(self, api_name, event_name, start=None, stop=None, start_inclusive=True, batch_size=100)",
         "lag": "async (self, api_name, event_name, listener_name, include_pending=True, max_count=100)",
         "open": "async (self)",
@@ -2463,12 +2463,12 @@
         "Transport"
       ],
       "members": {
-        "__init__": "(self, redis_pool=None, *, service_name, consumer_name, url=None, serializer=..., deserializer=..., connection_parameters=<frozendict {'maxsize': 100}>, batch_size=10, reclaim_batch_size=None, acknowledgement_timeout=60, reclaim_interval=60, max_stream_length=100000, stream_use=<StreamUse.PER_API: 'per_api'>, consumption_restart_delay=5, consumer_ttl=2592000)",
+        "__init__": "(self, redis_pool=None, *, service_name, consumer_name, url=None, serializer=..., deserializer=..., connection_parameters=<frozendict {'maxsize': 100}>, batch_size=10, reclaim_batch_size=None, acknowledgement_timeout=60, reclaim_interval=60, max_stream_length=100000, stream_use=<StreamUse.PER_API: 'per_api'>, consumption_restart_delay=5, consumer_ttl=2592000, send_retry_timeout=0)",
         "acknowledge": "async (self, *event_messages)",
         "close": "async (self)",
         "connection_manager": "async (self)",
         "consume": "(self, listen_for, listener_name, error_queue, since='$', forever=True)",
-        "from_config": "(cls, config, service_name=None, consumer_name=None, url='redis://127.0.0.1:6379/0', connection_parameters=<frozendict {'maxsize': 100}>, batch_size=10, reclaim_batch_size=None, serializer='lightbus.serializers.ByFieldMessageSerializer', deserializer='lightbus.serializers.ByFieldMessageDeserializer', acknowledgement_timeout=60, reclaim_interval=None, max_stream_length=100000, stream_use=<StreamUse.PER_API: 'per_api'>, consumption_restart_delay=5, consumer_ttl=2592000)",
+        "from_config": "(cls, config, service_name=None, consumer_name=None, url='redis://127.0.0.1:6379/0', connection_parameters=<frozendict {'maxsize': 100}>, batch_size=10, reclaim_batch_size=None, serializer='lightbus.serializers.ByFieldMessageSerializer', deserializer='lightbus.serializers.ByFieldMessageDeserializer', acknowledgement_timeout=60, reclaim_interval=None, max_stream_length=100000, stream_use=<StreamUse.PER_API: 'per_api'>, consumption_restart_delay=5, consumer_ttl=2592000, send_retry_timeout=0)",
         "history": "(self, api_name, event_name, start=None, stop=None, start_inclusive=True, batch_size=100)",
         "lag": "async (self, api_name, event_name, listener_name, include_pending=True, max_count=100)",
         "open": "async (self)",

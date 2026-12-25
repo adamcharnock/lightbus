@@ -32,6 +32,7 @@ apis:
         stream_use: "per_api"
         consumption_restart_delay: 5
         consumer_ttl: 2592000
+        send_retry_timeout: 0
 
     rpc_transport:
       redis:
@@ -209,6 +210,19 @@ Lightbus logs a warning at each attempt.
 
 How long to wait before cleaning up inactive consumers. Default is 30 days.
 
+### `send_retry_timeout`
+
+*Type: `float`, default: `0`, seconds* 
+
+For how long to try again if an event could not be sent. By default, `fire()` and `fire_async()` raise the error at once.
+
+Lightbus only tries again if the event has certainly not arrived: there was no connection to Redis, or Redis refused 
+the event because it is a replica or still loads its data. If the connection is lost before the answer comes, the event 
+may have arrived. Then the error is raised as always, as listeners could otherwise get the event twice.
+
+The caller waits for as long, for example a web request. `fire()` also never takes longer than the `event_fire_timeout` 
+of the [API config], so raise that too.
+
 ## Redis Sentinel
 
 With a `redis+sentinel://` URL, Lightbus asks a Sentinel for the address of the primary each time it opens a connection. 
@@ -226,11 +240,30 @@ So it finds the new primary after a failover. This works for all of the Redis tr
 During a failover, a worker logs warnings and tries again until there is a new primary. Firing an event or calling an RPC 
 raises an error in the meantime. The first attempt after the failover may also fail.
 
+To fire events during a failover without an error, let Lightbus try again for longer than a failover takes. 
+That is the `down-after-milliseconds` of your Sentinels and a few seconds more:
+
+```yaml
+apis:
+  default:
+    event_fire_timeout: 20
+    event_transport:
+      redis:
+        url: "redis+sentinel://:password@sentinel-1:26379,sentinel-2:26379/0?primary=name"
+        send_retry_timeout: 15
+```
+
+An event which was on its way when the primary died still raises an error, as it may have arrived. So does the first event
+or call of a process which starts during a failover, as it loads the schema first.
+
 !!! important "A failover can lose the latest events"
 
     Redis copies events to its replicas shortly after it has accepted them. If the primary dies in between, then the 
     latest events are lost, and events which were acknowledged in that moment may be handled a second time. So write
     [idempotent event handlers](../howto/write-idempotent-event-handlers.md).
+
+    The same is true for RPCs: a call can be lost, and then its caller gets a timeout. Or a worker has taken the call, but
+    the new primary does not know that yet, and the call is executed a second time.
 
 ## Redis RPC Transport configuration
 

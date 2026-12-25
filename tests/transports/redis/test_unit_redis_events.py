@@ -7,6 +7,7 @@ from itertools import chain
 from uuid import UUID
 
 import pytest
+import redis
 from redis.asyncio import Redis
 
 from lightbus.config import Config
@@ -47,6 +48,75 @@ async def test_send_event(redis_event_transport: RedisEventTransport, redis_clie
         b"version": b"1",
         b":field": b'"value"',
     }
+
+
+class FakeRedis:
+    """Fails while sending the first event, either to connect or with this answer"""
+
+    def __init__(self, *, connect_error=None, error=None, answer=None):
+        self.connection_pool = self
+        self.connect_error = connect_error
+        self.error = error
+        self.answers = [answer, b"1-0"]
+        self.attempts = 0
+
+    def pipeline(self, transaction):
+        return self
+
+    def xadd(self, *args, **kwargs):
+        pass
+
+    async def get_connection(self, command):
+        self.attempts += 1
+        if self.connect_error and self.attempts == 1:
+            raise self.connect_error
+
+    async def execute(self, raise_on_error):
+        if self.error and self.attempts == 1:
+            raise self.error
+        return [self.answers[self.attempts - 1]]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "failure,is_sent_again",
+    [
+        (dict(connect_error=ConnectionRefusedError()), True),
+        (dict(connect_error=redis.ConnectionError("No Sentinel gave the address")), True),
+        (dict(connect_error=asyncio.TimeoutError()), True),
+        (dict(connect_error=redis.AuthenticationError()), False),
+        (dict(answer=redis.ReadOnlyError()), True),
+        (dict(error=redis.BusyLoadingError()), True),
+        (dict(answer=redis.ResponseError("WRONGTYPE")), False),
+        # It may have arrived
+        (dict(error=redis.ConnectionError()), False),
+        (dict(error=redis.TimeoutError()), False),
+        (dict(error=ConnectionResetError()), False),
+    ],
+)
+async def test_send_event_again(redis_event_transport, monkeypatch, failure, is_sent_again):
+    """Only an event which has certainly not arrived is sent again, and only if we ask for it"""
+    message = EventMessage(api_name="my.api", event_name="my_event", kwargs={})
+    fake = FakeRedis(**failure)
+
+    async def connection_manager():
+        return fake
+
+    monkeypatch.setattr(redis_event_transport, "connection_manager", connection_manager)
+    [error] = failure.values()
+    with pytest.raises(type(error)):
+        await redis_event_transport.send_event(message, options={})
+    assert fake.attempts == 1
+
+    fake.attempts = 0
+    redis_event_transport.send_retry_timeout = 5
+    if is_sent_again:
+        await redis_event_transport.send_event(message, options={})
+        assert message.native_id == "1-0"
+    else:
+        with pytest.raises(type(error)):
+            await redis_event_transport.send_event(message, options={})
+    assert fake.attempts == (2 if is_sent_again else 1)
 
 
 @pytest.mark.asyncio
