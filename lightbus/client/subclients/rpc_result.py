@@ -16,6 +16,7 @@ from lightbus.exceptions import (
 from lightbus.log import L, Bold
 from lightbus.message import ResultMessage, RpcMessage
 from lightbus.transports.pool import TransportPool
+from lightbus.utilities.async_tools import wait_for
 from lightbus.utilities.worker_tasks import finish_before_stop, is_stopping
 from lightbus.utilities.casting import cast_to_signature
 from lightbus.utilities.deforming import deform_to_bus
@@ -141,11 +142,11 @@ class RpcResultClient(BaseSubClient):
 
         # TODO: Perhaps move return_path out of RpcMessage, as this feels a little gross
         rpc_message.return_path = await result_transport.get_return_path(rpc_message)
-        await asyncio.wait_for(
+        await wait_for(
             rpc_transport.call_rpc(rpc_message, options=options),
             timeout=None if timeout is None else max(timeout, TIME_TO_SEND),
         )
-        return await asyncio.wait_for(
+        return await wait_for(
             result_transport.receive_result(
                 rpc_message=rpc_message, return_path=rpc_message.return_path, options=options
             ),

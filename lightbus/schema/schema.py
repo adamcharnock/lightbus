@@ -27,6 +27,7 @@ from lightbus.schema.hints_to_schema import (
     make_event_parameter_schema,
 )
 from lightbus.transports.registry import SchemaTransportPoolType
+from lightbus.utilities.async_tools import wait_for
 from lightbus.utilities.io import make_file_safe_api_name
 from lightbus.api import Api, Event
 from lightbus.utilities.type_checks import is_optional
@@ -306,7 +307,7 @@ class Schema:
         # Others who need a schema in the meantime do not have to load it too
         self._loaded_at = time.monotonic()
         try:
-            await asyncio.wait_for(self.load_from_bus(), timeout=REFRESH_TIMEOUT)
+            await wait_for(self.load_from_bus(), timeout=REFRESH_TIMEOUT)
         except Exception as e:  # pylint: disable=broad-except
             logger.warning(f"Could not load the schemas again, will use the former ones: {e!r}")
         else:

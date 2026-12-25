@@ -15,6 +15,8 @@
   connected for five minutes, and no longer at its start. So a service which comes back after more than
   `consumer_ttl` now receives the events which it has missed, unless another worker has already cleaned
   up its consumer group
+* Bug: With Python before 3.12, a worker did not stop if it was told to in the very moment in which it
+  had loaded the schemas or received the result of an RPC
 
 ## 1.3.0
 
@@ -157,6 +159,8 @@
 * References in a JSON schema must be to the schema itself, or to a standard JSON schema
 * Bug: With Python 3.13 and later, a value for a parameter with the type hint `Decimal` arrived as a
   string
+* Known problem: With Python before 3.12, a worker may very rarely not stop when it is told to. It then
+  runs until it is killed, as after the grace period of Kubernetes. Version 1.4.0 repairs this
 
 ## 1.2.0
 

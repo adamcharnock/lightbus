@@ -16,6 +16,8 @@ import redis
 from redis.asyncio import ConnectionPool, Redis
 from redis.asyncio.connection import Connection, SSLConnection, UnixDomainSocketConnection
 
+from lightbus.utilities.async_tools import wait_for
+
 logger = logging.getLogger("lightbus.transports.redis")
 
 # In seconds. A worker asks Redis to wait for new events and calls for `MAX_BLOCK_TIME`, and then asks
@@ -291,7 +293,7 @@ class SentinelConnection(TCPConnection):
         """Sentinel may not have noticed yet that the primary has changed, or no longer answers"""
         role = None
         with suppress(asyncio.TimeoutError):
-            role = await asyncio.wait_for(self._log_in(), self.socket_connect_timeout)
+            role = await wait_for(self._log_in(), self.socket_connect_timeout)
         if role is None:
             raise redis.TimeoutError(f"The primary {self.host}:{self.port} does not answer")
         if role != b"master":
