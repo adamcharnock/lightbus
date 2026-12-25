@@ -1139,8 +1139,22 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#send_retry_timeout" class="md-nav__link">
+    send_retry_timeout
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#redis-sentinel" class="md-nav__link">
+    Redis Sentinel
+  </a>
   
 </li>
       
@@ -1552,8 +1566,22 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#send_retry_timeout" class="md-nav__link">
+    send_retry_timeout
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#redis-sentinel" class="md-nav__link">
+    Redis Sentinel
+  </a>
   
 </li>
       
@@ -1769,6 +1797,7 @@ configuration options.</p>
 <span class="w">        </span><span class="nt">stream_use</span><span class="p">:</span><span class="w"> </span><span class="s">"per_api"</span>
 <span class="w">        </span><span class="nt">consumption_restart_delay</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">5</span>
 <span class="w">        </span><span class="nt">consumer_ttl</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">2592000</span>
+<span class="w">        </span><span class="nt">send_retry_timeout</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0</span>
 
 <span class="w">    </span><span class="nt">rpc_transport</span><span class="p">:</span>
 <span class="w">      </span><span class="nt">redis</span><span class="p">:</span>
@@ -1810,6 +1839,12 @@ redis://:password@host:port/db_number
 </code></pre></div>
 
 <p>Use <code>rediss://</code> for an encrypted connection. A user name in the URL is ignored.</p>
+<p>If <a href="https://redis.io/docs/latest/operate/oss_and_stack/management/sentinel/">Redis Sentinel</a> watches over your servers,
+then give the addresses of the Sentinels, and the name which they use for the primary:</p>
+<div class="codehilite"><pre><span></span><code>redis+sentinel://:password@sentinel-1:26379,sentinel-2:26379,sentinel-3:26379/db_number?primary=name
+</code></pre></div>
+
+<p>See <a href="#redis-sentinel">Redis Sentinel</a> below.</p>
 <h3 id="connection_parameters"><code>connection_parameters</code><a class="headerlink" href="#connection_parameters" title="Permanent link">&para;</a></h3>
 <p><em>Type: <code>dict</code></em></p>
 <p>Further options for the connection to Redis:</p>
@@ -1889,6 +1924,54 @@ Lightbus logs a warning at each attempt.</p>
 <h3 id="consumer_ttl"><code>consumer_ttl</code><a class="headerlink" href="#consumer_ttl" title="Permanent link">&para;</a></h3>
 <p><em>Type: <code>int</code>, default: <code>2_592_000</code>, seconds</em> </p>
 <p>How long to wait before cleaning up inactive consumers. Default is 30 days.</p>
+<h3 id="send_retry_timeout"><code>send_retry_timeout</code><a class="headerlink" href="#send_retry_timeout" title="Permanent link">&para;</a></h3>
+<p><em>Type: <code>float</code>, default: <code>0</code>, seconds</em> </p>
+<p>For how long to try again if an event could not be sent. By default, <code>fire()</code> and <code>fire_async()</code> raise the error at once.</p>
+<p>Lightbus only tries again if the event has certainly not arrived: there was no connection to Redis, or Redis refused 
+the event because it is a replica or still loads its data. If the connection is lost before the answer comes, the event 
+may have arrived. Then the error is raised as always, as listeners could otherwise get the event twice.</p>
+<p>The caller waits for as long. So 15 seconds suit workers and scheduled jobs, but a web process which waits for that long 
+may fail its health check. There, use less than the health check allows.</p>
+<p><code>fire()</code> also never takes longer than the <code>event_fire_timeout</code> of the <a href="../configuration/#api-config">API config</a>, so raise that too. <code>fire_async()</code> has 
+no limit of its own: if Redis stops answering but its connections stay open, it waits until Redis is back. This option does 
+not change that, as the event may have arrived. If you need a limit, use <code>asyncio.wait_for()</code>.</p>
+<h2 id="redis-sentinel">Redis Sentinel<a class="headerlink" href="#redis-sentinel" title="Permanent link">&para;</a></h2>
+<p>With a <code>redis+sentinel://</code> URL, Lightbus asks a Sentinel for the address of the primary each time it opens a connection. 
+So it finds the new primary after a failover. This works for all of the Redis transports. The same applies to Valkey.</p>
+<ul>
+<li>List all of your Sentinels, or use a name which leads to all of them. If one does not answer within a second,
+  Lightbus asks the next one</li>
+<li>The password in the URL is for Redis. It is not sent to the Sentinels, which must answer 
+  <code>SENTINEL GET-MASTER-ADDR-BY-NAME</code> without a password</li>
+<li>Lightbus must be able to reach the primary at the address which the Sentinels give</li>
+<li>Lightbus only uses the primary, and never reads from a replica. It makes sure with the command <code>ROLE</code>, so your access
+  rules must allow it</li>
+<li><code>timeout</code> is 5 seconds by default. Here it also limits how long Redis may take for its first answer</li>
+<li>For IPv6, use names. A list of addresses such as <code>[::1]:26379</code> is not supported</li>
+<li>Encrypted connections are not supported together with Sentinel</li>
+</ul>
+<p>During a failover, a worker logs warnings and tries again until there is a new primary. Firing an event or calling an RPC 
+raises an error in the meantime. The first attempt after the failover may also fail.</p>
+<p>To fire events during a failover without an error, let Lightbus try again for longer than a failover takes. 
+That is the <code>down-after-milliseconds</code> of your Sentinels and a few seconds more. For example, for workers and scheduled jobs:</p>
+<div class="highlight"><pre><span></span><code><span class="nt">apis</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">default</span><span class="p">:</span>
+<span class="w">    </span><span class="nt">event_fire_timeout</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">20</span>
+<span class="w">    </span><span class="nt">event_transport</span><span class="p">:</span>
+<span class="w">      </span><span class="nt">redis</span><span class="p">:</span>
+<span class="w">        </span><span class="nt">url</span><span class="p">:</span><span class="w"> </span><span class="s">"redis+sentinel://:password@sentinel-1:26379,sentinel-2:26379/0?primary=name"</span>
+<span class="w">        </span><span class="nt">send_retry_timeout</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">15</span>
+</code></pre></div>
+<p>An event which was on its way when the primary died still raises an error, as it may have arrived. So does the first event
+or call of a process which starts during a failover, as it loads the schema first.</p>
+<div class="admonition important">
+<p class="admonition-title">A failover can lose the latest events</p>
+<p>Redis copies events to its replicas shortly after it has accepted them. If the primary dies in between, then the 
+latest events are lost, and events which were acknowledged in that moment may be handled a second time. So write
+<a href="../../howto/write-idempotent-event-handlers/">idempotent event handlers</a>.</p>
+<p>The same is true for RPCs: a call can be lost, and then its caller gets a timeout. Or a worker has taken the call, but
+the new primary does not know that yet, and the call is executed a second time.</p>
+</div>
 <h2 id="redis-rpc-transport-configuration">Redis RPC Transport configuration<a class="headerlink" href="#redis-rpc-transport-configuration" title="Permanent link">&para;</a></h2>
 <h3 id="url_1"><code>url</code><a class="headerlink" href="#url_1" title="Permanent link">&para;</a></h3>
 <p><em>Type: <code>str</code>, default: <code>redis://127.0.0.1:6379/0</code></em></p>
