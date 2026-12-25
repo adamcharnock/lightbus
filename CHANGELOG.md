@@ -141,6 +141,8 @@
 * References in a JSON schema must be to the schema itself, or to a standard JSON schema
 * Bug: With Python 3.13 and later, a value for a parameter with the type hint `Decimal` arrived as a
   string
+* Known problem: With Python before 3.12, a worker may very rarely not stop when it is told to. It then
+  runs until it is killed, as after the grace period of Kubernetes. Version 1.4.0 repairs this
 
 ## 1.2.0
 
