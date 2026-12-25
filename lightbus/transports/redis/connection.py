@@ -426,7 +426,9 @@ def parse_redis_url(url: str) -> Tuple[Address, dict]:
 
     The user name in a URL is ignored. Anything without a scheme is the path of a unix socket.
     """
-    if dict(parse_qsl(urlparse(url).query)).get("ssl", "true") not in ("true", "false"):
+    # Not with urlparse() here, as its errors can hold the password
+    query = url.partition("#")[0].partition("?")[2]
+    if dict(parse_qsl(query)).get("ssl", "true") not in ("true", "false"):
         raise ValueError("The option 'ssl' of a Redis URL must be true or false")
     try:
         return _parse_redis_url(url)

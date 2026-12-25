@@ -168,13 +168,14 @@ def test_sentinel_url(url, addresses, options):
         "redis+sentinel://:hidden-word@one:26379/0",
         "redis+sentinel://:hidden-word@one:26379/0?primary=",
         "redis+sentinel://:hidden-word@one:port/0?primary=main",
+        "redis://:hidden-word\u2100@one:6379/0",
         "redis+sentinel://:hidden-word@one,,two/0?primary=main",
         "redis+sentinel://:hidden-word@/0?primary=main",
         "rediss+sentinel://:hidden-word@one:26379/0?primary=main",
         "redis+sentinel://:hidden-word@one:26379/0?primary=main&ssl=true",
     ],
 )
-def test_invalid_sentinel_url(url):
+def test_password_is_not_in_the_error_about_the_url(url):
     with pytest.raises(ValueError) as e:
         create_redis_client(url)
     assert "hidden-word" not in str(e.value)
