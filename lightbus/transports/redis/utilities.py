@@ -11,6 +11,7 @@ from redis.asyncio import ConnectionPool, Redis
 from lightbus.transports.base import EventMessage
 from lightbus.exceptions import LightbusException, TransportIsClosed
 from lightbus.transports.redis.connection import (
+    NoReplicasError,
     RedisForWorker,
     create_redis_client,
     use_redis_pool,
@@ -210,11 +211,10 @@ def is_temporary(error: Exception) -> bool:
         # Redis 7.0 also ends them if the stream was deleted. Other versions say NOGROUP then.
         # That is not temporary: a new group would miss the events which were sent in between.
         # With `min-replicas-to-write`, Redis refuses to write while it misses its replicas.
-        # For a pipeline, redis-py puts the command in front of the message.
-        message = str(error).rpartition(" of pipeline caused error: ")[2].lstrip("('")
         return (
-            isinstance(error, (redis.ReadOnlyError, redis.exceptions.MasterDownError))
-            or message.startswith("NOREPLICAS")
+            isinstance(
+                error, (redis.ReadOnlyError, redis.exceptions.MasterDownError, NoReplicasError)
+            )
             or (str(error).startswith("UNBLOCKED") and "key no longer exists" not in str(error))
         )
     return isinstance(

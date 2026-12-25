@@ -48,7 +48,8 @@ def test_commands_run_clean_shutdown(run_lightbus_command, make_test_bus_module)
 
 
 def test_commands_shell(run_lightbus_command):
-    run_lightbus_command("shell")
+    # It ends by itself, as there is no input
+    run_lightbus_command("shell").wait(timeout=30)
 
 
 def test_commands_dump_schema(run_lightbus_command, tmp_path):

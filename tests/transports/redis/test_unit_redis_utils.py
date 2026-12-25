@@ -7,6 +7,7 @@ import pytest
 
 from lightbus.transports.redis.connection import (
     KEEPALIVE_OPTIONS,
+    NoReplicasError,
     SentinelConnection,
     Sentinels,
     TCPConnection,
@@ -87,26 +88,7 @@ def test_datetime_to_redis_steam_id():
         (redis.TimeoutError(), True),
         (redis.BusyLoadingError(), True),
         (redis.ReadOnlyError(), True),
-        (redis.ResponseError("NOREPLICAS Not enough good replicas to write."), True),
-        (
-            redis.ResponseError(
-                "Command # 1 (XACK s g 1-0) of pipeline caused error: NOREPLICAS Not enough"
-            ),
-            True,
-        ),
-        (
-            # The parentheses are from redis-py 4.6
-            redis.ResponseError(
-                "Command # 1 (XACK s g 1-0) of pipeline caused error: ('NOREPLICAS Not enough',)"
-            ),
-            True,
-        ),
-        (
-            redis.ResponseError(
-                "Command # 1 (SET a NOREPLICAS) of pipeline caused error: WRONGTYPE Operation"
-            ),
-            False,
-        ),
+        (NoReplicasError(), True),
         (redis.ResponseError("UNBLOCKED force unblock from blocking operation"), True),
         (redis.ResponseError("UNBLOCKED the stream key no longer exists"), False),
         (ConnectionRefusedError(), True),

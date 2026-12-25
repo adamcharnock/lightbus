@@ -273,7 +273,7 @@ def test_primary_and_its_sentinel_are_cut_off(service, group, tmp_path):
         former.client.client_kill_filter(_type="normal")
         wait_until_listening(group.primary)
         service.release("cut off")
-        assert client.result() == ["ResponseError", "ok"]
+        assert client.result() == ["NoReplicasError", "ok"]
         wait_for(lambda: order_ids(service.records("handled")) == [1, 3])
         assert worker.is_running()
     finally:

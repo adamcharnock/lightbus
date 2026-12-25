@@ -603,7 +603,13 @@ def run_lightbus_command(make_test_bus_module, redis_config_file, tmp_path):
 
         logger.debug(f"Running: {' '.join(full_args)}. Environment: {env}")
 
-        p = subprocess.Popen(full_args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env)
+        p = subprocess.Popen(
+            full_args,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            env=env,
+        )
         processes.append((cmd, full_args, env, p))
 
         # Let it startup

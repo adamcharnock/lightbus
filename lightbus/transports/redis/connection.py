@@ -208,6 +208,10 @@ class RedisConnectionPool(ConnectionPool):
                 self._free.release()
 
 
+class NoReplicasError(redis.ResponseError):
+    """Redis refused to write, because of its setting `min-replicas-to-write`"""
+
+
 class ConnectionMixin:
     # Has Redis refused to write?
     is_read_only = False
@@ -245,10 +249,15 @@ class ConnectionMixin:
     async def read_response(self, *args, **kwargs):
         try:
             return await super().read_response(*args, **kwargs)
+        except redis.ReadOnlyError:
+            self.is_read_only = True
+            raise
         except redis.ResponseError as e:
-            # Without its replicas, it may be a primary which was cut off and has been replaced
-            if isinstance(e, redis.ReadOnlyError) or str(e).startswith("NOREPLICAS"):
+            if str(e).startswith("NOREPLICAS"):
+                # It may be a primary which was cut off, and has been replaced
                 self.is_read_only = True
+                # A pipeline of redis-py 6 loses the message, but keeps the type
+                raise NoReplicasError(*e.args) from None
             raise
 
 
