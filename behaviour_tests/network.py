@@ -6,7 +6,7 @@ The settings are read again for each new connection. They are the port of Redis,
 second get through in each direction, and a command: the first connection which sends it goes silent.
 
 On SIGUSR1, all present connections go silent: they stay open, but nothing gets through any more.
-On SIGUSR2, the next RPC call gets through to Redis, but in place of the answer its connection closes.
+On SIGUSR2, the next RPC call or event gets through to Redis, but in place of the answer its connection closes.
 """
 
 import asyncio
@@ -32,7 +32,7 @@ async def pass_on(reader, writer, my_generation, is_from_client, state, settings
                 if silent_at not in commands_seen:
                     commands_seen.add(silent_at)
                     my_generation = None
-            if is_from_client and lose_next_answer and b"RPUSH" in data:
+            if is_from_client and lose_next_answer and (b"RPUSH" in data or b"XADD" in data):
                 lose_next_answer = False
                 state["lose_answer"] = True
             elif not is_from_client and state.get("lose_answer"):

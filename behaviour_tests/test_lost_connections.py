@@ -18,6 +18,12 @@ def worker(service, wait_until_listening):
     return worker
 
 
+def config_with_retries(service, timeout=15):
+    config = service.config(send_retry_timeout=timeout)
+    config["apis"]["default"]["event_fire_timeout"] = timeout + 5
+    return config
+
+
 def assert_works(service, wait_until_listening):
     wait_until_listening(events=1, rpcs=1)
     service.run_client("result = bus.my.shop.add(a=1, b=2)\n" + fire(1))
@@ -277,6 +283,8 @@ def test_client_after_dropped_connections(service, redis_server, worker, wait_un
         result = [attempt(bus.my.shop.order_placed.fire, order_id=1), attempt(bus.my.shop.add, a=1, b=2)]
         """)
     service.wait_for_records("called")
+    # Without this, the worker may be between two commands, and then it does not notice
+    wait_until_listening(events=1, rpcs=1)
     redis_server.drop_connections()
     wait_for(lambda: "connection lost while consuming RPCs" in worker.output)
     wait_until_listening(events=1, rpcs=1)
@@ -570,15 +578,62 @@ def test_failover_during_handling(service, network, redis_server, replica, wait_
 
 
 @pytest.mark.fixed_after_1_3_0a6
-def test_failover_in_a_client(service, network, redis_server, replica):
-    client = service.start_client("""
+@pytest.mark.parametrize("with_retries", [False, True])
+def test_failover_in_a_client(service, network, redis_server, replica, with_retries):
+    client = service.start_client(
+        """
         bus.my.shop.order_placed.fire(order_id=1)
         record("fired")
         wait_until_released("failover")
         result = [attempt(bus.my.shop.order_placed.fire, order_id=i) for i in (2, 3)]
-        """)
+        """,
+        config=config_with_retries(service) if with_retries else None,
+    )
     service.wait_for_records("fired")
     fail_over(network, redis_server, replica)
     service.release("failover")
-    assert client.result() == ["ReadOnlyError", "ok"]
-    assert replica.client.xlen(STREAM) >= 2
+    assert client.result() == ["ok" if with_retries else "ReadOnlyError", "ok"]
+    assert replica.client.xlen(STREAM) == (3 if with_retries else 2)
+
+
+FIRE_WHILE_DOWN = """
+bus.my.shop.order_placed.fire(order_id=1)
+record("fired")
+wait_until_released("down")
+started_at = time.monotonic()
+result = attempt(bus.my.shop.order_placed.fire, order_id=2), time.monotonic() - started_at
+"""
+
+
+@pytest.mark.fixed_after_1_3_0a6
+def test_event_is_sent_once_redis_is_back(service, redis_server, redis_client):
+    client = service.start_client(FIRE_WHILE_DOWN, config=config_with_retries(service))
+    service.wait_for_records("fired")
+    redis_server.stop()
+    service.release("down")
+    wait_for(lambda: "Will try again for up to 15 seconds" in client.output)
+    redis_server.start()
+    assert client.result()[0] == "ok"
+    assert [f[b":order_id"] for _, f in redis_client.xrange(STREAM)][-1] == b"2"
+
+
+@pytest.mark.fixed_after_1_3_0a6
+def test_sending_an_event_is_given_up(service, redis_server):
+    client = service.start_client(FIRE_WHILE_DOWN, config=config_with_retries(service, timeout=2))
+    service.wait_for_records("fired")
+    redis_server.stop()
+    service.release("down")
+    result, seconds = client.result()
+    assert result == "ConnectionRefusedError"
+    assert 2 <= seconds < 4
+
+
+@pytest.mark.fixed_after_1_3_0a6
+def test_event_which_may_have_arrived_is_not_sent_again(service, network, redis_client):
+    client = service.start_client(FIRE_WHILE_DOWN, config=config_with_retries(service))
+    service.wait_for_records("fired")
+    network.lose_answer_to_next_call()
+    time.sleep(0.2)
+    service.release("down")
+    assert client.result()[0] == "ConnectionError"
+    assert redis_client.xlen(STREAM) == 2

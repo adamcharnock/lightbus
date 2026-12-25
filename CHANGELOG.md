@@ -1,5 +1,13 @@
 # Lightbus Changelog
 
+## 1.4.0
+
+* Enhancement: Support for Redis Sentinel. Use a URL such as
+  `redis+sentinel://:password@sentinel-1:26379,sentinel-2:26379/0?primary=name`, and Lightbus finds the
+  new primary after a failover
+* Enhancement: The Redis event transport has the new option `send_retry_timeout`. With it, firing an
+  event tries again for a while if the event has certainly not arrived, as during a failover
+
 ## 1.3.0
 
 * Enhancement: Python 3.10 to 3.14 now supported

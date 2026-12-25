@@ -112,6 +112,10 @@
                             ],
                             "default": null
                           },
+                          "send_retry_timeout": {
+                            "default": 0,
+                            "type": "number"
+                          },
                           "serializer": {
                             "default": "lightbus.serializers.ByFieldMessageSerializer",
                             "type": "string"

@@ -2,12 +2,16 @@ import asyncio
 import logging
 import os
 import re
+from contextlib import nullcontext
 from datetime import datetime, timezone
 from itertools import chain
 from uuid import UUID
 
 import pytest
+import redis
 from redis.asyncio import Redis
+from redis.asyncio.retry import Retry
+from redis.backoff import NoBackoff
 
 from lightbus.config import Config
 from lightbus.message import EventMessage
@@ -16,6 +20,7 @@ from lightbus.serializers import (
     BlobMessageSerializer,
     BlobMessageDeserializer,
 )
+from lightbus.transports.redis.connection import PROTOCOL
 from lightbus.transports.redis.event import StreamUse
 from lightbus.transports.redis.utilities import RedisEventMessage
 from lightbus import RedisEventTransport
@@ -47,6 +52,115 @@ async def test_send_event(redis_event_transport: RedisEventTransport, redis_clie
         b"version": b"1",
         b":field": b'"value"',
     }
+
+
+class FakeRedis:
+    """A server which gives these answers to XADD, one after the other. None closes the connection."""
+
+    def __init__(self, *answers):
+        self.answers = list(answers)
+        self.received = 0
+
+    async def __aenter__(self):
+        self.server = await asyncio.start_server(self.serve, "127.0.0.1", 0)
+        self.port = self.server.sockets[0].getsockname()[1]
+        return self
+
+    async def __aexit__(self, *_):
+        self.server.close()
+
+    async def serve(self, reader, writer):
+        while line := await reader.readline():
+            words = []
+            for _ in range(int(line[1:])):
+                size = int((await reader.readline())[1:])
+                words.append((await reader.readexactly(size + 2))[:-2])
+            answer = b"+OK"
+            if words[0] == b"XADD":
+                self.received += 1
+                answer = self.answers.pop(0)
+                if answer is None:
+                    break
+            writer.write(answer + b"\r\n")
+        writer.close()
+
+
+REFUSED = b"-READONLY You can't write against a read only replica."
+LOADING = b"-LOADING Redis is loading the dataset in memory"
+ACCEPTED = b"+1-0"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("client", ["ours", "of the user"])
+@pytest.mark.parametrize(
+    "answers,send_retry_timeout,error,received",
+    [
+        ([REFUSED, ACCEPTED], 0, redis.ReadOnlyError, 1),
+        ([REFUSED, ACCEPTED], 5, None, 2),
+        ([LOADING, REFUSED, ACCEPTED], 5, None, 3),
+        # It may have arrived
+        ([None, ACCEPTED], 5, redis.ConnectionError, 1),
+        ([REFUSED, None, ACCEPTED], 5, redis.ConnectionError, 2),
+        # Trying again does not help
+        ([b"-WRONGTYPE", ACCEPTED], 5, redis.ResponseError, 1),
+    ],
+)
+async def test_send_event_again(client, answers, send_retry_timeout, error, received):
+    """Only an event which has certainly not arrived is sent again, and only if we ask for it"""
+    async with FakeRedis(*answers) as fake:
+        address = dict(url=f"redis://127.0.0.1:{fake.port}/0")
+        if client == "of the user" and send_retry_timeout:
+            # This one sends commands again by itself, also those which may have arrived
+            retry = dict(retry=Retry(NoBackoff(), 3), retry_on_error=[redis.ConnectionError])
+            pool = Redis(host="127.0.0.1", port=fake.port, **retry, **PROTOCOL)
+            address = dict(redis_pool=pool)
+        transport = RedisEventTransport(
+            service_name="s", consumer_name="c", send_retry_timeout=send_retry_timeout, **address
+        )
+        message = EventMessage(api_name="my.api", event_name="my_event", kwargs={})
+        with pytest.raises(error) if error else nullcontext():
+            await transport.send_event(message, options={})
+            assert message.native_id == "1-0"
+        assert fake.received == received
+        await transport.close()
+
+
+@pytest.mark.asyncio
+async def test_send_event_with_retries_of_the_user():
+    """Without send_retry_timeout, the client of the user does what it always did"""
+    async with FakeRedis(REFUSED, ACCEPTED) as fake:
+        pool = Redis(
+            host="127.0.0.1",
+            port=fake.port,
+            retry=Retry(NoBackoff(), 1),
+            retry_on_error=[redis.ReadOnlyError],
+            **PROTOCOL,
+        )
+        transport = RedisEventTransport(service_name="s", consumer_name="c", redis_pool=pool)
+        message = EventMessage(api_name="my.api", event_name="my_event", kwargs={})
+        await transport.send_event(message, options={})
+        assert fake.received == 2
+        await transport.close()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("send_retry_timeout", [0, 5])
+async def test_send_event_limits_the_stream(redis_server_url, redis_client, send_retry_timeout):
+    transport = RedisEventTransport(
+        service_name="s",
+        consumer_name="c",
+        url=redis_server_url,
+        max_stream_length=100,
+        send_retry_timeout=send_retry_timeout,
+    )
+    for _ in range(350):
+        message = EventMessage(api_name="my.api", event_name="my_event", kwargs={"field": "é"})
+        await transport.send_event(message, options={})
+    assert 100 <= await redis_client.xlen("my.api.*:stream") < 300
+    [(native_id, fields)] = await redis_client.xrevrange("my.api.*:stream", count=1)
+    assert native_id.decode() == message.native_id
+    assert fields[b":field"] == b'"\\u00e9"'
+    await transport.close()
 
 
 @pytest.mark.asyncio
