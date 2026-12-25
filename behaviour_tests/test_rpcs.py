@@ -53,7 +53,9 @@ def test_stored_call(service, redis_client):
         "from lightbus.schema.schema import api_to_schema\n"
         "bus.client.schema.local_schemas['my.shop'] = api_to_schema(ShopApi())\n"
         + CALL.format(call="bus.my.shop.add(a=1, b=2)"),
-        config=with_timeouts(service, api=1, transport=30),
+        # A blocking call has a second limit, 1.5 times as long. On a slow machine, less than this
+        # leaves too little time in between, and then the error is another one.
+        config=with_timeouts(service, api=3, transport=30),
     )
     assert name == "LightbusTimeout"
     assert message.startswith("Timeout when calling RPC my.shop.add after waiting for")

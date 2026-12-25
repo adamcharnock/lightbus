@@ -283,6 +283,8 @@ def test_client_after_dropped_connections(service, redis_server, worker, wait_un
         result = [attempt(bus.my.shop.order_placed.fire, order_id=1), attempt(bus.my.shop.add, a=1, b=2)]
         """)
     service.wait_for_records("called")
+    # Without this, the worker may be between two commands, and then it does not notice
+    wait_until_listening(events=1, rpcs=1)
     redis_server.drop_connections()
     wait_for(lambda: "connection lost while consuming RPCs" in worker.output)
     wait_until_listening(events=1, rpcs=1)

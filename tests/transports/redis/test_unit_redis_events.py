@@ -20,6 +20,7 @@ from lightbus.serializers import (
     BlobMessageSerializer,
     BlobMessageDeserializer,
 )
+from lightbus.transports.redis.connection import PROTOCOL
 from lightbus.transports.redis.event import StreamUse
 from lightbus.transports.redis.utilities import RedisEventMessage
 from lightbus import RedisEventTransport
@@ -74,7 +75,7 @@ class FakeRedis:
             for _ in range(int(line[1:])):
                 size = int((await reader.readline())[1:])
                 words.append((await reader.readexactly(size + 2))[:-2])
-            answer = b"-ERR unknown command" if words[0] == b"HELLO" else b"+OK"
+            answer = b"+OK"
             if words[0] == b"XADD":
                 self.received += 1
                 answer = self.answers.pop(0)
@@ -111,7 +112,8 @@ async def test_send_event_again(client, answers, send_retry_timeout, error, rece
         if client == "of the user" and send_retry_timeout:
             # This one sends commands again by itself, also those which may have arrived
             retry = dict(retry=Retry(NoBackoff(), 3), retry_on_error=[redis.ConnectionError])
-            address = dict(redis_pool=Redis(host="127.0.0.1", port=fake.port, **retry))
+            pool = Redis(host="127.0.0.1", port=fake.port, **retry, **PROTOCOL)
+            address = dict(redis_pool=pool)
         transport = RedisEventTransport(
             service_name="s", consumer_name="c", send_retry_timeout=send_retry_timeout, **address
         )
@@ -132,6 +134,7 @@ async def test_send_event_with_retries_of_the_user():
             port=fake.port,
             retry=Retry(NoBackoff(), 1),
             retry_on_error=[redis.ReadOnlyError],
+            **PROTOCOL,
         )
         transport = RedisEventTransport(service_name="s", consumer_name="c", redis_pool=pool)
         message = EventMessage(api_name="my.api", event_name="my_event", kwargs={})
