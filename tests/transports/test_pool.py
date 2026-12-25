@@ -4,6 +4,7 @@ import os
 from asyncio import Future
 from concurrent.futures.thread import ThreadPoolExecutor
 from functools import partial
+import threading
 from threading import Thread
 from unittest.mock import MagicMock
 
@@ -250,6 +251,13 @@ async def test_closes_transports_which_nobody_uses(mocker, dummy_pool: Transport
     assert dummy_pool.free == 1
 
 
+def wait_for_closing_threads():
+    """Connections and loops of ended threads are closed in a thread of their own"""
+    for thread in threading.enumerate():
+        if thread.name == "lightbus_close_transports":
+            thread.join(timeout=5)
+
+
 def test_forgets_ended_threads(redis_pool: TransportPool):
     def fire():
         message = EventMessage(api_name="api", event_name="event")
@@ -261,6 +269,7 @@ def test_forgets_ended_threads(redis_pool: TransportPool):
         thread.join()
     fire()
     assert redis_pool.total == 1
+    wait_for_closing_threads()
 
 
 @pytest.mark.asyncio
@@ -277,7 +286,35 @@ async def test_closes_connections_of_ended_threads(
         thread.join()
 
     await redis_pool.close()
-    await asyncio.sleep(0.2)
+    await asyncio.to_thread(wait_for_closing_threads)
+    assert await get_total_redis_connections() == 1
+
+
+@pytest.mark.asyncio
+async def test_closes_loops_of_ended_threads(
+    redis_pool: TransportPool, get_total_redis_connections
+):
+    """Also if several pools were used in the same thread, as a bus does"""
+    pools = [redis_pool] + [
+        TransportPool(redis_pool.transport_class, redis_pool.transport_config, redis_pool.config)
+        for _ in range(3)
+    ]
+    loops = []
+
+    def fire():
+        for pool in pools:
+            message = EventMessage(api_name="api", event_name="event")
+            block(pool.send_event(message, options={}), timeout=5)
+        loops.append(asyncio.get_event_loop())
+
+    for _ in range(10):
+        thread = Thread(target=fire)
+        thread.start()
+        thread.join()
+
+    await redis_pool.close()
+    await asyncio.to_thread(wait_for_closing_threads)
+    assert [loop for loop in loops if not loop.is_closed()] == []
     assert await get_total_redis_connections() == 1
 
 
