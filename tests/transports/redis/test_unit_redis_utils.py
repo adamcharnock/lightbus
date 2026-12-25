@@ -5,7 +5,16 @@ from datetime import datetime, timezone
 
 import pytest
 
-from lightbus.transports.redis.connection import parse_redis_url, wait_for_answer
+from lightbus.transports.redis.connection import (
+    KEEPALIVE_OPTIONS,
+    Sentinels,
+    TCPConnection,
+    TLSConnection,
+    UnixSocketConnection,
+    create_redis_client,
+    parse_redis_url,
+    wait_for_answer,
+)
 import redis
 
 from lightbus.transports.redis.utilities import (
@@ -132,6 +141,98 @@ def test_url_with_invalid_ssl(ssl):
     """The connection must not silently do without encryption"""
     with pytest.raises(ValueError):
         parse_redis_url(f"redis://localhost/0?ssl={ssl}")
+
+
+@pytest.mark.parametrize(
+    "url,addresses,options",
+    [
+        ("redis+sentinel://one?primary=main", [("one", 26379)], {}),
+        (
+            "redis+sentinel://:word@one,two:5000/3?primary=main&timeout=1.5",
+            [("one", 26379), ("two", 5000)],
+            {"db": 3, "password": "word", "timeout": 1.5},
+        ),
+    ],
+)
+def test_sentinel_url(url, addresses, options):
+    sentinels, actual_options = parse_redis_url(url)
+    assert (sentinels.addresses, sentinels.primary) == (addresses, "main")
+    assert actual_options == options
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "redis+sentinel://:hidden-word@one:26379/0",
+        "redis+sentinel://:hidden-word@one:26379/0?primary=",
+        "redis+sentinel://:hidden-word@one:port/0?primary=main",
+        "rediss+sentinel://:hidden-word@one:26379/0?primary=main",
+        "redis+sentinel://:hidden-word@one:26379/0?primary=main&ssl=true",
+    ],
+)
+def test_invalid_sentinel_url(url):
+    with pytest.raises(ValueError) as e:
+        create_redis_client(url)
+    assert "hidden-word" not in str(e.value)
+
+
+TCP = dict(socket_keepalive=True, socket_keepalive_options=KEEPALIVE_OPTIONS)
+
+
+@pytest.mark.parametrize(
+    "url,connection_class,expected",
+    [
+        ("redis://one", TCPConnection, dict(host="one", port=6379, **TCP)),
+        ("redis://one:1/3?timeout=2", TCPConnection, dict(host="one", port=1, db=3, **TCP)),
+        ("redis://:word@one", TCPConnection, dict(host="one", port=6379, password="word", **TCP)),
+        ("rediss://one", TLSConnection, dict(host="one", port=6379, ssl=None, **TCP)),
+        ("unix:///one?db=3", UnixSocketConnection, dict(path="/one", db=3)),
+        ("/one", UnixSocketConnection, dict(path="/one")),
+    ],
+)
+def test_connection_without_sentinel(url, connection_class, expected):
+    pool = create_redis_client(url).connection_pool
+    assert pool.connection_class is connection_class
+    timeout = 2 if "timeout" in url else None
+    expected = {**dict(db=0, password=None, socket_connect_timeout=timeout), **expected}
+    ours = {*expected, "host", "port", "path", "ssl", "sentinels", "socket_timeout"}
+    actual = {k: v for k, v in pool.connection_kwargs.items() if k in ours}
+    assert actual == {"socket_timeout": None, **expected}
+
+
+@pytest.mark.asyncio
+async def test_name_which_leads_to_several_sentinels(monkeypatch):
+    """Each one is asked. The name is looked up again each time, as the addresses can change."""
+    names = {"many": ["10.0.0.1", "10.0.0.2"], "one": ["10.0.0.3"]}
+    asked = []
+
+    async def getaddrinfo(host, port, **_):
+        if host not in names:
+            raise socket.gaierror(-2, "Name or service not known")
+        return [(None, None, None, "", (ip, port)) for ip in names[host]]
+
+    async def ask(host, port):
+        asked.append(host)
+        if host == "10.0.0.1":
+            raise ConnectionRefusedError()
+        return None if host == "10.0.0.3" else [b"primary.example", b"6379"]
+
+    monkeypatch.setattr(asyncio.get_running_loop(), "getaddrinfo", getaddrinfo)
+    sentinels = Sentinels([("gone", 1), ("one", 1), ("many", 1)], primary="main")
+    monkeypatch.setattr(sentinels, "_ask", ask)
+    assert await sentinels.find_primary() == ("primary.example", 6379)
+    assert asked == ["10.0.0.3", "10.0.0.1", "10.0.0.2"]
+
+    asked.clear()
+    names["many"] = ["10.0.0.4"]
+    assert await sentinels.find_primary() == ("primary.example", 6379)
+    assert asked == ["10.0.0.4"], "The name which worked must come first"
+
+    del names["many"]
+    with pytest.raises(redis.ConnectionError) as e:
+        await sentinels.find_primary()
+    assert "10.0.0.3:1 does not know this name" in str(e.value)
+    assert "gone was not found" in str(e.value)
 
 
 @pytest.mark.asyncio

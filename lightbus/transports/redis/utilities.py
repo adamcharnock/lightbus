@@ -149,7 +149,8 @@ class RedisTransportMixin:
 
             parameters = pool.connection_kwargs
             self.connection_parameters = dict(
-                address=parameters.get("path")
+                address=parameters.get("sentinels")
+                or parameters.get("path")
                 or (parameters.get("host", "localhost"), parameters.get("port", 6379)),
                 db=parameters.get("db"),
                 password=parameters.get("password"),
@@ -189,6 +190,9 @@ class RedisTransportMixin:
     def __str__(self):
         if self._redis_pool:
             parameters = self._redis_pool.connection_pool.connection_kwargs
+            if parameters.get("sentinels"):
+                sentinels = parameters["sentinels"]
+                return f"{sentinels}/{parameters.get('db') or 0}?primary={sentinels.primary}"
             host, port = parameters.get("host", "localhost"), parameters.get("port", 6379)
             address = parameters.get("path") or f"{host}:{port}"
             return f"redis://{address}/{parameters.get('db') or 0}"

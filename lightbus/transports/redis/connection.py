@@ -26,6 +26,11 @@ RESPONSE_TIMEOUT = 7
 LOWEST_BYTES_PER_SECOND = 100_000
 # Time to read an answer which arrived while this process stood still
 TIME_TO_READ = 1
+# How long one Sentinel may take to connect, and to answer, before the next one is asked
+SENTINEL_TIMEOUT = 1
+# With Sentinel, the default limit for connecting to Redis. Until the failover is done, Sentinel
+# gives the address of a primary which may be gone, and may never answer.
+PRIMARY_CONNECT_TIMEOUT = 5
 
 # With these, the operating system notices a dead connection. The times are in seconds, except for
 # the last one, which limits in milliseconds how long sent data may remain unconfirmed.
@@ -40,13 +45,79 @@ KEEPALIVE_OPTIONS = {
     if hasattr(socket, name)
 }
 
+# Later versions of redis-py may prefer version 3 of the protocol. Older ones only know 2.
+PROTOCOL = {"protocol": 2} if redis.VERSION[0] >= 5 else {}
+
 # The connections which are used within wait_for_answer()
 _connections_in_use: ContextVar[Optional[List["ConnectionMixin"]]] = ContextVar(
     "connections_in_use", default=None
 )
 
-# Either (host, port), or the path of a unix socket
-Address = Union[Tuple[str, int], str]
+
+class Sentinels:
+    """The servers of Redis Sentinel, which know the address of the present primary"""
+
+    def __init__(self, addresses: List[Tuple[str, int]], primary: str):
+        self.addresses = addresses
+        self.primary = primary
+
+    def __str__(self):
+        return "redis+sentinel://" + ",".join(f"{host}:{port}" for host, port in self.addresses)
+
+    async def find_primary(self) -> Tuple[str, int]:
+        """Get the address of the primary from the first Sentinel which knows it"""
+        problems = []
+        for sentinel in list(self.addresses):
+            try:
+                addresses = await self._look_up(*sentinel)
+            except (OSError, asyncio.TimeoutError) as e:
+                problems.append(f"{sentinel[0]} was not found ({e!r})")
+                continue
+            for host, port in addresses:
+                try:
+                    answer = await self._ask(host, port)
+                except (redis.RedisError, OSError, asyncio.TimeoutError) as e:
+                    problems.append(f"{host}:{port} failed ({e!r})")
+                    continue
+                if not answer:
+                    problems.append(f"{host}:{port} does not know this name")
+                    continue
+                # Ask this one first the next time, so that a dead Sentinel costs time only once
+                self.addresses.remove(sentinel)
+                self.addresses.insert(0, sentinel)
+                return answer[0].decode("utf8"), int(answer[1])
+        raise redis.ConnectionError(
+            f"No Sentinel gave the address of the primary '{self.primary}': {', '.join(problems)}"
+        )
+
+    async def _look_up(self, host: str, port: int) -> List[Tuple[str, int]]:
+        """Get all addresses behind this name, as it may stand for several Sentinels"""
+        found = await asyncio.wait_for(
+            asyncio.get_running_loop().getaddrinfo(host, port, type=socket.SOCK_STREAM),
+            SENTINEL_TIMEOUT,
+        )
+        return [address[:2] for *_, address in found]
+
+    async def _ask(self, host: str, port: int) -> Optional[list]:
+        # The password is that of Redis, so it is not sent to Sentinel
+        connection = Connection(
+            host=host,
+            port=port,
+            socket_connect_timeout=SENTINEL_TIMEOUT,
+            socket_timeout=SENTINEL_TIMEOUT,
+            **PROTOCOL,
+        )
+        try:
+            await connection.connect()
+            # The older name of the command, as Redis only knows this one
+            await connection.send_command("SENTINEL", "GET-MASTER-ADDR-BY-NAME", self.primary)
+            return await connection.read_response()
+        finally:
+            await connection.disconnect()
+
+
+# Either (host, port), or the path of a unix socket, or those who know the address
+Address = Union[Tuple[str, int], str, Sentinels]
 
 
 class RedisConnectionPool(ConnectionPool):
@@ -161,6 +232,31 @@ class TCPConnection(ConnectionMixin, Connection):
     pass
 
 
+class SentinelConnection(TCPConnection):
+    """Asks Sentinel for the address of the primary, each time it connects"""
+
+    def __init__(self, *, sentinels: Sentinels, **kwargs):
+        super().__init__(**kwargs)
+        self.sentinels = sentinels
+
+    async def connect(self):
+        if self.is_connected:
+            return
+        await super().connect()
+        # Sentinel may not have noticed yet that the primary has changed
+        await self.send_command("ROLE")
+        role = (await self.read_response())[0]
+        if role != b"master":
+            await self.disconnect()
+            raise redis.ConnectionError(
+                f"Sentinel named {self.host}:{self.port} as the primary, but it is a replica"
+            )
+
+    async def _connect(self):
+        self.host, self.port = await self.sentinels.find_primary()
+        await super()._connect()
+
+
 class UnixSocketConnection(ConnectionMixin, UnixDomainSocketConnection):
     pass
 
@@ -185,8 +281,8 @@ def create_redis_client(
 ) -> Redis:
     """Create a Redis client from the `connection_parameters` of a transport
 
-    The address is a URL, the path of a unix socket, or a (host, port) pair. What the URL
-    says has priority over the other parameters. The timeout is for connecting only, as Lightbus
+    The address is a URL, the path of a unix socket, a (host, port) pair, or `Sentinels`. What the
+    URL says has priority over the other parameters. The timeout is for connecting only, as Lightbus
     needs commands which wait for as long as it takes. Connections are opened when they are
     needed, so `minsize` has no effect any more.
     """
@@ -199,6 +295,17 @@ def create_redis_client(
 
     if isinstance(address, str):
         connection = dict(connection_class=UnixSocketConnection, path=address)
+    elif isinstance(address, Sentinels):
+        if ssl:
+            raise ValueError("Encrypted connections are not supported together with Sentinel")
+        if timeout is None:
+            timeout = PRIMARY_CONNECT_TIMEOUT
+        connection = dict(
+            connection_class=SentinelConnection,
+            sentinels=address,
+            socket_keepalive=True,
+            socket_keepalive_options=KEEPALIVE_OPTIONS,
+        )
     else:
         host, port = address
         connection = dict(
@@ -212,16 +319,13 @@ def create_redis_client(
             context = ssl if isinstance(ssl, SSLContext) else None
             connection.update(connection_class=TLSConnection, ssl=context)
 
-    if redis.VERSION[0] >= 5:
-        # Later versions of redis-py may prefer version 3 of the protocol. Older ones only know 2.
-        connection["protocol"] = 2
-
     pool = RedisConnectionPool(
         db=db or 0,
         password=password,
         max_connections=maxsize,
         socket_timeout=None,
         socket_connect_timeout=timeout,
+        **PROTOCOL,
         **connection,
     )
     return use_redis_pool(pool)
@@ -294,7 +398,8 @@ def parse_redis_url(url: str) -> Tuple[Address, dict]:
     except ValueError:
         # Leave out the details, as they can hold a part of the password
         raise ValueError(
-            "Invalid Redis URL. Expected a form such as redis://:password@host:6379/0. If the "
+            "Invalid Redis URL. Expected a form such as redis://:password@host:6379/0, or with "
+            "Sentinel redis+sentinel://:password@host-1:26379,host-2:26379/0?primary=name. If the "
             "password contains one of the characters /?#[] then provide it as 'password' in the "
             "connection_parameters instead."
         ) from None
@@ -304,7 +409,7 @@ def _parse_redis_url(url: str) -> Tuple[Address, dict]:
     parsed = urlparse(url)
     if parsed.scheme == "":
         return url, {}
-    if parsed.scheme not in ("redis", "rediss", "unix"):
+    if parsed.scheme not in ("redis", "rediss", "redis+sentinel", "unix"):
         raise ValueError(f"Unsupported scheme in Redis URL: {parsed.scheme}")
 
     query = dict(parse_qsl(parsed.query))
@@ -321,6 +426,12 @@ def _parse_redis_url(url: str) -> Tuple[Address, dict]:
 
     if parsed.scheme == "unix":
         return parsed.path, options
+    if parsed.scheme == "redis+sentinel":
+        if not query.get("primary"):
+            raise ValueError("The name of the primary is missing")
+        hosts = [urlparse(f"//{h}") for h in parsed.netloc.rpartition("@")[2].split(",")]
+        addresses = [(h.hostname or "localhost", h.port or 26379) for h in hosts]
+        return Sentinels(addresses, primary=query["primary"]), options
     return (parsed.hostname or "localhost", parsed.port or 6379), options
 
 

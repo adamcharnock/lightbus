@@ -106,6 +106,76 @@ class RedisServer:
         )
 
 
+class Sentinel:
+    """One of the servers which watch a primary, and replace it with its replica when it is gone"""
+
+    def __init__(self, directory: Path, primary: RedisServer, quorum: int, password: str = ""):
+        self.directory = directory
+        self.directory.mkdir()
+        self.port = free_port()
+        self.client = redis.Redis(port=self.port, socket_timeout=5)
+        self.process = None
+        lines = [
+            f"port {self.port}",
+            "bind 127.0.0.1",
+            f"dir {directory}",
+            # A service can ask for the primary without a password, and may do nothing else
+            "user default on nopass allchannels -@all +ping +auth +hello +client|setinfo +role "
+            "+info +publish +subscribe +psubscribe +sentinel|get-master-addr-by-name",
+            "user admin on >admin ~* &* +@all",
+            "sentinel sentinel-user admin",
+            "sentinel sentinel-pass admin",
+            f"sentinel monitor main 127.0.0.1 {primary.port} {quorum}",
+            # Sentinel looks once a second. With less than that it replaces healthy servers.
+            "sentinel down-after-milliseconds main 2000",
+            "sentinel failover-timeout main 5000",
+        ]
+        if password:
+            lines.append(f"sentinel auth-pass main {password}")
+        (directory / "sentinel.conf").write_text("\n".join(lines) + "\n")
+
+    def start(self):
+        self.process = subprocess.Popen(
+            [REDIS_SERVER, str(self.directory / "sentinel.conf"), "--sentinel"],
+            stdout=open(self.directory / "log", "a"),
+            stderr=subprocess.STDOUT,
+            env={**os.environ, "LC_ALL": "C"},
+        )
+        wait_for(self.is_up, message="Sentinel to start")
+
+    def is_up(self):
+        assert self.process.poll() is None, (self.directory / "log").read_text()
+        try:
+            return self.client.ping()
+        except redis.RedisError:
+            return False
+
+    def primary_port(self) -> int:
+        """The port of the server which this Sentinel holds for the primary"""
+        answer = self.client.execute_command("SENTINEL", "GET-MASTER-ADDR-BY-NAME", "main")
+        return int(answer[1])
+
+    def knows(self, replicas: int, sentinels: int) -> bool:
+        """Has it found this many replicas and other Sentinels?"""
+        admin = redis.Redis(port=self.port, username="admin", password="admin", socket_timeout=5)
+        state = admin.sentinel_master("main")
+        admin.connection_pool.disconnect()
+        return state["num-slaves"] >= replicas and state["num-other-sentinels"] >= sentinels
+
+    def fail_over(self):
+        """Swap the primary and its replica, while both are up"""
+        admin = redis.Redis(port=self.port, username="admin", password="admin", socket_timeout=5)
+        admin.execute_command("SENTINEL", "FAILOVER", "main")
+        admin.connection_pool.disconnect()
+
+    def stop(self):
+        if self.process:
+            self.process.kill()
+            self.process.wait()
+            self.process = None
+        self.client.connection_pool.disconnect()
+
+
 class Network:
     """Stands between the services and Redis, and can fail without telling anyone
 

@@ -78,6 +78,13 @@ The connection string for the redis server. Format is:
 
 Use `rediss://` for an encrypted connection. A user name in the URL is ignored.
 
+If [Redis Sentinel](https://redis.io/docs/latest/operate/oss_and_stack/management/sentinel/) watches over your servers,
+then give the addresses of the Sentinels, and the name which they use for the primary:
+
+    redis+sentinel://:password@sentinel-1:26379,sentinel-2:26379,sentinel-3:26379/db_number?primary=name
+
+See [Redis Sentinel](#redis-sentinel) below.
+
 ### `connection_parameters`
 
 *Type: `dict`*
@@ -201,6 +208,29 @@ Lightbus logs a warning at each attempt.
 *Type: `int`, default: `2_592_000`, seconds* 
 
 How long to wait before cleaning up inactive consumers. Default is 30 days.
+
+## Redis Sentinel
+
+With a `redis+sentinel://` URL, Lightbus asks a Sentinel for the address of the primary each time it opens a connection. 
+So it finds the new primary after a failover. This works for all of the Redis transports. The same applies to Valkey.
+
+* List all of your Sentinels, or use a name which leads to all of them. If one does not answer within a second,
+  Lightbus asks the next one
+* The password in the URL is for Redis. It is not sent to the Sentinels, which must answer 
+  `SENTINEL GET-MASTER-ADDR-BY-NAME` without a password
+* Lightbus must be able to reach the primary at the address which the Sentinels give
+* Lightbus only uses the primary, and never reads from a replica
+* `timeout` is 5 seconds by default
+* Encrypted connections are not supported together with Sentinel
+
+During a failover, a worker logs warnings and tries again until there is a new primary. Firing an event or calling an RPC 
+raises an error in the meantime. The first attempt after the failover may also fail.
+
+!!! important "A failover can lose the latest events"
+
+    Redis copies events to its replicas shortly after it has accepted them. If the primary dies in between, then the 
+    latest events are lost, and events which were acknowledged in that moment may be handled a second time. So write
+    [idempotent event handlers](../howto/write-idempotent-event-handlers.md).
 
 ## Redis RPC Transport configuration
 
