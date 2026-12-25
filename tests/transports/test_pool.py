@@ -4,6 +4,7 @@ import os
 from asyncio import Future
 from concurrent.futures.thread import ThreadPoolExecutor
 from functools import partial
+import threading
 from threading import Thread
 from unittest.mock import MagicMock
 
@@ -278,6 +279,36 @@ async def test_closes_connections_of_ended_threads(
 
     await redis_pool.close()
     await asyncio.sleep(0.2)
+    assert await get_total_redis_connections() == 1
+
+
+@pytest.mark.asyncio
+async def test_closes_loops_of_ended_threads(
+    redis_pool: TransportPool, get_total_redis_connections
+):
+    """Also if several pools were used in the same thread, as a bus does"""
+    pools = [redis_pool] + [
+        TransportPool(redis_pool.transport_class, redis_pool.transport_config, redis_pool.config)
+        for _ in range(3)
+    ]
+    loops = []
+
+    def fire():
+        for pool in pools:
+            message = EventMessage(api_name="api", event_name="event")
+            block(pool.send_event(message, options={}), timeout=5)
+        loops.append(asyncio.get_event_loop())
+
+    for _ in range(10):
+        thread = Thread(target=fire)
+        thread.start()
+        thread.join()
+
+    await redis_pool.close()
+    for thread in threading.enumerate():
+        if thread.name == "lightbus_close_transports":
+            await asyncio.to_thread(thread.join)
+    assert [loop for loop in loops if not loop.is_closed()] == []
     assert await get_total_redis_connections() == 1
 
 

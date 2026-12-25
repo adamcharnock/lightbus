@@ -3,8 +3,7 @@ import os
 import threading
 import time
 import weakref
-from collections import deque
-from functools import partial
+from collections import defaultdict, deque
 from inspect import iscoroutinefunction, isasyncgenfunction
 from typing import (
     AsyncGenerator,
@@ -140,12 +139,8 @@ class TransportPool(Generic[VT]):
 
     async def _drop_unused(self, transports: LoopTransports[VT]):
         """Close what nobody needs any more"""
-        for loop, others in self._pop_ended_loops().items():
-            if not loop.is_closed() and is_our_loop(loop):
-                # Connections can only be closed in their own loop, and nobody runs it any more. The
-                # user may still need any other loop. Python then closes the connections.
-                close = partial(loop.run_until_complete, others.closer.aclose())
-                threading.Thread(target=close, name="lightbus_close_transports").start()
+        if self._has_ended_loops():
+            _close_ended_loops()
 
         idle = transports.idle
         while idle and (
@@ -154,12 +149,20 @@ class TransportPool(Generic[VT]):
             transport, _ = idle.popleft()
             await self._close_transport(transport)
 
+    def _has_ended_loops(self) -> bool:
+        with self._lock:
+            return any(self._has_ended(*item) for item in self._loops.items())
+
+    @staticmethod
+    def _has_ended(loop: asyncio.AbstractEventLoop, transports: LoopTransports[VT]) -> bool:
+        return loop.is_closed() or not (transports.thread.is_alive() or loop.is_running())
+
     def _pop_ended_loops(self) -> Dict[asyncio.AbstractEventLoop, LoopTransports[VT]]:
         with self._lock:
             ended = {
                 loop: transports
                 for loop, transports in self._loops.items()
-                if loop.is_closed() or not (transports.thread.is_alive() or loop.is_running())
+                if self._has_ended(loop, transports)
             }
             for loop in ended:
                 del self._loops[loop]
@@ -299,6 +302,35 @@ class TransportPool(Generic[VT]):
 
 _pools: "weakref.WeakValueDictionary[int, TransportPool]" = weakref.WeakValueDictionary()
 _inherited = []
+_closing_loops = threading.Lock()
+
+
+def _close_ended_loops():
+    """Close the loops which we created for threads that have ended, with their transports
+
+    Several pools can have transports in the same loop, and only one thread can run it.
+    """
+    ended = defaultdict(list)
+    with _closing_loops:
+        for pool in list(_pools.values()):
+            for loop, transports in pool._pop_ended_loops().items():
+                ended[loop].append(transports)
+
+    for loop, all_transports in ended.items():
+        # Connections can only be closed in their own loop, and nobody runs it any more. The user may
+        # still need any other loop. Python then closes the connections.
+        if not loop.is_closed() and is_our_loop(loop):
+            threading.Thread(
+                target=_close_loop, args=(loop, all_transports), name="lightbus_close_transports"
+            ).start()
+
+
+def _close_loop(loop: asyncio.AbstractEventLoop, all_transports: List[LoopTransports]):
+    try:
+        for transports in all_transports:
+            loop.run_until_complete(transports.closer.aclose())
+    finally:
+        loop.close()
 
 
 def _after_fork_in_child():
@@ -308,6 +340,8 @@ def _after_fork_in_child():
     watch (epoll). Closing a connection here would remove it from that list, and the parent would
     wait for ever. So we keep all of them unused, and only close our access to the list.
     """
+    global _closing_loops
+    _closing_loops = threading.Lock()
     needs_new_loop = False
     for pool in list(_pools.values()):
         inherited = pool._after_fork_in_child()
