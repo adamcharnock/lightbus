@@ -220,8 +220,12 @@ Lightbus only tries again if the event has certainly not arrived: there was no c
 the event because it is a replica or still loads its data. If the connection is lost before the answer comes, the event 
 may have arrived. Then the error is raised as always, as listeners could otherwise get the event twice.
 
-The caller waits for as long, for example a web request. `fire()` also never takes longer than the `event_fire_timeout` 
-of the [API config], so raise that too.
+The caller waits for as long. So 15 seconds suit workers and scheduled jobs, but a web process which waits for that long 
+may fail its health check. There, use less than the health check allows.
+
+`fire()` also never takes longer than the `event_fire_timeout` of the [API config], so raise that too. `fire_async()` has 
+no limit of its own: if Redis stops answering but its connections stay open, it waits until Redis is back. This option does 
+not change that, as the event may have arrived. If you need a limit, use `asyncio.wait_for()`.
 
 ## Redis Sentinel
 
@@ -243,7 +247,7 @@ During a failover, a worker logs warnings and tries again until there is a new p
 raises an error in the meantime. The first attempt after the failover may also fail.
 
 To fire events during a failover without an error, let Lightbus try again for longer than a failover takes. 
-That is the `down-after-milliseconds` of your Sentinels and a few seconds more:
+That is the `down-after-milliseconds` of your Sentinels and a few seconds more. For example, for workers and scheduled jobs:
 
 ```yaml
 apis:
