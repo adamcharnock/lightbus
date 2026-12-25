@@ -332,7 +332,7 @@ class RedisEventTransport(RedisTransportMixin, EventTransport):
             yield messages
 
         next_reclaim = time.monotonic()
-        cleanup_at = time.monotonic() + min(CLEANUP_DELAY, self.consumer_ttl)
+        cleanup_at = time.monotonic() + min(CLEANUP_DELAY, self.consumer_ttl or 0)
         while True:
             if time.monotonic() >= cleanup_at:
                 await self._show_sign_of_life(redis, streams, consumer_group)

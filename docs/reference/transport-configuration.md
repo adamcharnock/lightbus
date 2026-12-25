@@ -212,8 +212,8 @@ How long to wait before cleaning up inactive consumers. Default is 30 days. A co
 any consumers is deleted too.
 
 A worker does this once it has been connected to Redis for five minutes (or for this long, if that is
-less). Right after a failover, the
-new Redis server does not know yet which consumers are active. Set this to `0` to never clean up.
+less). Right after a failover, the new Redis server does not know yet which consumers are active. Set
+this to `0` to never clean up.
 
 ### `send_retry_timeout`
 
@@ -275,9 +275,10 @@ or call of a process which starts during a failover, as it loads the schema firs
 
     Many more can be lost if the primary only stood still, or was cut off from its replicas. It then still accepts events
     until it learns that it has been replaced, and drops them. To limit this, set `min-replicas-to-write 1` and
-    `min-replicas-max-lag 5` in the configuration of Redis. The primary then refuses to write once no replica has answered 
-    for 5 seconds. Firing an event raises an error in this case, and workers wait and try again. Use this with Lightbus 1.4 
-    or later, as the workers of earlier versions stop.
+    `min-replicas-max-lag 5` in the configuration of Redis. The primary then refuses to write once no replica has answered
+    for 5 seconds. Firing an event raises an error in this case, and workers wait and try again. Before you set this, move
+    every process which uses the bus to Lightbus 1.4 or later: the workers of earlier versions stop when Redis refuses to
+    write.
 
     The same is true for RPCs: a call can be lost, and then its caller gets a timeout. Or a worker has taken the call, but
     the new primary does not know that yet, and the call is executed a second time.

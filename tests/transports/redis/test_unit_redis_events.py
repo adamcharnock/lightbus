@@ -1258,6 +1258,27 @@ async def test_cleanup_group_deleted(redis_event_transport: RedisEventTransport,
     assert len(groups) == 0, groups
 
 
+@pytest.mark.parametrize("consumer_ttl", [0, None])
+@pytest.mark.asyncio
+async def test_consume_without_cleanup(
+    redis_event_transport: RedisEventTransport, redis_client, error_queue, consumer_ttl
+):
+    redis_event_transport.consumer_ttl = consumer_ttl
+    stream = "my.dummy.my_event:stream"
+    await redis_client.xgroup_create(stream, "test_service-test_listener", id="0", mkstream=True)
+    await redis_client.xgroup_create(stream, "unused-group", id="0")
+    await redis_client.xadd(
+        stream, {"api_name": "my.dummy", "event_name": "my_event", "id": "1", "version": "1"}
+    )
+    consumer = redis_event_transport.consume(
+        [("my.dummy", "my_event")], "test_listener", error_queue=error_queue
+    )
+    messages = await asyncio.wait_for(consumer.__anext__(), timeout=2)
+    await consumer.aclose()
+    assert len(messages) == 1
+    assert len(await redis_client.xinfo_groups(stream)) == 2
+
+
 @pytest.mark.asyncio
 async def test_cleanup_spares_consumers_which_reconnect_after_failover(
     redis_event_transport: RedisEventTransport, redis_client, error_queue, monkeypatch
