@@ -251,6 +251,13 @@ async def test_closes_transports_which_nobody_uses(mocker, dummy_pool: Transport
     assert dummy_pool.free == 1
 
 
+def wait_for_closing_threads():
+    """Connections and loops of ended threads are closed in a thread of their own"""
+    for thread in threading.enumerate():
+        if thread.name == "lightbus_close_transports":
+            thread.join(timeout=5)
+
+
 def test_forgets_ended_threads(redis_pool: TransportPool):
     def fire():
         message = EventMessage(api_name="api", event_name="event")
@@ -262,6 +269,7 @@ def test_forgets_ended_threads(redis_pool: TransportPool):
         thread.join()
     fire()
     assert redis_pool.total == 1
+    wait_for_closing_threads()
 
 
 @pytest.mark.asyncio
@@ -278,7 +286,7 @@ async def test_closes_connections_of_ended_threads(
         thread.join()
 
     await redis_pool.close()
-    await asyncio.sleep(0.2)
+    await asyncio.to_thread(wait_for_closing_threads)
     assert await get_total_redis_connections() == 1
 
 
@@ -305,9 +313,7 @@ async def test_closes_loops_of_ended_threads(
         thread.join()
 
     await redis_pool.close()
-    for thread in threading.enumerate():
-        if thread.name == "lightbus_close_transports":
-            await asyncio.to_thread(thread.join)
+    await asyncio.to_thread(wait_for_closing_threads)
     assert [loop for loop in loops if not loop.is_closed()] == []
     assert await get_total_redis_connections() == 1
 
