@@ -17,6 +17,11 @@
   up its consumer group
 * Bug: With Python before 3.12, a worker did not stop if it was told to in the very moment in which it
   had loaded the schemas or received the result of an RPC
+* Known limits of Redis Sentinel: Redis confirms an event before its replicas have it. So events which were
+  confirmed in the last moment before a primary fails can be lost. Set `min-replicas-to-write` only once every
+  worker and client uses 1.4 or later
+* Known problem: A program which used the bus in several threads may print `ValueError: Invalid file descriptor: -1`
+  when it ends. This is harmless
 
 ## 1.3.0
 
