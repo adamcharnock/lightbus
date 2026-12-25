@@ -249,6 +249,38 @@ def test_sentinel_which_names_a_replica(service, group, tmp_path):
         alone.stop()
 
 
+def test_primary_and_its_sentinel_are_cut_off(service, group, tmp_path):
+    """They do not know that there is a new primary, but the former one refuses to write"""
+    former = RedisServer(tmp_path / "former", "--requirepass", PASSWORD)
+    former.client.connection_pool.connection_kwargs["password"] = PASSWORD
+    cut_off = Sentinel(tmp_path / "cut-off", former, quorum=1, password=PASSWORD)
+    try:
+        former.start()
+        cut_off.start()
+        service.redis_url = group.url([cut_off.port, group.sentinels[0].port])
+        worker = service.start_worker(LISTENER)
+        wait_until_listening(former)
+        client = service.start_client("""
+            bus.my.shop.order_placed.fire(order_id=1)
+            record("fired")
+            wait_until_released("cut off")
+            result = [attempt(bus.my.shop.order_placed.fire, order_id=i) for i in (2, 3)]
+            """)
+        service.wait_for_records("handled")
+
+        former.client.config_set("min-replicas-to-write", 1)
+        # Ends the wait for new events, so that the worker has to ask again
+        former.client.client_kill_filter(_type="normal")
+        wait_until_listening(group.primary)
+        service.release("cut off")
+        assert client.result() == ["ResponseError", "ok"]
+        wait_for(lambda: order_ids(service.records("handled")) == [1, 3])
+        assert worker.is_running()
+    finally:
+        cut_off.stop()
+        former.stop()
+
+
 def test_some_sentinels_are_down(service, group):
     service.redis_url = group.url([free_port(), group.sentinels[1].port])
     assert attempt_to_fire(service) == "ok"

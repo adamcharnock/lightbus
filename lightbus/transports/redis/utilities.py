@@ -209,8 +209,13 @@ def is_temporary(error: Exception) -> bool:
         # After a failover, the former primary refuses to write and ends the commands which wait.
         # Redis 7.0 also ends them if the stream was deleted. Other versions say NOGROUP then.
         # That is not temporary: a new group would miss the events which were sent in between.
-        return isinstance(error, (redis.ReadOnlyError, redis.exceptions.MasterDownError)) or (
-            str(error).startswith("UNBLOCKED") and "key no longer exists" not in str(error)
+        # With `min-replicas-to-write`, Redis refuses to write while it misses its replicas.
+        # For a pipeline, redis-py puts the command in front of the message.
+        message = str(error).rpartition(" of pipeline caused error: ")[2].lstrip("('")
+        return (
+            isinstance(error, (redis.ReadOnlyError, redis.exceptions.MasterDownError))
+            or message.startswith("NOREPLICAS")
+            or (str(error).startswith("UNBLOCKED") and "key no longer exists" not in str(error))
         )
     return isinstance(
         error, (redis.ConnectionError, redis.TimeoutError, OSError, asyncio.TimeoutError)

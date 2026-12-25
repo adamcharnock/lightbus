@@ -61,6 +61,11 @@ Since = Union[str, datetime, None]
 # highest ID of all would mean the same as ">".
 AFTER_ALL_EVENTS = f"{MAX_SEQUENCE}-{MAX_SEQUENCE - 1}"
 
+# In seconds. Redis does not tell its replicas when a consumer last asked for events. So after a
+# failover, a living consumer can look abandoned until it has reconnected and asked again. Hence we
+# only clean up once our connection has lasted for this long.
+CLEANUP_DELAY = 300
+
 
 class StreamUse(Enum):
     PER_API = "per_api"
@@ -287,13 +292,8 @@ class RedisEventTransport(RedisTransportMixin, EventTransport):
         )
 
         reconnect = Reconnect("consuming events", self.consumption_restart_delay)
-        is_cleaned_up = False
         while True:
             try:
-                if not is_cleaned_up:
-                    await self._cleanup(stream_names)
-                    is_cleaned_up = True
-
                 async for messages in self._consume(
                     streams, consumer_group, expected_events, forever, reconnect
                 ):
@@ -332,7 +332,13 @@ class RedisEventTransport(RedisTransportMixin, EventTransport):
             yield messages
 
         next_reclaim = time.monotonic()
+        cleanup_at = time.monotonic() + min(CLEANUP_DELAY, self.consumer_ttl)
         while True:
+            if time.monotonic() >= cleanup_at:
+                await self._show_sign_of_life(redis, streams, consumer_group)
+                await self._cleanup(list(streams))
+                cleanup_at = float("inf")
+
             if time.monotonic() >= next_reclaim:
                 await self._show_sign_of_life(redis, streams, consumer_group)
                 logger.debug("Checking for any events which need reclaiming")
@@ -342,7 +348,9 @@ class RedisEventTransport(RedisTransportMixin, EventTransport):
                     yield messages
                 next_reclaim = time.monotonic() + self.reclaim_interval
 
-            seconds_to_wait = min(MAX_BLOCK_TIME, next_reclaim - time.monotonic())
+            seconds_to_wait = min(
+                MAX_BLOCK_TIME, next_reclaim - time.monotonic(), cleanup_at - time.monotonic()
+            )
             received = await redis.xreadgroup(
                 consumer_group,
                 self.consumer_name,

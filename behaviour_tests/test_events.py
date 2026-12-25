@@ -195,7 +195,10 @@ def test_since(service, redis_client, wait_until_listening, since, expected):
 
 
 def test_unused_consumers_and_groups_are_removed(service, redis_client, wait_until_listening):
-    """At start, a worker removes consumers idle for `consumer_ttl`, and groups with none left"""
+    """A worker removes consumers idle for `consumer_ttl`, and groups with none left
+
+    It only does so once it has been connected for a while, here for `consumer_ttl`.
+    """
     redis_client.xgroup_create(STREAM, "no_consumers", mkstream=True)
     redis_client.xgroup_create(STREAM, "idle")
     redis_client.xgroup_create(STREAM, "mixed")
@@ -203,11 +206,18 @@ def test_unused_consumers_and_groups_are_removed(service, redis_client, wait_unt
     for group in ("idle", "mixed"):
         redis_client.xreadgroup(group, "old", {STREAM: ">"})
     wait_for(lambda: redis_client.xinfo_consumers(STREAM, "mixed")[0]["idle"] > 2100)
-    redis_client.xadd(STREAM, {"": ""})
-    redis_client.xreadgroup("mixed", "recent", {STREAM: ">"})
     service.start_worker(LISTENER, config=service.config(consumer_ttl=2))
     wait_until_listening(events=1)
-    assert {g["name"] for g in redis_client.xinfo_groups(STREAM)} == {b"mixed", b"shop-handle"}
+
+    def groups():
+        return {g["name"] for g in redis_client.xinfo_groups(STREAM)}
+
+    def are_cleaned_up():
+        redis_client.xreadgroup("mixed", "recent", {STREAM: "0"})
+        return groups() == {b"mixed", b"shop-handle"}
+
+    assert groups() == {b"no_consumers", b"idle", b"mixed", b"shop-handle"}
+    wait_for(are_cleaned_up)
     assert [c["name"] for c in redis_client.xinfo_consumers(STREAM, "mixed")] == [b"recent"]
 
 

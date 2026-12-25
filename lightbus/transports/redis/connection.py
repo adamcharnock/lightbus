@@ -243,8 +243,10 @@ class ConnectionMixin:
     async def read_response(self, *args, **kwargs):
         try:
             return await super().read_response(*args, **kwargs)
-        except redis.ReadOnlyError:
-            self.is_read_only = True
+        except redis.ResponseError as e:
+            # Without its replicas, it may be a primary which was cut off and has been replaced
+            if isinstance(e, redis.ReadOnlyError) or str(e).startswith("NOREPLICAS"):
+                self.is_read_only = True
             raise
 
 
@@ -262,6 +264,8 @@ class SentinelConnection(TCPConnection):
         self.asked_sentinel = None
 
     async def connect(self):
+        if self.is_connected:
+            return
         self.asked_sentinel = None
         try:
             await super().connect()
@@ -273,6 +277,15 @@ class SentinelConnection(TCPConnection):
     async def _connect(self):
         self.asked_sentinel, (self.host, self.port) = await self.sentinels.find_primary()
         await super()._connect()
+
+    async def read_response(self, *args, **kwargs):
+        try:
+            return await super().read_response(*args, **kwargs)
+        except redis.ResponseError:
+            if self.is_read_only:
+                # This one may be cut off, together with a former primary
+                self.sentinels.has_failed(self.asked_sentinel)
+            raise
 
     async def _log_in_and_check(self):
         """Sentinel may not have noticed yet that the primary has changed, or no longer answers"""

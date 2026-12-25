@@ -9,6 +9,7 @@ from uuid import UUID
 
 import pytest
 import redis
+from redis import ResponseError
 from redis.asyncio import Redis
 from redis.asyncio.retry import Retry
 from redis.backoff import NoBackoff
@@ -1255,6 +1256,118 @@ async def test_cleanup_group_deleted(redis_event_transport: RedisEventTransport,
 
     groups = await redis_client.xinfo_groups("test_stream")
     assert len(groups) == 0, groups
+
+
+@pytest.mark.asyncio
+async def test_cleanup_spares_consumers_which_reconnect_after_failover(
+    redis_event_transport: RedisEventTransport, redis_client, error_queue, monkeypatch
+):
+    """After a failover, living consumers look abandoned until they have asked for events again"""
+    monkeypatch.setattr("lightbus.transports.redis.event.CLEANUP_DELAY", 0.8)
+    redis_event_transport.consumer_ttl = 1
+
+    stream = "my.dummy.my_event:stream"
+    await redis_client.xadd(stream, {"noop": ""})
+    for group in ("living-group", "abandoned-group"):
+        await redis_client.xgroup_create(stream, group, id="0")
+        await redis_client.xreadgroup(group, "other", {stream: ">"})
+    # Both look abandoned now
+    await asyncio.sleep(1.1)
+
+    async def consume():
+        consumer = redis_event_transport.consume(
+            [("my.dummy", "my_event")], "test_listener", error_queue=error_queue
+        )
+        async for _ in consumer:
+            pass
+
+    async def get_groups():
+        return {group["name"] for group in await redis_client.xinfo_groups(stream)}
+
+    task = asyncio.ensure_future(consume())
+    try:
+        await asyncio.sleep(0.4)
+        own_group = b"test_service-test_listener"
+        assert await get_groups() == {b"living-group", b"abandoned-group", own_group}
+
+        # The living one has reconnected
+        await redis_client.xreadgroup("living-group", "other", {stream: "0"})
+        await asyncio.sleep(0.8)
+        assert await get_groups() == {b"living-group", own_group}
+    finally:
+        await cancel(task)
+
+
+@pytest.mark.asyncio
+async def test_consume_while_redis_misses_its_replicas(
+    redis_event_transport: RedisEventTransport, redis_client, error_queue
+):
+    redis_event_transport.consumption_restart_delay = 0.01
+    messages = []
+
+    async def consume():
+        consumer = redis_event_transport.consume(
+            [("my.dummy", "my_event")], "test_listener", error_queue=error_queue
+        )
+        async for messages_ in consumer:
+            messages.extend(messages_)
+            await redis_event_transport.acknowledge(*messages_)
+
+    async def send():
+        await redis_client.xadd(
+            "my.dummy.my_event:stream",
+            {"api_name": "my.dummy", "event_name": "my_event", "id": "1", "version": "1"},
+        )
+
+    task = asyncio.ensure_future(consume())
+    try:
+        await asyncio.sleep(0.1)
+        await send()
+        await wait_until(lambda: len(messages) == 1)
+
+        await redis_client.config_set("min-replicas-to-write", 1)
+        # Ends the wait for new events, so that the consumer has to ask again
+        await redis_client.execute_command("CLIENT", "KILL", "TYPE", "NORMAL")
+        with pytest.raises(ResponseError, match="NOREPLICAS"):
+            await send()
+        await asyncio.sleep(0.2)
+        assert not task.done()
+
+        await redis_client.config_set("min-replicas-to-write", 0)
+        await send()
+        await wait_until(lambda: len(messages) == 2)
+    finally:
+        await redis_client.config_set("min-replicas-to-write", 0)
+        await cancel(task)
+
+
+@pytest.mark.asyncio
+async def test_new_connection_after_redis_missed_its_replicas(
+    redis_event_transport: RedisEventTransport, redis_client
+):
+    """It may be a primary which was cut off. Only a new connection can lead to the present one."""
+
+    async def send():
+        await redis_event_transport.send_event(
+            EventMessage(api_name="my.api", event_name="my_event", kwargs={}), options={}
+        )
+
+    async def get_connection_ids():
+        own = str(await redis_client.client_id())
+        return {c["id"] for c in await redis_client.client_list() if c["id"] != own}
+
+    await send()
+    before = await get_connection_ids()
+    await redis_client.config_set("min-replicas-to-write", 1)
+    try:
+        with pytest.raises(ResponseError, match="NOREPLICAS"):
+            await send()
+    finally:
+        await redis_client.config_set("min-replicas-to-write", 0)
+    await send()
+    after = await get_connection_ids()
+    assert len(before) == len(after) == 1
+    assert before != after
 
 
 @pytest.mark.asyncio

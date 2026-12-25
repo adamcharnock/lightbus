@@ -7,6 +7,14 @@
   new primary after a failover
 * Enhancement: The Redis event transport has the new option `send_retry_timeout`. With it, firing an
   event tries again for a while if the event has certainly not arrived, as during a failover
+* Bug: All workers stopped when Redis refused to write because it was missing its replicas (see
+  `min-replicas-to-write` in the documentation of Redis). They now wait and try again. Workers and
+  clients also open a new connection then, as a failover may have replaced this server
+* Bug: After a failover, a starting worker could delete the consumer groups of living ones on streams
+  which had received no event for `consumer_ttl` (30 days). A worker now cleans up only once it has been
+  connected for five minutes, and no longer at its start. So a service which comes back after more than
+  `consumer_ttl` now receives the events which it has missed, unless another worker has already cleaned
+  up its consumer group
 
 ## 1.3.0
 
