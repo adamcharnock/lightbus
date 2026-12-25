@@ -120,7 +120,7 @@ class Sentinel:
             "bind 127.0.0.1",
             f"dir {directory}",
             # A service can ask for the primary without a password, and may do nothing else
-            "user default on nopass allchannels -@all +ping +auth +hello +client|setinfo +role "
+            "user default on nopass allchannels -@all +ping +auth +hello +client +role "
             "+info +publish +subscribe +psubscribe +sentinel|get-master-addr-by-name",
             "user admin on >admin ~* &* +@all",
             "sentinel sentinel-user admin",
