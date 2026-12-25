@@ -5,6 +5,7 @@ import time
 from collections import OrderedDict
 from datetime import datetime
 from enum import Enum
+from itertools import chain
 from typing import (
     Mapping,
     Optional,
@@ -199,42 +200,49 @@ class RedisEventTransport(RedisTransportMixin, EventTransport):
         return event_message
 
     async def _add_to_stream(self, stream: str, fields: dict) -> bytes:
-        """Send an event, and get the ID which Redis gave it
+        """Send an event, and get the ID which Redis gave it"""
+        max_length = self.max_stream_length or None
+        if not self.send_retry_timeout:
+            redis = await self.connection_manager()
+            return await redis.xadd(stream, fields, maxlen=max_length, approximate=True)
 
-        Tries again for `send_retry_timeout` seconds, but only if the event has certainly not
-        arrived. Otherwise listeners could get it twice.
-        """
+        limit = ["MAXLEN", "~", max_length] if max_length else []
+        command = ["XADD", stream, *limit, "*", *chain.from_iterable(fields.items())]
         give_up_at = time.monotonic() + self.send_retry_timeout
         is_first_failure = True
         while True:
-            redis = await self.connection_manager()
-            p = redis.pipeline(transaction=False)
-            p.xadd(stream, fields, maxlen=self.max_stream_length or None, approximate=True)
-            may_have_arrived = False
+            pool = (await self.connection_manager()).connection_pool
+            connection = None
             try:
-                # Connect in a separate step, to know whether something may have been sent
-                p.connection = await redis.connection_pool.get_connection("PIPELINE")
-                may_have_arrived = True
-                [answer] = await p.execute(raise_on_error=False)
-            except BusyLoadingError as e:
-                error = e
+                connection = await pool.get_connection("XADD")
+                # Not with the client. If the user has provided it, it may try again by itself, and
+                # then we cannot know whether the event has arrived.
+                await connection.send_command(*command)
+                return await connection.read_response()
             except Exception as e:  # pylint: disable=broad-except
-                if may_have_arrived:
-                    raise
-                error = e
-            else:
-                if not isinstance(answer, Exception):
-                    return answer
-                error = answer
-
-            if not is_temporary(error) or is_stopping() or time.monotonic() >= give_up_at:
-                raise error
-            if is_first_failure:
-                logger.warning(
-                    f"An event for the stream {stream} could not be sent. Will try again for up to"
-                    f" {self.send_retry_timeout:g} seconds. ({error!r})"
+                # Listeners could get the event twice if we send it again after it has arrived
+                has_not_arrived = connection is None or isinstance(
+                    e, (BusyLoadingError, ResponseError)
                 )
-                is_first_failure = False
+                if (
+                    not has_not_arrived
+                    or not is_temporary(e)
+                    or is_stopping()
+                    or time.monotonic() >= give_up_at
+                ):
+                    raise
+                if is_first_failure:
+                    logger.warning(
+                        f"An event for the stream {stream} could not be sent. Will try again for up"
+                        f" to {self.send_retry_timeout:g} seconds. ({e!r})"
+                    )
+                    is_first_failure = False
+                if connection:
+                    # Only a new one can lead to another server
+                    await connection.disconnect()
+            finally:
+                if connection:
+                    await pool.release(connection)
             await asyncio.sleep(random.uniform(0.2, 0.6))
 
     async def consume(

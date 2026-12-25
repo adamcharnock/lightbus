@@ -7,6 +7,7 @@ import pytest
 
 from lightbus.transports.redis.connection import (
     KEEPALIVE_OPTIONS,
+    SentinelConnection,
     Sentinels,
     TCPConnection,
     TLSConnection,
@@ -147,6 +148,7 @@ def test_url_with_invalid_ssl(ssl):
     "url,addresses,options",
     [
         ("redis+sentinel://one?primary=main", [("one", 26379)], {}),
+        ("redis+sentinel://one, two:1?primary=main", [("one", 26379), ("two", 1)], {}),
         (
             "redis+sentinel://:word@one,two:5000/3?primary=main&timeout=1.5",
             [("one", 26379), ("two", 5000)],
@@ -166,6 +168,8 @@ def test_sentinel_url(url, addresses, options):
         "redis+sentinel://:hidden-word@one:26379/0",
         "redis+sentinel://:hidden-word@one:26379/0?primary=",
         "redis+sentinel://:hidden-word@one:port/0?primary=main",
+        "redis+sentinel://:hidden-word@one,,two/0?primary=main",
+        "redis+sentinel://:hidden-word@/0?primary=main",
         "rediss+sentinel://:hidden-word@one:26379/0?primary=main",
         "redis+sentinel://:hidden-word@one:26379/0?primary=main&ssl=true",
     ],
@@ -200,39 +204,110 @@ def test_connection_without_sentinel(url, connection_class, expected):
     assert actual == {"socket_timeout": None, **expected}
 
 
-@pytest.mark.asyncio
-async def test_name_which_leads_to_several_sentinels(monkeypatch):
-    """Each one is asked. The name is looked up again each time, as the addresses can change."""
-    names = {"many": ["10.0.0.1", "10.0.0.2"], "one": ["10.0.0.3"]}
-    asked = []
+@pytest.fixture
+async def sentinels(monkeypatch):
+    """They have fixed answers, and note in `asked` who was asked"""
+    sentinels = Sentinels([("gone", 1), ("one", 1), ("many", 1), ("10.0.0.9", 1)], primary="main")
+    sentinels.names = {"one": ["10.0.0.3"], "many": ["10.0.0.1", "10.0.0.2"]}
+    sentinels.answers = {"10.0.0.2": "right", "10.0.0.9": "right"}
+    sentinels.asked = []
 
     async def getaddrinfo(host, port, **_):
-        if host not in names:
+        if host not in sentinels.names:
             raise socket.gaierror(-2, "Name or service not known")
-        return [(None, None, None, "", (ip, port)) for ip in names[host]]
+        return [(None, None, None, "", (ip, port)) for ip in sentinels.names[host]]
 
     async def ask(host, port):
-        asked.append(host)
+        sentinels.asked.append(host)
         if host == "10.0.0.1":
             raise ConnectionRefusedError()
-        return None if host == "10.0.0.3" else [b"primary.example", b"6379"]
+        answer = sentinels.answers.get(host)
+        return answer and [answer.encode(), b"6379"]
 
     monkeypatch.setattr(asyncio.get_running_loop(), "getaddrinfo", getaddrinfo)
-    sentinels = Sentinels([("gone", 1), ("one", 1), ("many", 1)], primary="main")
     monkeypatch.setattr(sentinels, "_ask", ask)
-    assert await sentinels.find_primary() == ("primary.example", 6379)
-    assert asked == ["10.0.0.3", "10.0.0.1", "10.0.0.2"]
+    return sentinels
 
-    asked.clear()
-    names["many"] = ["10.0.0.4"]
-    assert await sentinels.find_primary() == ("primary.example", 6379)
-    assert asked == ["10.0.0.4"], "The name which worked must come first"
 
-    del names["many"]
+@pytest.mark.asyncio
+async def test_sentinels_which_failed_come_last(sentinels):
+    """A name can lead to several. It is looked up again each time, as the addresses can change."""
+    assert await sentinels.find_primary() == (("10.0.0.2", 1), ("right", 6379))
+    assert sentinels.asked == ["10.0.0.3", "10.0.0.1", "10.0.0.2"]
+
+    sentinels.asked.clear()
+    assert await sentinels.find_primary() == (("10.0.0.2", 1), ("right", 6379))
+    assert sentinels.asked == ["10.0.0.2"]
+
+    sentinels.asked.clear()
+    sentinels.names["many"] = ["10.0.0.4"]
+    assert await sentinels.find_primary() == (("10.0.0.9", 1), ("right", 6379))
+    assert sentinels.asked == ["10.0.0.4", "10.0.0.9"]
+
+
+@pytest.mark.asyncio
+async def test_no_sentinel_knows_the_primary(sentinels):
+    sentinels.answers.clear()
     with pytest.raises(redis.ConnectionError) as e:
         await sentinels.find_primary()
     assert "10.0.0.3:1 does not know this name" in str(e.value)
+    assert "10.0.0.1:1 failed (ConnectionRefusedError())" in str(e.value)
     assert "gone was not found" in str(e.value)
+
+
+@pytest.mark.asyncio
+async def test_sentinel_which_is_cut_off(sentinels, redis_server_config):
+    """It goes on naming the former primary. So the next attempt has to ask another one."""
+    host, port = redis_server_config["address"]
+    sentinels.answers = {"10.0.0.3": "127.0.0.254", "10.0.0.2": host}
+    ask = sentinels._ask
+
+    async def ask_with_port(*sentinel):
+        answer = await ask(*sentinel)
+        return answer and [answer[0], b"1" if answer[0] == b"127.0.0.254" else str(port).encode()]
+
+    sentinels._ask = ask_with_port
+    client = create_redis_client(sentinels, timeout=1)
+    with pytest.raises((OSError, redis.ConnectionError)):
+        await client.ping()
+    assert sentinels.asked == ["10.0.0.3"]
+    assert await client.ping()
+    assert sentinels.asked == ["10.0.0.3", "10.0.0.1", "10.0.0.2"]
+
+
+def client_of_primary(monkeypatch, host, port):
+    async def find_primary(self):
+        return ("one", 1), (host, port)
+
+    monkeypatch.setattr(Sentinels, "find_primary", find_primary)
+    return create_redis_client(Sentinels([("one", 1)], primary="main"), timeout=0.3)
+
+
+@pytest.mark.asyncio
+async def test_unchecked_connection_is_never_used(monkeypatch, redis_server_config):
+    """Also not at the second attempt, when it is already there"""
+    client = client_of_primary(monkeypatch, *redis_server_config["address"])
+
+    async def log_in(self):
+        await self.on_connect()
+        raise redis.ResponseError("NOPERM")
+
+    with monkeypatch.context() as m:
+        m.setattr(SentinelConnection, "_log_in", log_in)
+        for _ in range(2):
+            with pytest.raises(redis.ResponseError):
+                await client.ping()
+    assert await client.ping()
+
+
+@pytest.mark.asyncio
+async def test_primary_accepts_connections_but_never_answers(monkeypatch):
+    with socket.create_server(("127.0.0.1", 0)) as silent:
+        client = client_of_primary(monkeypatch, *silent.getsockname())
+        with pytest.raises(redis.TimeoutError, match="does not answer"):
+            await asyncio.wait_for(client.ping(), 5)
+        # It is free again
+        assert not client.connection_pool._in_use_connections
 
 
 @pytest.mark.asyncio

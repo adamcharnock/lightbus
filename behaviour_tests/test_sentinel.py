@@ -68,7 +68,8 @@ class Group:
             ports = {s.primary_port() for s in self.sentinels if s.process}
             return [r for r in self.replicas if ports == {r.port}]
 
-        return wait_for(new_primary, timeout=20, message="the failover")[0]
+        # If the Sentinels do not agree at once, they try again after 10 seconds
+        return wait_for(new_primary, timeout=40, message="the failover")[0]
 
 
 @pytest.fixture
@@ -168,14 +169,14 @@ def test_client_goes_on_after_failover(service, group):
 
 def test_event_is_sent_after_the_failover(service, group):
     """With the option for it, the caller waits for the new primary and gets no error"""
-    service.start_worker(LISTENER, config=config_with_retries(service))
+    service.start_worker(LISTENER, config=config_with_retries(service, timeout=40))
     wait_until_listening(group.primary)
     client = service.start_client(FIRE_WHILE_DOWN)
     service.wait_for_records("handled")
     group.wait_until_copied()
     group.primary.stop()
     service.release("down")
-    assert client.result()[0] == "ok"
+    assert client.result(timeout=60)[0] == "ok"
     wait_for(lambda: order_ids(service.records("handled")) == [1, 2], timeout=20)
 
 

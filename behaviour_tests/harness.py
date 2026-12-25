@@ -10,6 +10,7 @@ which may differ from each other in order to test two versions side by side:
 
 import json
 import os
+import random
 import shutil
 import socket
 import subprocess
@@ -41,10 +42,22 @@ def wait_for(condition, *, timeout=10, message="condition"):
         time.sleep(0.01)
 
 
+_ports_given = set()
+
+
 def free_port():
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
+    """A port which nobody listens on, and which this function has not returned before
+
+    Its server may only start later. So this stays below the ports which the system gives to
+    outgoing connections, and each process of pytest-xdist takes from a range of its own.
+    """
+    worker = int(os.environ.get("PYTEST_XDIST_WORKER", "gw0")[2:]) % 20
+    while True:
+        port = random.randrange(10_000 + worker * 1000, 11_000 + worker * 1000)
+        with socket.socket() as s:
+            if port not in _ports_given and s.connect_ex(("127.0.0.1", port)) != 0:
+                _ports_given.add(port)
+                return port
 
 
 class RedisServer:
@@ -158,9 +171,15 @@ class Sentinel:
     def knows(self, replicas: int, sentinels: int) -> bool:
         """Has it found this many replicas and other Sentinels?"""
         admin = redis.Redis(port=self.port, username="admin", password="admin", socket_timeout=5)
-        state = admin.sentinel_master("main")
+        # Not sentinel_master(), as that fails with redis-py 7.0.1
+        answer = admin.execute_command("SENTINEL", "MASTER", "main")
         admin.connection_pool.disconnect()
-        return state["num-slaves"] >= replicas and state["num-other-sentinels"] >= sentinels
+        # Newer versions of redis-py give a dict, older ones a list of names and values
+        state = answer if isinstance(answer, dict) else dict(zip(answer[::2], answer[1::2]))
+        return (
+            int(state[b"num-slaves"]) >= replicas
+            and int(state[b"num-other-sentinels"]) >= sentinels
+        )
 
     def fail_over(self):
         """Swap the primary and its replica, while both are up"""
@@ -211,7 +230,7 @@ class Network:
         self.process.send_signal(SIGUSR1)
 
     def lose_answer_to_next_call(self):
-        """Redis receives the next RPC call or event, but the sender only sees that the connection closes"""
+        """Redis receives the next RPC call or event, but the sender only sees a closed connection"""
         self.process.send_signal(SIGUSR2)
 
     def stop(self):

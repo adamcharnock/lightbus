@@ -233,8 +233,10 @@ So it finds the new primary after a failover. This works for all of the Redis tr
 * The password in the URL is for Redis. It is not sent to the Sentinels, which must answer 
   `SENTINEL GET-MASTER-ADDR-BY-NAME` without a password
 * Lightbus must be able to reach the primary at the address which the Sentinels give
-* Lightbus only uses the primary, and never reads from a replica
-* `timeout` is 5 seconds by default
+* Lightbus only uses the primary, and never reads from a replica. It makes sure with the command `ROLE`, so your access
+  rules must allow it
+* `timeout` is 5 seconds by default. Here it also limits how long Redis may take for its first answer
+* For IPv6, use names. A list of addresses such as `[::1]:26379` is not supported
 * Encrypted connections are not supported together with Sentinel
 
 During a failover, a worker logs warnings and tries again until there is a new primary. Firing an event or calling an RPC 

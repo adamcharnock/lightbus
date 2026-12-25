@@ -2,6 +2,7 @@ import asyncio
 import logging
 import os
 import re
+from contextlib import nullcontext
 from datetime import datetime, timezone
 from itertools import chain
 from uuid import UUID
@@ -9,6 +10,8 @@ from uuid import UUID
 import pytest
 import redis
 from redis.asyncio import Redis
+from redis.asyncio.retry import Retry
+from redis.backoff import NoBackoff
 
 from lightbus.config import Config
 from lightbus.message import EventMessage
@@ -51,72 +54,110 @@ async def test_send_event(redis_event_transport: RedisEventTransport, redis_clie
 
 
 class FakeRedis:
-    """Fails while sending the first event, either to connect or with this answer"""
+    """A server which gives these answers to XADD, one after the other. None closes the connection."""
 
-    def __init__(self, *, connect_error=None, error=None, answer=None):
-        self.connection_pool = self
-        self.connect_error = connect_error
-        self.error = error
-        self.answers = [answer, b"1-0"]
-        self.attempts = 0
+    def __init__(self, *answers):
+        self.answers = list(answers)
+        self.received = 0
 
-    def pipeline(self, transaction):
+    async def __aenter__(self):
+        self.server = await asyncio.start_server(self.serve, "127.0.0.1", 0)
+        self.port = self.server.sockets[0].getsockname()[1]
         return self
 
-    def xadd(self, *args, **kwargs):
-        pass
+    async def __aexit__(self, *_):
+        self.server.close()
 
-    async def get_connection(self, command):
-        self.attempts += 1
-        if self.connect_error and self.attempts == 1:
-            raise self.connect_error
+    async def serve(self, reader, writer):
+        while line := await reader.readline():
+            words = []
+            for _ in range(int(line[1:])):
+                size = int((await reader.readline())[1:])
+                words.append((await reader.readexactly(size + 2))[:-2])
+            answer = b"-ERR unknown command" if words[0] == b"HELLO" else b"+OK"
+            if words[0] == b"XADD":
+                self.received += 1
+                answer = self.answers.pop(0)
+                if answer is None:
+                    break
+            writer.write(answer + b"\r\n")
+        writer.close()
 
-    async def execute(self, raise_on_error):
-        if self.error and self.attempts == 1:
-            raise self.error
-        return [self.answers[self.attempts - 1]]
+
+REFUSED = b"-READONLY You can't write against a read only replica."
+LOADING = b"-LOADING Redis is loading the dataset in memory"
+ACCEPTED = b"+1-0"
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("client", ["ours", "of the user"])
 @pytest.mark.parametrize(
-    "failure,is_sent_again",
+    "answers,send_retry_timeout,error,received",
     [
-        (dict(connect_error=ConnectionRefusedError()), True),
-        (dict(connect_error=redis.ConnectionError("No Sentinel gave the address")), True),
-        (dict(connect_error=asyncio.TimeoutError()), True),
-        (dict(connect_error=redis.AuthenticationError()), False),
-        (dict(answer=redis.ReadOnlyError()), True),
-        (dict(error=redis.BusyLoadingError()), True),
-        (dict(answer=redis.ResponseError("WRONGTYPE")), False),
+        ([REFUSED, ACCEPTED], 0, redis.ReadOnlyError, 1),
+        ([REFUSED, ACCEPTED], 5, None, 2),
+        ([LOADING, REFUSED, ACCEPTED], 5, None, 3),
         # It may have arrived
-        (dict(error=redis.ConnectionError()), False),
-        (dict(error=redis.TimeoutError()), False),
-        (dict(error=ConnectionResetError()), False),
+        ([None, ACCEPTED], 5, redis.ConnectionError, 1),
+        ([REFUSED, None, ACCEPTED], 5, redis.ConnectionError, 2),
+        # Trying again does not help
+        ([b"-WRONGTYPE", ACCEPTED], 5, redis.ResponseError, 1),
     ],
 )
-async def test_send_event_again(redis_event_transport, monkeypatch, failure, is_sent_again):
+async def test_send_event_again(client, answers, send_retry_timeout, error, received):
     """Only an event which has certainly not arrived is sent again, and only if we ask for it"""
-    message = EventMessage(api_name="my.api", event_name="my_event", kwargs={})
-    fake = FakeRedis(**failure)
+    async with FakeRedis(*answers) as fake:
+        address = dict(url=f"redis://127.0.0.1:{fake.port}/0")
+        if client == "of the user" and send_retry_timeout:
+            # This one sends commands again by itself, also those which may have arrived
+            retry = dict(retry=Retry(NoBackoff(), 3), retry_on_error=[redis.ConnectionError])
+            address = dict(redis_pool=Redis(host="127.0.0.1", port=fake.port, **retry))
+        transport = RedisEventTransport(
+            service_name="s", consumer_name="c", send_retry_timeout=send_retry_timeout, **address
+        )
+        message = EventMessage(api_name="my.api", event_name="my_event", kwargs={})
+        with pytest.raises(error) if error else nullcontext():
+            await transport.send_event(message, options={})
+            assert message.native_id == "1-0"
+        assert fake.received == received
+        await transport.close()
 
-    async def connection_manager():
-        return fake
 
-    monkeypatch.setattr(redis_event_transport, "connection_manager", connection_manager)
-    [error] = failure.values()
-    with pytest.raises(type(error)):
-        await redis_event_transport.send_event(message, options={})
-    assert fake.attempts == 1
+@pytest.mark.asyncio
+async def test_send_event_with_retries_of_the_user():
+    """Without send_retry_timeout, the client of the user does what it always did"""
+    async with FakeRedis(REFUSED, ACCEPTED) as fake:
+        pool = Redis(
+            host="127.0.0.1",
+            port=fake.port,
+            retry=Retry(NoBackoff(), 1),
+            retry_on_error=[redis.ReadOnlyError],
+        )
+        transport = RedisEventTransport(service_name="s", consumer_name="c", redis_pool=pool)
+        message = EventMessage(api_name="my.api", event_name="my_event", kwargs={})
+        await transport.send_event(message, options={})
+        assert fake.received == 2
+        await transport.close()
 
-    fake.attempts = 0
-    redis_event_transport.send_retry_timeout = 5
-    if is_sent_again:
-        await redis_event_transport.send_event(message, options={})
-        assert message.native_id == "1-0"
-    else:
-        with pytest.raises(type(error)):
-            await redis_event_transport.send_event(message, options={})
-    assert fake.attempts == (2 if is_sent_again else 1)
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("send_retry_timeout", [0, 5])
+async def test_send_event_limits_the_stream(redis_server_url, redis_client, send_retry_timeout):
+    transport = RedisEventTransport(
+        service_name="s",
+        consumer_name="c",
+        url=redis_server_url,
+        max_stream_length=100,
+        send_retry_timeout=send_retry_timeout,
+    )
+    for _ in range(350):
+        message = EventMessage(api_name="my.api", event_name="my_event", kwargs={"field": "é"})
+        await transport.send_event(message, options={})
+    assert 100 <= await redis_client.xlen("my.api.*:stream") < 300
+    [(native_id, fields)] = await redis_client.xrevrange("my.api.*:stream", count=1)
+    assert native_id.decode() == message.native_id
+    assert fields[b":field"] == b'"\\u00e9"'
+    await transport.close()
 
 
 @pytest.mark.asyncio
