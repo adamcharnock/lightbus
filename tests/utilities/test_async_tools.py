@@ -11,6 +11,7 @@ from lightbus.utilities.async_tools import (
     call_on_schedule,
     run_user_provided_callable,
     block,
+    wait_for,
 )
 
 pytestmark = pytest.mark.unit
@@ -36,6 +37,30 @@ async def test_block_within_event_loop():
 
     with pytest.raises(CannotBlockHere):
         block(co())
+
+
+@pytest.mark.asyncio
+async def test_wait_for():
+    async def answer(delay):
+        await asyncio.sleep(delay)
+        return "answer"
+
+    assert await wait_for(answer(0), timeout=1) == "answer"
+    assert await wait_for(answer(0), timeout=None) == "answer"
+    with pytest.raises(asyncio.TimeoutError):
+        await wait_for(answer(1), timeout=0.01)
+
+
+@pytest.mark.asyncio
+async def test_wait_for_is_cancelled_as_the_result_arrives():
+    """Before Python 3.12, asyncio.wait_for() goes on as if nobody had cancelled it"""
+    result = asyncio.get_running_loop().create_future()
+    task = asyncio.ensure_future(wait_for(result, timeout=10))
+    await asyncio.sleep(0.01)
+    result.set_result("answer")
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
 
 
 def test_block_outside_event_loop():

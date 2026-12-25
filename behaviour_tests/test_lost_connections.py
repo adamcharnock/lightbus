@@ -295,9 +295,11 @@ def test_client_after_dropped_connections(service, redis_server, worker, wait_un
 def test_connection_dropped_during_call(service, redis_server, worker):
     client = service.start_client("result = attempt(bus.my.shop.wait_for, name='call')")
     service.wait_for_records("wait_for")
+    # The client waits for the result
+    wait_for(lambda: redis_server.blocked_on("blpop"))
     redis_server.drop_connections()
-    # The first is from aioredis, up to 1.3.0a6. The second is from redis-py.
-    assert client.result() in ("ConnectionClosedError", "ConnectionError")
+    # The first is from aioredis, up to 1.3.0a6. The others are from redis-py and the system.
+    assert client.result() in ("ConnectionClosedError", "ConnectionError", "ConnectionResetError")
     service.release("call")
 
 

@@ -6,7 +6,7 @@ import threading
 import weakref
 from concurrent.futures.thread import ThreadPoolExecutor
 from time import time
-from typing import Coroutine, TYPE_CHECKING
+from typing import Awaitable, Coroutine, Optional, TYPE_CHECKING
 import datetime
 
 from lightbus.exceptions import CannotBlockHere, LightbusShutdownInProgress
@@ -39,11 +39,31 @@ def block(coroutine: Coroutine, loop=None, *, timeout=None):
         if timeout is None:
             val = loop.run_until_complete(coroutine)
         else:
-            val = loop.run_until_complete(asyncio.wait_for(coroutine, timeout=timeout))
+            val = loop.run_until_complete(wait_for(coroutine, timeout=timeout))
     except Exception as e:
         # The intention here is to get sensible stack traces from exceptions within blocking calls
         raise e
     return val
+
+
+async def wait_for(awaitable: Awaitable, timeout: Optional[float]):
+    """As asyncio.wait_for(), but it also ends if it is cancelled just as the result arrives
+
+    Before Python 3.12, asyncio.wait_for() returns the result then, and the cancellation is lost.
+    """
+    task = asyncio.ensure_future(awaitable)
+    try:
+        await asyncio.wait({task}, timeout=timeout)
+        if not task.done():
+            raise asyncio.TimeoutError()
+        return task.result()
+    finally:
+        if not task.done():
+            task.cancel()
+            await asyncio.wait({task})
+        if not task.cancelled():
+            # Asyncio logs errors which nobody has looked at
+            task.exception()
 
 
 def get_event_loop():

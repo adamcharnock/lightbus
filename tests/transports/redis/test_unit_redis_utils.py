@@ -7,6 +7,7 @@ import pytest
 
 from lightbus.transports.redis.connection import (
     KEEPALIVE_OPTIONS,
+    NoReplicasError,
     SentinelConnection,
     Sentinels,
     TCPConnection,
@@ -87,6 +88,7 @@ def test_datetime_to_redis_steam_id():
         (redis.TimeoutError(), True),
         (redis.BusyLoadingError(), True),
         (redis.ReadOnlyError(), True),
+        (NoReplicasError(), True),
         (redis.ResponseError("UNBLOCKED force unblock from blocking operation"), True),
         (redis.ResponseError("UNBLOCKED the stream key no longer exists"), False),
         (ConnectionRefusedError(), True),

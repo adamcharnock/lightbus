@@ -7,6 +7,16 @@
   new primary after a failover
 * Enhancement: The Redis event transport has the new option `send_retry_timeout`. With it, firing an
   event tries again for a while if the event has certainly not arrived, as during a failover
+* Bug: All workers stopped when Redis refused to write because it was missing its replicas (see
+  `min-replicas-to-write` in the documentation of Redis). They now wait and try again. Workers and
+  clients also open a new connection then, as a failover may have replaced this server
+* Bug: After a failover, a starting worker could delete the consumer groups of living ones on streams
+  which had received no event for `consumer_ttl` (30 days). A worker now cleans up only once it has been
+  connected for five minutes, and no longer at its start. So a service which comes back after more than
+  `consumer_ttl` now receives the events which it has missed, unless another worker has already cleaned
+  up its consumer group
+* Bug: With Python before 3.12, a worker did not stop if it was told to in the very moment in which it
+  had loaded the schemas or received the result of an RPC
 
 ## 1.3.0
 
@@ -149,6 +159,8 @@
 * References in a JSON schema must be to the schema itself, or to a standard JSON schema
 * Bug: With Python 3.13 and later, a value for a parameter with the type hint `Decimal` arrived as a
   string
+* Known problem: With Python before 3.12, a worker may very rarely not stop when it is told to. It then
+  runs until it is killed, as after the grace period of Kubernetes. Version 1.4.0 repairs this
 
 ## 1.2.0
 

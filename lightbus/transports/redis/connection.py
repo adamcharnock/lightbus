@@ -16,6 +16,8 @@ import redis
 from redis.asyncio import ConnectionPool, Redis
 from redis.asyncio.connection import Connection, SSLConnection, UnixDomainSocketConnection
 
+from lightbus.utilities.async_tools import wait_for
+
 logger = logging.getLogger("lightbus.transports.redis")
 
 # In seconds. A worker asks Redis to wait for new events and calls for `MAX_BLOCK_TIME`, and then asks
@@ -206,6 +208,10 @@ class RedisConnectionPool(ConnectionPool):
                 self._free.release()
 
 
+class NoReplicasError(redis.ResponseError):
+    """Redis refused to write, because of its setting `min-replicas-to-write`"""
+
+
 class ConnectionMixin:
     # Has Redis refused to write?
     is_read_only = False
@@ -246,6 +252,13 @@ class ConnectionMixin:
         except redis.ReadOnlyError:
             self.is_read_only = True
             raise
+        except redis.ResponseError as e:
+            if str(e).startswith("NOREPLICAS"):
+                # It may be a primary which was cut off, and has been replaced
+                self.is_read_only = True
+                # A pipeline of redis-py 6 loses the message, but keeps the type
+                raise NoReplicasError(*e.args) from None
+            raise
 
 
 class TCPConnection(ConnectionMixin, Connection):
@@ -262,6 +275,8 @@ class SentinelConnection(TCPConnection):
         self.asked_sentinel = None
 
     async def connect(self):
+        if self.is_connected:
+            return
         self.asked_sentinel = None
         try:
             await super().connect()
@@ -274,11 +289,20 @@ class SentinelConnection(TCPConnection):
         self.asked_sentinel, (self.host, self.port) = await self.sentinels.find_primary()
         await super()._connect()
 
+    async def read_response(self, *args, **kwargs):
+        try:
+            return await super().read_response(*args, **kwargs)
+        except redis.ResponseError:
+            if self.is_read_only:
+                # This one may be cut off, together with a former primary
+                self.sentinels.has_failed(self.asked_sentinel)
+            raise
+
     async def _log_in_and_check(self):
         """Sentinel may not have noticed yet that the primary has changed, or no longer answers"""
         role = None
         with suppress(asyncio.TimeoutError):
-            role = await asyncio.wait_for(self._log_in(), self.socket_connect_timeout)
+            role = await wait_for(self._log_in(), self.socket_connect_timeout)
         if role is None:
             raise redis.TimeoutError(f"The primary {self.host}:{self.port} does not answer")
         if role != b"master":
